@@ -17,8 +17,12 @@ input{font:16px system-ui;padding:10px;border-radius:8px;border:0;width:70%;marg
 #sub{position:absolute;left:0;right:0;top:38px;background:rgba(0,0,0,.45);font:13px system-ui;text-align:center;padding:4px;pointer-events:none}
 #msg{position:absolute;left:0;right:0;top:32%;text-align:center;font:900 44px system-ui;-webkit-text-stroke:2px #000;paint-order:stroke fill;pointer-events:none;text-shadow:0 3px 8px #000}
 #log{position:absolute;left:0;right:0;bottom:46px;text-align:center;font:bold 16px system-ui;pointer-events:none}
+#cue{position:absolute;left:0;right:0;top:20%;text-align:center;font:900 34px system-ui;text-shadow:0 3px 8px #000;pointer-events:none}
+#bar{position:absolute;left:8%;right:8%;bottom:78px;height:22px;background:rgba(0,0,0,.55);border-radius:11px;display:none;pointer-events:none}
+#zn{position:absolute;left:57.85%;width:24.3%;top:0;bottom:0;border-radius:11px;opacity:.85}
+#mk{position:absolute;top:-4px;width:12px;height:30px;margin-left:-6px;background:#ffe14d;border-radius:6px;border:2px solid #000}
 #hint{position:absolute;left:0;right:0;bottom:14px;text-align:center;font:bold 15px system-ui;text-shadow:0 1px 4px #000;pointer-events:none}
-</style></head><body><div id="w"><canvas id="cv"></canvas><div id="top"></div><div id="sub"></div><div id="msg"></div><div id="log"></div><div id="hint"></div><div id="bowl"></div><div id="ui"></div></div>
+</style></head><body><div id="w"><canvas id="cv"></canvas><div id="top"></div><div id="sub"></div><div id="msg"></div><div id="log"></div><div id="hint"></div><div id="cue"></div><div id="bar"><div id="zn"></div><div id="mk"></div></div><div id="bowl"></div><div id="ui"></div></div>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script type="module">
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
@@ -33,7 +37,7 @@ const D2R=Math.PI/180,DT=1/120,G=9.8;
 const FIELD=[[0,13.8],[-3,12.6],[-26,-6],[26,-9],[-38,-30],[40,-28],[0,-40],[-18,-47],[20,-48],[-46,4],[47,6]];
 /* ---------- physics (same code on host and clients) ---------- */
 function buildDelivery(d){
- const v=d.fast?19:13,z0=-10,y0=2.0,tb=(d.zb-z0)/v;
+ const v=d.fast?15:10.5,z0=-10,y0=2.0,tb=(d.zb-z0)/v;
  let p={x:d.line*0.3,y:y0,z:z0},vel={x:0,y:(4.9*tb*tb-y0)/tb,z:v};
  vel.x=(d.line*0.8-p.x)/(tb+(10-d.zb)/(v*.85));
  const s=[],bounced=[];let bo=false,ideal=-1,bowled=false;
@@ -99,15 +103,15 @@ function judge(P,sw){
  if(sw){
   const idx=Math.min(P.s.length-1,Math.max(0,Math.round(sw.el/1000*120)));
   dtms=(idx-P.ideal)*1000/120;const st=P.s[idx],le=Math.abs(st.x-sw.aim),a=Math.abs(dtms);
-  if(a<150&&le<0.9&&st.y<1.7&&st.z<11.3){
-   contact=true;const q=Math.max(0,1-a/150)*(1-le/0.9);
+  if(a<260&&le<1.4&&st.y<1.7&&st.z<11.5){
+   contact=true;const q=(a<150?(1-a/150):.22)*(1-le/1.4);
    let speed=5+24*q*(0.75+Math.random()*.5)+0.2*st.v,az=sw.aim*55+dtms/150*25+(Math.random()-.5)*14,loft=4+st.y*6+Math.random()*(q>.6?32:22)+(1-q)*35;
-   if(le>.55||q<.2){az=160+Math.random()*40;speed*=.6;loft=15+Math.random()*30}
+   if(le>.95||q<.1){az=160+Math.random()*40;speed*=.6;loft=15+Math.random()*30}
    const e=loft*D2R,A=az*D2R;
    const h=simHit({x:st.x,y:Math.max(.05,st.y),z:st.z},{x:speed*Math.sin(A)*Math.cos(e),y:speed*Math.sin(e),z:-speed*Math.cos(A)*Math.cos(e)});
    res.ct=idx/120;res.tail=h.tail;
    if(h.out){r=-1;txt='Caught! OUT'}else{r=h.runs;txt=h.end==='six'?'SIX!':h.end==='four'?'FOUR!':r?r+' run'+(r>1?'s':''):'Dot ball'}}
-  else txt=dtms<-150?'Too early!':dtms>150?'Too late!':'Missed it'}
+  else txt=dtms<0?'Too early!':'Too late!'}
  else txt='Left it';
  if(!contact){ if(P.bowled){r=-1;txt='BOWLED!';res.bowled=1}else{r=0;if(txt==='Left it')txt='Dot ball'}}
  res.r=r;res.txt=txt;return res}
@@ -230,9 +234,11 @@ const batPivot=new THREE.Group();batPivot.position.set(.3,1.05,10.7);
 const bat=new THREE.Mesh(new THREE.BoxGeometry(.13,.12,.95),new THREE.MeshLambertMaterial({color:0xd9b26f}));bat.position.set(0,-.1,-.5);batPivot.add(bat);scene.add(batPivot);
 const bowler=person(0xd33f3f);bowler.position.set(0,0,-11.2);scene.add(bowler);
 const fielders=FIELD.map(f=>{const p=person(0xd33f3f);p.position.set(f[0],0,f[1]);p.lookAt(0,0,0);scene.add(p);return p});
-const ball=new THREE.Mesh(new THREE.SphereGeometry(.2,16,12),new THREE.MeshLambertMaterial({color:0xd62828}));scene.add(ball);
+const ball=new THREE.Mesh(new THREE.SphereGeometry(.24,16,12),new THREE.MeshLambertMaterial({color:0xe02020,emissive:0x661111}));scene.add(ball);
 const bshadow=new THREE.Mesh(new THREE.CircleGeometry(.18,16),new THREE.MeshBasicMaterial({color:0,transparent:true,opacity:.4}));bshadow.rotation.x=-Math.PI/2;scene.add(bshadow);
 const aimRing=new THREE.Mesh(new THREE.RingGeometry(.28,.36,24),new THREE.MeshBasicMaterial({color:0xffe14d,side:THREE.DoubleSide}));aimRing.rotation.x=-Math.PI/2;aimRing.position.set(0,.07,9.6);scene.add(aimRing);
+const cueTarget=new THREE.Mesh(new THREE.RingGeometry(.9,1.05,48),new THREE.MeshBasicMaterial({color:0xffffff,side:THREE.DoubleSide,transparent:true,opacity:.9}));cueTarget.rotation.x=-Math.PI/2;cueTarget.position.set(0,.08,10);scene.add(cueTarget);
+const cueRing=new THREE.Mesh(new THREE.RingGeometry(.9,1.12,48),new THREE.MeshBasicMaterial({color:0xffe14d,side:THREE.DoubleSide,transparent:true,opacity:.95}));cueRing.rotation.x=-Math.PI/2;cueRing.position.set(0,.09,10);scene.add(cueRing);
 const dirGeo=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,.08,10),new THREE.Vector3(0,.08,2)]);
 const dirLine=new THREE.Line(dirGeo,new THREE.LineBasicMaterial({color:0xffe14d}));scene.add(dirLine);
 const camPos=new THREE.Vector3(0,5.4,21.5),camLook=new THREE.Vector3(0,.5,-4);
@@ -249,7 +255,7 @@ function hud(){
  top.replaceChildren($('span',{textContent:TN[0]+' '+S.scores[0]}),$('span',{style:'color:#ffe14d;font-size:14px',textContent:TN[S.bat]+' batting'}),$('span',{textContent:S.scores[1]+' '+TN[1]}));
  sub.textContent=S.batter?'Batter: '+nameOf(S.batter)+' (ball '+(S.bf+1)+'/'+BPB+')   Bowler: '+nameOf(S.bowler):'';
  lg.replaceChildren(...S.log[S.bat].slice(-10).map(v=>$('span',{style:'margin:0 7px;color:'+(v==='W'?'#f55':v>=4?'#ffe14d':'#fff'),textContent:v})));
- hint.textContent=S.phase==='bat'&&S.batter===myId?'YOUR BALL: tap left / middle / right as it reaches the bat':S.phase==='bowl'&&S.batter===myId?'You are batting. Get ready...':S.phase==='bat'?'Watching '+nameOf(S.batter)+' bat':''}
+ hint.textContent=S.phase==='bat'&&S.batter===myId?'Tap when the marker hits the green zone. Tap left / middle / right to aim.':S.phase==='bowl'&&S.batter===myId?'You are batting. Get ready...':S.phase==='bat'?'Watching '+nameOf(S.batter)+' bat':''}
 let shakeUntil=0;
 function frame(){
  requestAnimationFrame(frame);resize2();
@@ -260,8 +266,19 @@ function frame(){
  batPivot.rotation.y=swingStart?(1.3-2.8*sa):1.0;
  const ax=mine?aim:(S&&S.res?S.res.aim:0);
  batter.position.x=ax*.7*0+0;batter.rotation.y=0;
- aimRing.visible=dirLine.visible=!!mine&&S.phase!=='result';aimRing.position.x=aim;
- const az=(aim*55)*D2R;dirLine.geometry.setFromPoints([new THREE.Vector3(aim,.08,9.6),new THREE.Vector3(aim+Math.sin(az)*9,.08,9.6-Math.cos(az)*9)]);
+ aimRing.visible=dirLine.visible=false;
+ const batting=!!mine&&S.phase==='bat'&&DPc&&!swung;
+ cueRing.visible=cueTarget.visible=batting;
+ const bar=document.getElementById('bar'),mk=document.getElementById('mk'),zn=document.getElementById('zn');
+ bar.style.display=batting?'block':'none';
+ if(batting){const diff=DPc.ideal/120*1000-(now-t0);
+  const sc=Math.max(1,1+Math.min(diff,600)/260*1.5);cueRing.scale.set(sc,sc,sc);
+  const col=Math.abs(diff)<70?0x39ff6a:Math.abs(diff)<260?0xffe14d:0xff9a3c;cueRing.material.color.setHex(col);
+  cueTarget.material.color.setHex(Math.abs(diff)<260?0x39ff6a:0xffffff);
+  const pct=70-diff/1500*70;mk.style.left=Math.max(0,Math.min(100,pct))+'%';zn.style.background=Math.abs(diff)<70?'#39ff6a':'#2f8f4f';
+  document.getElementById('cue').textContent=diff>260?'Wait for it...':diff>70?'Get ready...':diff>-70?'TAP NOW!':diff>-260?'Late...':'';
+  document.getElementById('cue').style.color=Math.abs(diff)<70?'#39ff6a':'#fff'}
+ else document.getElementById('cue').textContent='';
  // ball
  let bp=ballAt(t);
  if(!bp){bp=new THREE.Vector3(0,2,-10);ball.visible=S&&S.phase==='bowl'}else ball.visible=true;
