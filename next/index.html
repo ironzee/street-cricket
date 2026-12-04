@@ -38,7 +38,7 @@ const D2R=Math.PI/180,DT=1/120,G=9.8;
 const FIELD=[[0,13.8],[-3,12.6],[-26,-6],[26,-9],[-38,-30],[40,-28],[0,-40],[-18,-47],[20,-48],[-46,4],[47,6]];
 /* ---------- physics (same code on host and clients) ---------- */
 function buildDelivery(d){
- const v=d.fast?13:9.5,z0=-10,y0=2.0,tx=d.line*0.1,yT=.3+(d.zb-2.5)*.06;let zb=3,tb=1,bz=3;
+ const v=d.fast?13:9.5,z0=-10,y0=2.0,tx=d.line*0.55,yT=.25+(d.zb-2.5)*.55;let zb=3,tb=1,bz=3;
  const run=vx0=>{
   tb=(zb-z0)/v;
   let p={x:d.line*0.3,y:y0,z:z0},vel={x:vx0,y:(4.9*tb*tb-y0)/tb,z:v};
@@ -117,13 +117,24 @@ function nextBall(){
  if(S.bf===0){S.br=0;S.phase='walkin';S.wseq=Date.now();bcast();timers.walk=setTimeout(startBowl,3800)}else startBowl()}
 function startBowl(){
  S.phase='bowl';bcast();clearTimeout(timers.bowl);
- timers.bowl=setTimeout(()=>deliver(Math.random()*1.2-.6,Math.random()<.5),S.bowler?12000:1500)}
+ timers.bowl=setTimeout(()=>deliver(pickLine(),Math.random()<.5),S.bowler?12000:1500)}
+function pickLine(){
+ const r=Math.random();
+ if(r<.4)return Math.random()*.54-.27;      // at the stumps
+ if(r<.7)return .45+Math.random()*.55;      // just outside off
+ if(r<.85)return -(.45+Math.random()*.55);  // leg side
+ return (Math.random()<.5?-1:1)*(.95+Math.random()*.3)}
 function deliver(line,fast){
  if(S.phase!=='bowl')return;clearTimeout(timers.bowl);
  line=Math.max(-1,Math.min(1,+line||0));
- S.del={line,spin:(Math.random()-.5)*.5,fast:!!fast,zb:2.5+Math.random()*3};S.seq++;
+ S.del={line,spin:(Math.random()-.5)*.5,fast:!!fast,zb:pickZb()};S.seq++;
  hostDP=buildDelivery(S.del);S.phase='bat';S.sw=null;bcast();
  timers.swing=setTimeout(()=>resolve(null),(hostDP.ideal/120)*1000+900)}
+function pickZb(){
+ const r=Math.random();
+ if(r<.35)return 2.5+Math.random()*.8;
+ if(r<.8)return 3.3+Math.random()*1.1;
+ return 4.4+Math.random()*1.1}
 function hSwing(id,el,a){if(S.phase!=='bat'||id!==S.batter||S.sw)return;S.sw=1;clearTimeout(timers.swing);resolve({el:+el||0,aim:Math.max(-1,Math.min(1,+a||0))})}
 function assistAz(a0){
  let best=a0,bs=-1;
