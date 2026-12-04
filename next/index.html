@@ -98,15 +98,16 @@ function startInn(i){
  S.inn=i;S.bat=i===0?S.first:1-S.first;S.order=team(S.bat).map(p=>p.id);S.bi=0;S.bf=0;S.bowlN=0;S.ballN=0;S.bowler=null;S.br=0;
  if(!S.order.length){ if(i===0)return startInn(1);return finish()}
  S.played[S.bat]=true;S.msg=TN[S.bat]+' batting';nextBall()}
-function innDone(){return S.ballN>=S.cfg.overs*6||S.bi>=S.order.length}
+const WK=10;
+function innDone(){return S.ballN>=S.cfg.overs*6||(S.wkts[S.bat]>=WK&&team(1-S.bat).length>0)}
 function chaseWon(){return S.inn===1&&S.scores[S.bat]>S.scores[1-S.bat]}
 function nextBall(){
  if(innDone()||chaseWon()){
-  if(S.inn===0&&team(1-S.bat).length){S.msg='Innings break';S.phase='break';bcast();return setTimeout(()=>startInn(1),2500)}
+  if(S.inn===0&&team(1-S.bat).length){S.msg='Innings break: '+TN[1-S.bat]+' need '+(S.scores[S.bat]+1)+' to win';S.phase='break';bcast();return setTimeout(()=>startInn(1),2500)}
   return finish()}
  const bw=team(1-S.bat);
  if(S.ballN%6===0||!S.bowler)S.bowler=bw.length?bw[S.bowlN++%bw.length].id:null;
- S.batter=S.order[S.bi];S.res=null;S.del=null;
+ S.batter=S.order[S.bi%S.order.length];S.res=null;S.del=null;
  clearTimeout(timers.walk);
  if(S.bf===0){S.br=0;S.phase='walkin';S.wseq=Date.now();bcast();timers.walk=setTimeout(startBowl,3800)}else startBowl()}
 function startBowl(){
@@ -200,7 +201,7 @@ function lobby(){
  p.append($('h2',{textContent:'Match length (per side)'}));
  const fmt=$('div');FMTS.forEach(([n,l])=>fmt.append($('button',{className:'alt'+(S.cfg.overs===n?' sel':''),textContent:l,disabled:!isHost,onclick:()=>send({t:'overs',n})})));p.append(fmt);
  p.append($('br'),isHost?$('button',{textContent:'Start game',onclick:startGame}):$('div',{className:'small',textContent:'Waiting for the host to start...'}));
- p.append($('div',{className:'small',textContent:'6 balls per over, one bowler per over. Batters bat until out; all out ends the innings. The chasing team wins as soon as it passes the target. Tied scores: match tied.'}));
+ p.append($('div',{className:'small',textContent:'6 balls per over, one bowler per over. Each team has 10 wickets. The innings ends when 10 wickets fall or the overs run out. Team members take turns batting. The second team chases the first team total and wins as soon as it passes it. Tied scores: match tied.'}));
  ui.replaceChildren(p)}
 function endPanel(){
  const both=S.played[0]&&S.played[1];
@@ -224,7 +225,7 @@ function showCard(){
  const bt=S.players.find(p=>p.id===S.batter);
  nc.replaceChildren($('div',{className:'ncs',style:'background:#'+TC[S.bat].toString(16).padStart(6,'0')}),
   $('div',{className:'ncb'},[$('div',{className:'nct',textContent:'NOW BATTING'}),$('div',{className:'ncn',textContent:(bt?bt.name:'Computer')}),
-   $('div',{className:'ncx',textContent:TN[S.bat]+'  |  Batter '+(S.bi+1)+' of '+S.order.length+'  |  '+S.scores[S.bat]+'/'+S.wkts[S.bat]+' ('+Math.floor(S.ballN/6)+'.'+S.ballN%6+' ov)'}),
+   $('div',{className:'ncx',textContent:TN[S.bat]+'  |  Wickets '+S.wkts[S.bat]+' of '+WK+'  |  '+S.scores[S.bat]+'/'+S.wkts[S.bat]+' ('+Math.floor(S.ballN/6)+'.'+S.ballN%6+' ov)'}),
    $('div',{className:'ncx',textContent:'Bowling: '+nameOf(S.bowler)})]));
  nc.classList.add('show');clearTimeout(ncT);ncT=setTimeout(()=>nc.classList.remove('show'),3300)}
 function bowlUI(){
