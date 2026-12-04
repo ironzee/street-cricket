@@ -1,0 +1,1000 @@
+extends Node3D
+
+# Rooftop XI v0.1 - rooftop world + batting vs AI bowler.
+# Upgrades list: roof (#400-429), gameplay fixes 1-8, HUD (#456-461),
+# effects (#470-474), staged rollout (#500).
+
+const COL = {
+	"sky_top": Color(0.34, 0.20, 0.50),
+	"sky_horizon": Color(1.00, 0.62, 0.32),
+	"ground_horizon": Color(0.98, 0.52, 0.30),
+	"ground_bottom": Color(0.22, 0.12, 0.24),
+	"sun": Color(1.0, 0.80, 0.55),
+	"roof": Color(0.58, 0.52, 0.47),
+	"parapet": Color(0.90, 0.83, 0.70),
+	"skyline_far": Color(0.24, 0.14, 0.32),
+	"skyline_near": Color(0.31, 0.18, 0.36),
+	"teal": Color(0.13, 0.62, 0.60),
+	"cream": Color(0.95, 0.89, 0.78),
+	"rust": Color(0.80, 0.42, 0.24),
+	"blue": Color(0.20, 0.45, 0.85),
+	"yellow": Color(0.95, 0.80, 0.25),
+	"plum": Color(0.38, 0.22, 0.45),
+	"gold": Color(0.98, 0.78, 0.30),
+	"red": Color(0.85, 0.25, 0.22),
+	"green": Color(0.30, 0.72, 0.40),
+	"skin": Color(0.78, 0.55, 0.38),
+	"pants": Color(0.24, 0.27, 0.38),
+	"wood": Color(0.87, 0.76, 0.55),
+	"ball": Color(0.78, 0.16, 0.13),
+}
+
+const Z_STUMPS = 8.0
+const Z_CONTACT = 6.2
+const Z_KEEPER = 9.4
+const ROOF_HALF = 20.0
+const PARAPET_H = 1.0
+const GRAV = 18.0
+const HIT_WINDOW = 0.40
+const TOTAL_BALLS = 12
+const TOTAL_WICKETS = 3
+
+enum {TITLE, BOWL_RUNUP, BOWL_ARM, FLIGHT, HITBALL, BETWEEN, CHASE, RESULT, PAUSED}
+var state = TITLE
+var prev_state = TITLE
+
+var rng = RandomNumberGenerator.new()
+var font: Font = null
+
+var cam: Camera3D
+var cam_base := Vector3(0, 7.2, 15.5)
+var batter: Node3D
+var bat_pivot: Node3D
+var bowler: Node3D
+var arm_pivot: Node3D
+var keeper: Node3D
+var fielders: Array = []
+var ball: MeshInstance3D
+var clouds: Array = []
+var cloths: Array = []
+var pigeons: Array = []
+var ghosts: Array = []
+var confetti: Array = []
+
+var hud_score: Label
+var hud_target: Label
+var hud_callout: Label
+var hud_timing: Label
+var hud_aim: Array = []
+var btn_loft: Button
+var title_panel: Control
+var result_panel: Control
+var result_title: Label
+var result_lines: Label
+var chase_ticker: Label
+var pause_panel: Control
+
+var runs = 0
+var wickets = 0
+var balls = 0
+var ai_runs = 0
+var ai_wickets = 0
+var ai_balls = 0
+var target = 0
+
+var ball_pos := Vector3.ZERO
+var ball_vel := Vector3.ZERO
+var ball_live = false
+var bounced = false
+var resolved = false
+var stump_bound = false
+var max_flight_h = 0.0
+var trail_on = false
+var trail_t = 0.0
+
+var swing_age = 99.0
+var aim_idx = 2
+const AIM_ANGLES = [-0.95, -0.45, 0.0, 0.45, 0.95]
+var loft = false
+
+var anim_t = 0.0
+var runup_t = 0.0
+var arm_t = 0.0
+var between_t = 0.0
+var chase_t = 0.0
+var freeze_t = 0.0
+var shake_t = 0.0
+var elapsed = 0.0
+
+var auto_play = false
+var fast = false
+var quit_at_result = false
+var shot_dir = ""
+var shot_times := []
+var shot_i = 0
+var result_printed = false
+
+func _ready():
+	rng.seed = 20261204
+	var args = OS.get_cmdline_user_args()
+	for a in args:
+		if a == "--auto": auto_play = true
+		elif a == "--fast": fast = true
+		elif a == "--quit-at-result": quit_at_result = true
+		elif a.begins_with("--shots="): shot_dir = a.get_slice("=", 1)
+	if ResourceLoader.exists("res://fonts/Bungee-Regular.ttf"):
+		font = load("res://fonts/Bungee-Regular.ttf")
+	build_world()
+	build_hud()
+	if shot_dir != "":
+		shot_times = [1.2, 3.2, 5.2, 7.2, 9.2, 11.2]
+	if auto_play:
+		start_match()
+
+func mat(c: Color, emission := false, unshaded := false, alpha := 1.0) -> StandardMaterial3D:
+	var m = StandardMaterial3D.new()
+	var cc = c
+	cc.a = alpha
+	m.albedo_color = cc
+	m.roughness = 0.92
+	if emission:
+		m.emission_enabled = true
+		m.emission = c
+		m.emission_energy_multiplier = 1.6
+	if unshaded:
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	if alpha < 1.0:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return m
+
+func add_box(parent, size: Vector3, pos: Vector3, c: Color, emission := false) -> MeshInstance3D:
+	var mi = MeshInstance3D.new()
+	var bm = BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.material_override = mat(c, emission)
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+func add_cyl(parent, r: float, h: float, pos: Vector3, c: Color, emission := false) -> MeshInstance3D:
+	var mi = MeshInstance3D.new()
+	var cm = CylinderMesh.new()
+	cm.top_radius = r
+	cm.bottom_radius = r
+	cm.height = h
+	cm.radial_segments = 12
+	mi.mesh = cm
+	mi.material_override = mat(c, emission)
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+func add_sphere(parent, r: float, pos: Vector3, c: Color, emission := false) -> MeshInstance3D:
+	var mi = MeshInstance3D.new()
+	var sm = SphereMesh.new()
+	sm.radius = r
+	sm.height = r * 2.0
+	sm.radial_segments = 12
+	sm.rings = 8
+	mi.mesh = sm
+	mi.material_override = mat(c, emission)
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+func build_world():
+	var we = WorldEnvironment.new()
+	var e = Environment.new()
+	e.background_mode = Environment.BG_SKY
+	var sky = Sky.new()
+	var sm = ProceduralSkyMaterial.new()
+	sm.sky_top_color = COL.sky_top
+	sm.sky_horizon_color = COL.sky_horizon
+	sm.sky_curve = 0.06
+	sm.ground_bottom_color = COL.ground_bottom
+	sm.ground_horizon_color = COL.ground_horizon
+	sm.sun_angle_max = 32.0
+	sm.sun_curve = 0.04
+	sky.sky_material = sm
+	e.sky = sky
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	e.ambient_light_energy = 0.55
+	e.tonemap_mode = Environment.TONE_MAPPER_ACES
+	e.fog_enabled = true
+	e.fog_light_color = COL.sky_horizon
+	e.fog_density = 0.0035
+	we.environment = e
+	add_child(we)
+	var sun = DirectionalLight3D.new()
+	sun.light_color = COL.sun
+	sun.light_energy = 1.5
+	sun.shadow_enabled = true
+	sun.rotation_degrees = Vector3(-28, 178, 0)
+	add_child(sun)
+	var sunball = add_sphere(self, 5.0, Vector3(-6, 9, -85), Color(1.0, 0.72, 0.40), true)
+	sunball.material_override = mat(Color(1.0, 0.72, 0.40), true, true)
+	build_skyline()
+	build_roof()
+	build_props()
+	cam = Camera3D.new()
+	cam.position = cam_base
+	cam.fov = 55
+	add_child(cam)
+	cam.look_at(Vector3(0, 0.6, -4), Vector3.UP)
+	build_stumps(Vector3(0, 0, Z_STUMPS))
+	build_stumps(Vector3(0, 0, -8.6))
+	batter = build_kid(COL.teal, true)
+	batter.position = Vector3(0.55, 0, 7.0)
+	batter.rotation_degrees.y = 180
+	add_child(batter)
+	bat_pivot = Node3D.new()
+	bat_pivot.position = Vector3(0.30, 0.95, -0.15)
+	batter.add_child(bat_pivot)
+	var bat = add_box(bat_pivot, Vector3(0.10, 1.0, 0.30), Vector3(0.15, -0.45, -0.10), COL.wood)
+	bat.rotation_degrees.x = 20
+	bat_pivot.rotation_degrees = Vector3(0, -55, 30)
+	bowler = build_kid(COL.blue, true)
+	bowler.position = Vector3(0, 0, -13.5)
+	add_child(bowler)
+	arm_pivot = Node3D.new()
+	arm_pivot.position = Vector3(0.34, 1.18, 0)
+	bowler.add_child(arm_pivot)
+	add_box(arm_pivot, Vector3(0.12, 0.55, 0.12), Vector3(0, -0.25, 0), COL.skin)
+	keeper = build_kid(COL.blue, true)
+	keeper.position = Vector3(-1.1, 0, Z_KEEPER + 0.6)
+	keeper.rotation_degrees.y = 180
+	add_child(keeper)
+	var fpos = [Vector3(-8, 0, -4), Vector3(8, 0, -5), Vector3(-13, 0, 3), Vector3(13, 0, 2), Vector3(-3, 0, -14), Vector3(6, 0, -13)]
+	for p in fpos:
+		var f = build_kid(COL.blue, rng.randf() < 0.5)
+		f.position = p
+		add_child(f)
+		f.look_at(Vector3(0, 0, 6), Vector3.UP)
+		fielders.append(f)
+	ball = add_sphere(self, 0.16, Vector3(0, 1.5, -8), COL.ball)
+	ball.visible = false
+
+func build_skyline():
+	for row in range(2):
+		var z = -46.0 if row == 0 else -34.0
+		var col = COL.skyline_far if row == 0 else COL.skyline_near
+		var x = -70.0
+		while x < 70.0:
+			var w = rng.randf_range(4.0, 9.0)
+			var h = rng.randf_range(8.0, 22.0) if row == 0 else rng.randf_range(5.0, 14.0)
+			add_box(self, Vector3(w, h, 4), Vector3(x + w / 2.0, h / 2.0, z), col)
+			if row == 1:
+				var nw = rng.randi_range(0, 4)
+				for i in range(nw):
+					var wy = rng.randf_range(1.5, h - 1.0)
+					var wx = rng.randf_range(x + 0.8, x + w - 0.8)
+					add_box(self, Vector3(0.5, 0.7, 0.1), Vector3(wx, wy, z + 2.05), COL.gold, true)
+			x += w + rng.randf_range(0.5, 2.5)
+	for sx in [-30.0, 30.0]:
+		var h = rng.randf_range(7.0, 10.0)
+		add_box(self, Vector3(8, h, 10), Vector3(sx, h / 2.0, -10), COL.skyline_near)
+
+func fract2(f: float) -> float:
+	return f - floor(f)
+
+func make_roof_texture() -> ImageTexture:
+	var w = 256
+	var h = 256
+	var data = PackedByteArray()
+	data.resize(w * h * 4)
+	var scale = float(w) / 44.0
+	for y in range(h):
+		for x in range(w):
+			var i = (y * w + x) * 4
+			var wx = x / scale - 22.0
+			var wz = y / scale - 22.0
+			var n = fract2(sin(x * 12.9898 + y * 78.233) * 43758.5453)
+			var g = 0.90 + 0.18 * n
+			var r = COL.roof.r * g
+			var gg = COL.roof.g * g
+			var b = COL.roof.b * g
+			var p = fract2(sin((x / 18) * 7.7 + (y / 18) * 3.1) * 24634.63)
+			if p > 0.82:
+				r *= 0.88
+				gg *= 0.88
+				b *= 0.88
+			var chalk = false
+			if abs(wz - 5.4) < 0.10 and abs(wx) < 1.8: chalk = true
+			if abs(wz - 8.0) < 0.08 and abs(wx) < 1.2: chalk = true
+			if abs(wx - 1.3) < 0.08 and wz > 5.4 and wz < 8.6: chalk = true
+			if abs(wx + 1.3) < 0.08 and wz > 5.4 and wz < 8.6: chalk = true
+			if abs(wz + 7.8) < 0.10 and abs(wx) < 1.8: chalk = true
+			if chalk:
+				r = 0.95
+				gg = 0.93
+				b = 0.88
+			data[i] = int(clamp(r * 255.0, 0, 255))
+			data[i + 1] = int(clamp(gg * 255.0, 0, 255))
+			data[i + 2] = int(clamp(b * 255.0, 0, 255))
+			data[i + 3] = 255
+	var img = Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, data)
+	return ImageTexture.create_from_image(img)
+
+func build_roof():
+	var mi = MeshInstance3D.new()
+	var pm = PlaneMesh.new()
+	pm.size = Vector2(44, 44)
+	mi.mesh = pm
+	var m = StandardMaterial3D.new()
+	m.albedo_texture = make_roof_texture()
+	m.roughness = 0.95
+	mi.material_override = m
+	add_child(mi)
+	add_box(self, Vector3(43, PARAPET_H, 1), Vector3(0, PARAPET_H / 2.0, -ROOF_HALF - 0.5), COL.parapet)
+	add_box(self, Vector3(43, PARAPET_H, 1), Vector3(0, PARAPET_H / 2.0, ROOF_HALF + 0.5), COL.parapet)
+	add_box(self, Vector3(1, PARAPET_H, 43), Vector3(-ROOF_HALF - 0.5, PARAPET_H / 2.0, 0), COL.parapet)
+	add_box(self, Vector3(1, PARAPET_H, 43), Vector3(ROOF_HALF + 0.5, PARAPET_H / 2.0, 0), COL.parapet)
+
+func build_stumps(base: Vector3):
+	for dx in [-0.18, 0.0, 0.18]:
+		add_cyl(self, 0.05, 0.85, base + Vector3(dx, 0.425, 0), COL.cream)
+	add_box(self, Vector3(0.16, 0.04, 0.05), base + Vector3(-0.09, 0.87, 0), COL.wood)
+	add_box(self, Vector3(0.16, 0.04, 0.05), base + Vector3(0.09, 0.87, 0), COL.wood)
+
+func build_props():
+	var tank = Node3D.new()
+	tank.position = Vector3(-14, 0, -14)
+	add_child(tank)
+	for dx in [-1.4, 1.4]:
+		for dz in [-1.4, 1.4]:
+			add_box(tank, Vector3(0.25, 3.2, 0.25), Vector3(dx, 1.6, dz), COL.plum)
+	add_cyl(tank, 2.2, 2.8, Vector3(0, 4.6, 0), COL.rust)
+	add_cyl(tank, 0.8, 0.4, Vector3(0, 6.2, 0), COL.plum)
+	for i in range(6):
+		add_box(tank, Vector3(0.7, 0.06, 0.06), Vector3(1.85, 0.6 + i * 0.55, 0), COL.wood)
+	var p1 = Vector3(9, 0, -16)
+	var p2 = Vector3(16, 0, -16)
+	add_cyl(self, 0.07, 2.5, p1 + Vector3(0, 1.25, 0), COL.plum)
+	add_cyl(self, 0.07, 2.5, p2 + Vector3(0, 1.25, 0), COL.plum)
+	add_box(self, Vector3(7.0, 0.03, 0.03), Vector3(12.5, 2.45, -16), COL.cream)
+	var ccols = [COL.teal, COL.cream, COL.rust, COL.plum]
+	for i in range(4):
+		var cl = add_box(self, Vector3(0.9, 1.0, 0.04), Vector3(10.2 + i * 1.6, 1.9, -16), ccols[i])
+		cloths.append(cl)
+	for pp in [Vector3(16, 0, -8), Vector3(-16, 0, 6), Vector3(17, 0, 6), Vector3(-10, 0, 17)]:
+		add_cyl(self, 0.45, 0.55, pp + Vector3(0, 0.28, 0), COL.rust)
+		add_sphere(self, 0.62, pp + Vector3(0, 1.0, 0), COL.green)
+	var ch = Node3D.new()
+	ch.position = Vector3(-6, 0, 15.5)
+	ch.rotation_degrees.y = 35
+	add_child(ch)
+	add_box(ch, Vector3(0.9, 0.08, 0.9), Vector3(0, 0.55, 0), COL.cream)
+	add_box(ch, Vector3(0.9, 0.9, 0.08), Vector3(0, 1.0, -0.42), COL.cream)
+	for dx in [-0.38, 0.38]:
+		for dz in [-0.38, 0.38]:
+			add_box(ch, Vector3(0.07, 0.55, 0.07), Vector3(dx, 0.27, dz), COL.cream)
+	var cp = Node3D.new()
+	cp.position = Vector3(-12.5, 0, 11)
+	cp.rotation_degrees.y = -20
+	add_child(cp)
+	add_box(cp, Vector3(2.3, 0.12, 1.3), Vector3(0, 0.5, 0), COL.wood)
+	for dx in [-1.0, 1.0]:
+		for dz in [-0.5, 0.5]:
+			add_box(cp, Vector3(0.1, 0.5, 0.1), Vector3(dx, 0.25, dz), COL.plum)
+	add_cyl(self, 0.05, 3.4, Vector3(14, 1.7, -18), COL.plum)
+	add_box(self, Vector3(1.1, 0.05, 0.05), Vector3(14, 3.1, -18), COL.plum)
+	add_box(self, Vector3(0.8, 0.05, 0.05), Vector3(14, 2.7, -18), COL.plum)
+	var dish = add_sphere(self, 0.8, Vector3(-18, 1.6, -6), COL.cream)
+	dish.scale = Vector3(1, 0.45, 1)
+	dish.rotation_degrees.z = 30
+	add_cyl(self, 0.08, 1.6, Vector3(-18, 0.8, -6), COL.plum)
+	for i in range(4):
+		var pg = Node3D.new()
+		pg.position = Vector3(ROOF_HALF + 0.5, PARAPET_H + 0.12, -2.0 + i * 1.8)
+		var body = add_sphere(pg, 0.14, Vector3.ZERO, Color(0.55, 0.50, 0.58))
+		body.scale = Vector3(1, 0.85, 1.25)
+		add_sphere(pg, 0.08, Vector3(0, 0.12, 0.12), Color(0.45, 0.42, 0.52))
+		add_child(pg)
+		pigeons.append(pg)
+	for i in range(5):
+		var q = MeshInstance3D.new()
+		var qm = QuadMesh.new()
+		qm.size = Vector2(rng.randf_range(8, 16), rng.randf_range(2.5, 4.5))
+		q.mesh = qm
+		q.material_override = mat(Color(1.0, 0.80, 0.72), false, true, 0.55)
+		q.position = Vector3(rng.randf_range(-50, 50), rng.randf_range(16, 30), -60)
+		add_child(q)
+		clouds.append(q)
+
+func build_kid(shirt: Color, cap: bool) -> Node3D:
+	var k = Node3D.new()
+	add_box(k, Vector3(0.15, 0.5, 0.15), Vector3(-0.11, 0.25, 0), COL.pants)
+	add_box(k, Vector3(0.15, 0.5, 0.15), Vector3(0.11, 0.25, 0), COL.pants)
+	var cm = CapsuleMesh.new()
+	cm.radius = 0.26
+	cm.height = 0.95
+	var torso = MeshInstance3D.new()
+	torso.mesh = cm
+	torso.material_override = mat(shirt)
+	torso.position = Vector3(0, 0.85, 0)
+	k.add_child(torso)
+	add_box(k, Vector3(0.11, 0.42, 0.11), Vector3(-0.36, 0.88, 0), COL.skin)
+	add_box(k, Vector3(0.11, 0.42, 0.11), Vector3(0.36, 0.88, 0), COL.skin)
+	add_sphere(k, 0.21, Vector3(0, 1.42, 0), COL.skin)
+	if cap:
+		var c = add_sphere(k, 0.22, Vector3(0, 1.50, 0), COL.yellow if shirt == COL.blue else COL.plum)
+		c.scale = Vector3(1, 0.55, 1)
+	return k
+
+func label(text: String, size: int, color: Color, parent: Control) -> Label:
+	var l = Label.new()
+	l.text = text
+	if font: l.add_theme_font_override("font", font)
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	l.add_theme_color_override("font_outline_color", Color(0.15, 0.08, 0.20))
+	l.add_theme_constant_override("outline_size", max(4, size / 6))
+	parent.add_child(l)
+	return l
+
+func pill(parent: Control) -> PanelContainer:
+	var p = PanelContainer.new()
+	var sb = StyleBoxFlat.new()
+	sb.bg_color = Color(0.16, 0.10, 0.22, 0.78)
+	sb.set_corner_radius_all(16)
+	sb.content_margin_left = 14
+	sb.content_margin_right = 14
+	sb.content_margin_top = 6
+	sb.content_margin_bottom = 6
+	p.add_theme_stylebox_override("panel", sb)
+	parent.add_child(p)
+	return p
+
+func build_hud():
+	var layer = CanvasLayer.new()
+	add_child(layer)
+	var root = Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(root)
+	var sp = pill(root)
+	sp.position = Vector2(100, 10)
+	var vb = VBoxContainer.new()
+	sp.add_child(vb)
+	hud_score = label("SUN CHASERS  0/0", 26, COL.cream, vb)
+	hud_score.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hud_target = label("0.0 ov", 16, COL.gold, vb)
+	hud_target.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var pb = Button.new()
+	pb.text = "II"
+	if font: pb.add_theme_font_override("font", font)
+	pb.add_theme_font_size_override("font_size", 20)
+	pb.position = Vector2(424, 12)
+	pb.size = Vector2(44, 40)
+	pb.pressed.connect(_on_pause)
+	root.add_child(pb)
+	hud_callout = label("", 52, COL.gold, root)
+	hud_callout.set_anchors_preset(Control.PRESET_CENTER)
+	hud_callout.position = Vector2(-240, -140)
+	hud_callout.size = Vector2(480, 80)
+	hud_callout.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hud_callout.modulate.a = 0.0
+	hud_timing = label("", 20, COL.cream, root)
+	hud_timing.set_anchors_preset(Control.PRESET_CENTER)
+	hud_timing.position = Vector2(-240, -60)
+	hud_timing.size = Vector2(480, 40)
+	hud_timing.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hud_timing.modulate.a = 0.0
+	chase_ticker = label("", 22, COL.cream, root)
+	chase_ticker.set_anchors_preset(Control.PRESET_CENTER)
+	chase_ticker.position = Vector2(-240, -20)
+	chase_ticker.size = Vector2(480, 40)
+	chase_ticker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	chase_ticker.visible = false
+	var aim_box = HBoxContainer.new()
+	aim_box.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	aim_box.position = Vector2(-120, -64)
+	aim_box.add_theme_constant_override("separation", 14)
+	root.add_child(aim_box)
+	for t in ["<<", "<", "^", ">", ">>"]:
+		var a = label(t, 24, Color(1, 1, 1, 0.35), aim_box)
+		hud_aim.append(a)
+	hud_aim[aim_idx].add_theme_color_override("font_color", COL.gold)
+	var sb2 = Button.new()
+	sb2.text = "SWING"
+	if font: sb2.add_theme_font_override("font", font)
+	sb2.add_theme_font_size_override("font_size", 22)
+	sb2.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	sb2.position = Vector2(-150, -130)
+	sb2.size = Vector2(130, 76)
+	sb2.pressed.connect(_on_swing)
+	root.add_child(sb2)
+	btn_loft = Button.new()
+	btn_loft.text = "LOFT"
+	if font: btn_loft.add_theme_font_override("font", font)
+	btn_loft.add_theme_font_size_override("font_size", 18)
+	btn_loft.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	btn_loft.position = Vector2(20, -120)
+	btn_loft.size = Vector2(100, 60)
+	btn_loft.toggle_mode = true
+	btn_loft.toggled.connect(func(on): loft = on)
+	root.add_child(btn_loft)
+	title_panel = PanelContainer.new()
+	var tsb = StyleBoxFlat.new()
+	tsb.bg_color = Color(0.14, 0.08, 0.20, 0.72)
+	title_panel.add_theme_stylebox_override("panel", tsb)
+	title_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(title_panel)
+	var tv = VBoxContainer.new()
+	tv.alignment = BoxContainer.ALIGNMENT_CENTER
+	tv.add_theme_constant_override("separation", 18)
+	title_panel.add_child(tv)
+	var t1 = label("ROOFTOP XI", 64, COL.gold, tv)
+	t1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var t2 = label("street cricket at sunset", 22, COL.cream, tv)
+	t2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var t3 = label("TAP TO PLAY", 30, COL.teal, tv)
+	t3.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var t4 = label("v0.1 preview build", 14, Color(1, 1, 1, 0.5), tv)
+	t4.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	result_panel = PanelContainer.new()
+	var rsb = StyleBoxFlat.new()
+	rsb.bg_color = Color(0.14, 0.08, 0.20, 0.85)
+	result_panel.add_theme_stylebox_override("panel", rsb)
+	result_panel.set_anchors_preset(Control.PRESET_CENTER)
+	result_panel.position = Vector2(-190, -180)
+	result_panel.size = Vector2(380, 360)
+	result_panel.visible = false
+	root.add_child(result_panel)
+	var rv = VBoxContainer.new()
+	rv.alignment = BoxContainer.ALIGNMENT_CENTER
+	rv.add_theme_constant_override("separation", 14)
+	result_panel.add_child(rv)
+	result_title = label("VICTORY!", 44, COL.gold, rv)
+	result_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	result_lines = label("", 20, COL.cream, rv)
+	result_lines.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var rb = Button.new()
+	rb.text = "REMATCH"
+	if font: rb.add_theme_font_override("font", font)
+	rb.add_theme_font_size_override("font_size", 24)
+	rb.custom_minimum_size = Vector2(220, 56)
+	rb.pressed.connect(_on_rematch)
+	rv.add_child(rb)
+	pause_panel = PanelContainer.new()
+	var psb = StyleBoxFlat.new()
+	psb.bg_color = Color(0.14, 0.08, 0.20, 0.85)
+	pause_panel.add_theme_stylebox_override("panel", psb)
+	pause_panel.set_anchors_preset(Control.PRESET_CENTER)
+	pause_panel.position = Vector2(-150, -120)
+	pause_panel.size = Vector2(300, 240)
+	pause_panel.visible = false
+	root.add_child(pause_panel)
+	var pv = VBoxContainer.new()
+	pv.alignment = BoxContainer.ALIGNMENT_CENTER
+	pv.add_theme_constant_override("separation", 14)
+	pause_panel.add_child(pv)
+	var pl = label("PAUSED", 36, COL.gold, pv)
+	pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var prb = Button.new()
+	prb.text = "RESUME"
+	if font: prb.add_theme_font_override("font", font)
+	prb.add_theme_font_size_override("font_size", 22)
+	prb.custom_minimum_size = Vector2(200, 50)
+	prb.pressed.connect(_on_pause)
+	pv.add_child(prb)
+
+func start_match():
+	title_panel.visible = false
+	result_panel.visible = false
+	runs = 0
+	wickets = 0
+	balls = 0
+	target = 0
+	result_printed = false
+	chase_ticker.visible = false
+	update_score_hud()
+	state = BETWEEN
+	between_t = 0.0
+	print("[match] start")
+
+func _on_rematch():
+	start_match()
+
+func _on_pause():
+	if state == PAUSED:
+		state = prev_state
+		pause_panel.visible = false
+	else:
+		prev_state = state
+		state = PAUSED
+		pause_panel.visible = true
+
+func over_text(b: int) -> String:
+	return "%d.%d ov" % [b / 6, b % 6]
+
+func update_score_hud():
+	hud_score.text = "SUN CHASERS  %d/%d" % [runs, wickets]
+	hud_target.text = over_text(balls)
+
+func show_callout(text: String, c: Color):
+	hud_callout.text = text
+	hud_callout.add_theme_color_override("font_color", c)
+	hud_callout.modulate.a = 1.0
+	hud_callout.scale = Vector2(0.3, 0.3)
+	hud_callout.pivot_offset = Vector2(240, 40)
+	var tw = create_tween()
+	tw.tween_property(hud_callout, "scale", Vector2(1.15, 1.15), 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.75)
+	tw.tween_property(hud_callout, "modulate:a", 0.0, 0.25)
+
+func show_timing(text: String):
+	hud_timing.text = text
+	hud_timing.modulate.a = 1.0
+	var tw = create_tween()
+	tw.tween_interval(1.0)
+	tw.tween_property(hud_timing, "modulate:a", 0.0, 0.3)
+
+func next_ball():
+	ball.visible = false
+	ball_live = false
+	resolved = false
+	bounced = false
+	trail_on = false
+	swing_age = 99.0
+	bowler.position = Vector3(0, 0, -13.5)
+	arm_pivot.rotation = Vector3.ZERO
+	if balls >= TOTAL_BALLS or wickets >= TOTAL_WICKETS:
+		start_chase()
+		return
+	state = BOWL_RUNUP
+	runup_t = 0.0
+
+func deliver():
+	var line_r = rng.randf()
+	var x_t: float
+	if line_r < 0.60:
+		x_t = rng.randf_range(-0.30, 0.30)
+	elif line_r < 0.85:
+		x_t = rng.randf_range(0.50, 1.00)
+	else:
+		x_t = rng.randf_range(-1.00, -0.50)
+	var len_r = rng.randf()
+	var z_t = 4.6 if len_r < 0.35 else (2.6 if len_r < 0.75 else 0.9)
+	var T = rng.randf_range(0.85, 1.05)
+	ball_pos = bowler.global_position + Vector3(0.34, 1.55, 0.4)
+	ball_vel.x = (x_t - ball_pos.x) / T
+	ball_vel.z = (z_t - ball_pos.z) / T
+	ball_vel.y = (0.0 - ball_pos.y + 0.5 * GRAV * T * T) / T
+	stump_bound = abs(x_t) < 0.35
+	max_flight_h = 0.0
+	ball.visible = true
+	ball_live = true
+	state = FLIGHT
+	print("[ball %d] line_x=%.2f len_z=%.1f pace=%.2f stump_bound=%s" % [balls + 1, x_t, z_t, T, str(stump_bound)])
+
+func _on_swing():
+	if state == FLIGHT and swing_age > 0.45:
+		swing_age = 0.0
+
+func quality_of(err: float) -> float:
+	var a = abs(err)
+	if a <= 0.08:
+		return 1.0
+	if a <= 0.18:
+		return 0.72
+	return 0.42
+
+func contact():
+	resolved = true
+	var err = (ball_pos.z - Z_CONTACT) / max(ball_vel.z, 0.01)
+	var q = quality_of(err)
+	var ang = AIM_ANGLES[aim_idx]
+	var dir = Vector3(sin(ang), 0, -cos(ang))
+	var speed = lerp(9.0, 21.0, q)
+	ball_vel = dir * speed
+	ball_vel.y = (8.5 * q + 2.0) if loft else (1.8 * q + 0.8)
+	bounced = false
+	trail_on = true
+	state = HITBALL
+	var label_txt: String
+	if q == 1.0:
+		label_txt = "PERFECT!  %dms" % int(err * 1000)
+		show_callout("PERFECT!", COL.gold)
+	elif q > 0.5:
+		label_txt = "GOOD  %dms" % int(err * 1000)
+	else:
+		label_txt = ("%s  %dms" % ["LATE" if err > 0 else "EARLY", int(err * 1000)])
+	show_timing(label_txt)
+	print("  contact err=%dms q=%.2f aim=%.2f loft=%s" % [int(err * 1000), q, ang, str(loft)])
+
+func end_ball(r: int, wicket: bool, note: String):
+	ball_live = false
+	trail_on = false
+	runs += r
+	balls += 1
+	if wicket:
+		wickets += 1
+	print("  -> %s (+%d, wk=%s) score %d/%d %s" % [note, r, str(wicket), runs, wickets, over_text(balls)])
+	update_score_hud()
+	state = BETWEEN
+	between_t = 0.0
+
+func start_chase():
+	target = runs + 1
+	ai_runs = 0
+	ai_wickets = 0
+	ai_balls = 0
+	state = CHASE
+	chase_t = 0.0
+	chase_ticker.visible = true
+	ball.visible = false
+	print("[chase] Strikers need %d off %d" % [target, TOTAL_BALLS])
+
+func chase_step():
+	ai_balls += 1
+	var r = rng.randf()
+	var note: String
+	if r < 0.34:
+		note = "dot"
+	elif r < 0.62:
+		ai_runs += 1
+		note = "1 run"
+	elif r < 0.72:
+		ai_runs += 2
+		note = "2 runs"
+	elif r < 0.84:
+		ai_runs += 4
+		note = "FOUR!"
+	elif r < 0.92:
+		ai_runs += 6
+		note = "SIX!"
+	else:
+		ai_wickets += 1
+		note = "WICKET!"
+	chase_ticker.text = "MONSOON STRIKERS %d/%d  %s  (need %d off %d)" % [ai_runs, ai_wickets, over_text(ai_balls), max(0, target - ai_runs), TOTAL_BALLS - ai_balls]
+	print("[chase] %s -> %d/%d %s" % [note, ai_runs, ai_wickets, over_text(ai_balls)])
+	if ai_runs >= target or ai_balls >= TOTAL_BALLS or ai_wickets >= TOTAL_WICKETS:
+		finish_match()
+
+func finish_match():
+	state = RESULT
+	chase_ticker.visible = false
+	var win = ai_runs < target
+	result_title.text = "VICTORY!" if win else "SO CLOSE!"
+	result_title.add_theme_color_override("font_color", COL.gold if win else COL.rust)
+	result_lines.text = "Sun Chasers %d/%d (%s)\nMonsoon Strikers %d/%d (%s)" % [runs, wickets, over_text(balls), ai_runs, ai_wickets, over_text(ai_balls)]
+	result_panel.visible = true
+	print("[result] %s you=%d/%d ai=%d/%d" % ["WIN" if win else "LOSS", runs, wickets, ai_runs, ai_wickets])
+	if win:
+		spawn_confetti(Vector3(0, 6, 0), 40)
+	if quit_at_result and not result_printed:
+		result_printed = true
+		await get_tree().create_timer(0.5).timeout
+		get_tree().quit()
+
+func _process(delta):
+	elapsed += delta
+	if shot_dir != "" and shot_i < shot_times.size() and elapsed >= shot_times[shot_i]:
+		var p = "%s/shot%d.png" % [shot_dir, shot_i + 1]
+		shot_i += 1
+		save_shot(p)
+		if shot_i >= shot_times.size():
+			await get_tree().create_timer(0.4).timeout
+			get_tree().quit()
+	var d = min(delta, 0.05) * (6.0 if fast else 1.0)
+	if state == PAUSED:
+		return
+	if freeze_t > 0:
+		freeze_t -= delta
+		return
+	anim_t += d
+	for i in range(clouds.size()):
+		clouds[i].position.x += d * 0.35
+		if clouds[i].position.x > 70:
+			clouds[i].position.x = -70
+	for i in range(cloths.size()):
+		cloths[i].rotation_degrees.x = sin(anim_t * 1.8 + i * 1.3) * 9.0
+	if batter:
+		batter.position.y = 0.03 + 0.03 * sin(anim_t * 2.2)
+	if swing_age < 1.0:
+		swing_age += d
+		var st = clamp(swing_age / 0.26, 0.0, 1.0)
+		bat_pivot.rotation_degrees.y = lerp(-55.0, 105.0, st)
+		bat_pivot.rotation_degrees.z = lerp(30.0, -10.0, st)
+	else:
+		bat_pivot.rotation_degrees = Vector3(0, -55 + 6.0 * sin(anim_t * 1.7), 30)
+	if shake_t > 0:
+		shake_t -= delta
+		cam.position = cam_base + Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), 0) * 0.12 * shake_t
+	else:
+		cam.position = cam_base
+	match state:
+		BOWL_RUNUP:
+			runup_t += d
+			var st = clamp(runup_t / 1.15, 0.0, 1.0)
+			bowler.position.z = lerp(-13.5, -8.8, st)
+			bowler.position.y = abs(sin(runup_t * 14.0)) * 0.12
+			if runup_t >= 1.15:
+				state = BOWL_ARM
+				arm_t = 0.0
+		BOWL_ARM:
+			arm_t += d
+			arm_pivot.rotation_degrees.x = lerp(0.0, 260.0, clamp(arm_t / 0.45, 0.0, 1.0))
+			if arm_t >= 0.32 and not ball_live:
+				deliver()
+			if arm_t >= 0.9 and state == BOWL_ARM:
+				state = FLIGHT
+		FLIGHT:
+			step_ball(d)
+		HITBALL:
+			step_ball(d)
+		BETWEEN:
+			between_t += d
+			if between_t >= (0.5 if fast else 1.1):
+				next_ball()
+		CHASE:
+			chase_t += d
+			if chase_t >= (0.15 if fast else 0.6):
+				chase_t = 0.0
+				chase_step()
+	if auto_play and state == FLIGHT and ball_live and not resolved and swing_age > 0.45:
+		if ball_pos.z > Z_CONTACT - 1.6 and ball_vel.z > 0:
+			aim_idx = rng.randi_range(0, 4)
+			update_aim_hud()
+			loft = rng.randf() < 0.30
+			swing_age = 0.0
+	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+		loft = true
+		if not btn_loft.button_pressed:
+			btn_loft.set_pressed_no_signal(true)
+	for g in ghosts:
+		if is_instance_valid(g):
+			g.scale *= (1.0 - d * 2.2)
+	for i in range(confetti.size() - 1, -1, -1):
+		var cf = confetti[i]
+		if not is_instance_valid(cf):
+			confetti.remove_at(i)
+			continue
+		cf.position.y -= d * 3.2
+		cf.rotation_degrees.x += d * 220
+		cf.rotation_degrees.z += d * 170
+		if cf.position.y < 0:
+			cf.queue_free()
+			confetti.remove_at(i)
+
+func step_ball(d: float):
+	if not ball_live:
+		return
+	var steps = max(1, int(ceil(d / 0.008)))
+	var sd = d / steps
+	for s in range(steps):
+		ball_vel.y -= GRAV * sd
+		ball_pos += ball_vel * sd
+		max_flight_h = max(max_flight_h, ball_pos.y)
+		if ball_pos.y <= 0.16 and ball_vel.y < 0:
+			ball_pos.y = 0.16
+			ball_vel.y = -ball_vel.y * (0.72 if state == FLIGHT else 0.5)
+			ball_vel.x *= (0.93 if state == FLIGHT else 0.86)
+			ball_vel.z *= (0.93 if state == FLIGHT else 0.86)
+			if state == FLIGHT:
+				bounced = true
+				dust_puff(ball_pos)
+			else:
+				bounced = true
+		if state == FLIGHT and not resolved and swing_age <= 0.45 and ball_vel.z > 0:
+			if ball_pos.z >= Z_CONTACT - 0.9 and ball_pos.z <= Z_CONTACT + 1.6:
+				contact()
+				break
+		if state == FLIGHT and not resolved and ball_pos.z >= Z_STUMPS:
+			resolved = true
+			if stump_bound and abs(ball_pos.x) < 0.42 and ball_pos.y < 1.05:
+				freeze_t = 0.06
+				shake_t = 0.3
+				show_callout("BOWLED!", COL.red)
+				end_ball(0, true, "bowled")
+			else:
+				end_ball(0, false, "dot (keeper)")
+			return
+		if state == HITBALL:
+			# fielders
+			for f in fielders:
+				var dx = ball_pos.x - f.position.x
+				var dz = ball_pos.z - f.position.z
+				var d2 = dx * dx + dz * dz
+				if not bounced and d2 < 1.44 and ball_pos.y < 3.0:
+					freeze_t = 0.06
+					shake_t = 0.3
+					show_callout("CAUGHT!", COL.red)
+					end_ball(0, true, "caught")
+					return
+				if bounced and d2 < 1.0 and ball_vel.length() < 12.0:
+					var dist = Vector2(ball_pos.x, ball_pos.z - Z_CONTACT).length()
+					end_ball(clamp(int(dist / 9.0), 0, 2), false, "fielded")
+					return
+			# boundary
+			if abs(ball_pos.x) > ROOF_HALF or abs(ball_pos.z) > ROOF_HALF:
+				if ball_pos.y > PARAPET_H + 0.4 or max_flight_h > 3.2:
+					freeze_t = 0.06
+					shake_t = 0.35
+					show_callout("SIX!", COL.gold)
+					pigeon_flutter()
+					spawn_confetti(Vector3(ball_pos.x, 4, ball_pos.z), 24)
+					end_ball(6, false, "SIX")
+				else:
+					freeze_t = 0.06
+					shake_t = 0.2
+					show_callout("FOUR!", COL.teal)
+					end_ball(4, false, "FOUR")
+				return
+			# ball dies on the roof
+			if bounced and ball_vel.length() < 1.6:
+				var dist2 = Vector2(ball_pos.x, ball_pos.z - Z_CONTACT).length()
+				end_ball(clamp(int(dist2 / 9.0), 0, 2), false, "runs")
+				return
+		if ball_pos.y < -2 or ball_pos.length() > 120:
+			end_ball(0, false, "lost ball")
+			return
+	ball.position = ball_pos
+	if trail_on:
+		trail_t += d
+		if trail_t >= 0.02:
+			trail_t = 0.0
+			spawn_ghost(ball_pos)
+
+func spawn_ghost(p: Vector3):
+	if ghosts.size() >= 24:
+		var old = ghosts.pop_front()
+		if is_instance_valid(old):
+			old.queue_free()
+	var g = add_sphere(self, 0.10, p, COL.gold, true)
+	g.material_override = mat(COL.gold, true, true, 0.5)
+	ghosts.append(g)
+
+func dust_puff(p: Vector3):
+	var g = add_sphere(self, 0.18, p, COL.cream)
+	g.material_override = mat(COL.cream, false, true, 0.6)
+	ghosts.append(g)
+
+func spawn_confetti(origin: Vector3, n: int):
+	var cols = [COL.gold, COL.teal, COL.rust, COL.cream, COL.plum]
+	for i in range(n):
+		var cf = add_box(self, Vector3(0.12, 0.02, 0.18), origin + Vector3(rng.randf_range(-2.5, 2.5), rng.randf_range(0, 2.5), rng.randf_range(-2.5, 2.5)), cols[i % cols.size()], true)
+		confetti.append(cf)
+	while confetti.size() > 60:
+		var old = confetti.pop_front()
+		if is_instance_valid(old):
+			old.queue_free()
+
+func pigeon_flutter():
+	for pg in pigeons:
+		var base = pg.position
+		var tw = create_tween()
+		tw.tween_property(pg, "position", base + Vector3(rng.randf_range(-3, -1), rng.randf_range(2, 4), rng.randf_range(-2, 2)), 0.35)
+		tw.tween_interval(1.4)
+		tw.tween_property(pg, "position", base, 0.8)
+
+func update_aim_hud():
+	for i in range(hud_aim.size()):
+		hud_aim[i].add_theme_color_override("font_color", COL.gold if i == aim_idx else Color(1, 1, 1, 0.35))
+
+func _unhandled_input(event):
+	if state == TITLE:
+		if (event is InputEventMouseButton and event.pressed) or (event is InputEventScreenTouch and event.pressed) or (event is InputEventKey and event.pressed):
+			start_match()
+		return
+	if event is InputEventKey and event.pressed:
+		match event.keycode:
+			KEY_SPACE:
+				_on_swing()
+			KEY_A, KEY_LEFT:
+				aim_idx = max(0, aim_idx - 1)
+				update_aim_hud()
+			KEY_D, KEY_RIGHT:
+				aim_idx = min(4, aim_idx + 1)
+				update_aim_hud()
+		return
+	if (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT) or (event is InputEventScreenTouch and event.pressed):
+		_on_swing()
+
+func save_shot(path: String):
+	await RenderingServer.frame_post_draw
+	var img = get_viewport().get_texture().get_image()
+	img.save_png(path)
+	print("[shot] " + path)
