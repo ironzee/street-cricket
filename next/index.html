@@ -38,18 +38,23 @@ const D2R=Math.PI/180,DT=1/120,G=9.8;
 const FIELD=[[0,13.8],[-3,12.6],[-26,-6],[26,-9],[-38,-30],[40,-28],[0,-40],[-18,-47],[20,-48],[-46,4],[47,6]];
 /* ---------- physics (same code on host and clients) ---------- */
 function buildDelivery(d){
- const v=d.fast?13:9.5,z0=-10,y0=2.0,tb=(d.zb-z0)/v;
- let p={x:d.line*0.3,y:y0,z:z0},vel={x:0,y:(4.9*tb*tb-y0)/tb,z:v};
- vel.x=(d.line*0.8-p.x)/(tb+(10-d.zb)/(v*.85));
- const s=[],bounced=[];let bo=false,ideal=-1,bowled=false;
- for(let i=0;i<600;i++){
-  s.push({x:p.x,y:p.y,z:p.z,v:Math.hypot(vel.x,vel.y,vel.z),vx:vel.x,vy:vel.y,vz:vel.z});
-  if(ideal<0&&p.z>=10)ideal=i;
-  if(!bowled&&p.z>=10&&p.z-vel.z*DT<10&&Math.abs(p.x)<0.2&&p.y<0.75)bowled=true;
-  vel.y-=G*DT;p.x+=vel.x*DT;p.y+=vel.y*DT;p.z+=vel.z*DT;
-  if(p.y<0&&vel.y<0&&!bo){p.y=0;vel.y=-vel.y*0.62;vel.z*=0.85;vel.x=vel.x*0.9+d.spin*3;bo=true}
-  if(p.z>14)break}
- return{s,ideal:ideal<0?s.length-1:ideal,bowled}}
+ const v=d.fast?13:9.5,z0=-10,y0=2.0,tx=d.line*0.1,yT=.3+(d.zb-2.5)*.06;let zb=3,tb=1,bz=3;
+ const run=vx0=>{
+  tb=(zb-z0)/v;
+  let p={x:d.line*0.3,y:y0,z:z0},vel={x:vx0,y:(4.9*tb*tb-y0)/tb,z:v};
+  const s=[];let bo=false,ideal=-1,bowled=false;
+  for(let i=0;i<600;i++){
+   s.push({x:p.x,y:p.y,z:p.z,v:Math.hypot(vel.x,vel.y,vel.z),vx:vel.x,vy:vel.y,vz:vel.z});
+   if(ideal<0&&p.z>=10)ideal=i;
+   if(!bowled&&p.z>=10&&p.z-vel.z*DT<10&&Math.abs(p.x)<0.17&&p.y<0.76)bowled=true;
+   vel.y-=G*DT;p.x+=vel.x*DT;p.y+=vel.y*DT;p.z+=vel.z*DT;
+   if(p.y<0&&vel.y<0&&!bo){p.y=0;vel.y=-vel.y*0.62;vel.z*=0.85;vel.x=vel.x*0.9+d.spin*1.2;bo=true}
+   if(p.z>14)break}
+  return{s,ideal:ideal<0?s.length-1:ideal,bowled}};
+ {let best=9;for(let z=-4;z<=9;z+=.25){zb=z;const r=run(0),e=Math.abs(r.s[r.ideal].y-yT);if(e<best){best=e;bz=z}}zb=bz}
+ const T=(10-z0)/v;let vx=(tx-d.line*0.3)/T,r=run(vx);
+ for(let k=0;k<4;k++){const e=tx-r.s[r.ideal].x;vx+=e/(T*.9);r=run(vx)}
+ return r}
 function simHit(p0,v0){
  let p={...p0},v={...v0},bounced=false,tail=[p.x,p.y,p.z],runs=0,out=false,end='stop';
  for(let i=0;i<1200;i++){
@@ -112,7 +117,7 @@ function nextBall(){
  if(S.bf===0){S.br=0;S.phase='walkin';S.wseq=Date.now();bcast();timers.walk=setTimeout(startBowl,3800)}else startBowl()}
 function startBowl(){
  S.phase='bowl';bcast();clearTimeout(timers.bowl);
- timers.bowl=setTimeout(()=>deliver(Math.random()*1.6-.8,Math.random()<.5),S.bowler?12000:1500)}
+ timers.bowl=setTimeout(()=>deliver(Math.random()*1.2-.6,Math.random()<.5),S.bowler?12000:1500)}
 function deliver(line,fast){
  if(S.phase!=='bowl')return;clearTimeout(timers.bowl);
  line=Math.max(-1,Math.min(1,+line||0));
@@ -120,6 +125,12 @@ function deliver(line,fast){
  hostDP=buildDelivery(S.del);S.phase='bat';S.sw=null;bcast();
  timers.swing=setTimeout(()=>resolve(null),(hostDP.ideal/120)*1000+900)}
 function hSwing(id,el,a){if(S.phase!=='bat'||id!==S.batter||S.sw)return;S.sw=1;clearTimeout(timers.swing);resolve({el:+el||0,aim:Math.max(-1,Math.min(1,+a||0))})}
+function assistAz(a0){
+ let best=a0,bs=-1;
+ for(let a=a0-28;a<=a0+28;a+=4){
+  let m=99;for(const f of FIELD){const fa=Math.atan2(f[0],10-f[1])/D2R;m=Math.min(m,Math.abs(a-fa))}
+  const sc=m-Math.abs(a-a0)*.35;if(sc>bs){bs=sc;best=a}}
+ return best+(Math.random()-.5)*4}
 function judge(P,sw){
  let r=0,txt='',res={ct:-1,tail:null,aim:sw?sw.aim:0},contact=false,dtms=0;
  if(sw){
@@ -127,7 +138,7 @@ function judge(P,sw){
   dtms=(idx-P.ideal)*1000/120;const st=P.s[idx],le=Math.abs(st.x-sw.aim),a=Math.abs(dtms);
   if(a<380&&le<2.3&&st.y<2.3&&st.z<12.5){
    contact=true;const q=(a<260?Math.max(.35,1-a/380):.3)*(1-le/3.2);
-   let speed=5+24*q*(0.75+Math.random()*.5)+0.2*st.v,az=sw.aim*55+dtms/150*25+(Math.random()-.5)*14,loft=4+st.y*6+Math.random()*(q>.6?32:22)+(1-q)*35;
+   let speed=5+24*q*(0.75+Math.random()*.5)+0.2*st.v,az=assistAz(sw.aim*55+dtms/150*8),loft=4+st.y*6+Math.random()*(q>.6?32:22)+(1-q)*35;
    if(le>1.9||q<.1){az=160+Math.random()*40;speed*=.6;loft=15+Math.random()*30}
    const e=loft*D2R,A=az*D2R;
    const h=simHit({x:st.x,y:Math.max(.05,st.y),z:st.z},{x:speed*Math.sin(A)*Math.cos(e),y:speed*Math.sin(e),z:-speed*Math.cos(A)*Math.cos(e)});
@@ -279,7 +290,7 @@ const rope=new THREE.Mesh(new THREE.RingGeometry(59.6,60.2,96),new THREE.MeshBas
 const crowd=tex(1024,64,(g,w,h)=>{g.fillStyle='#2b2f3a';g.fillRect(0,0,w,h);for(let i=0;i<1800;i++){g.fillStyle=`hsl(${Math.random()*360},70%,${45+Math.random()*30}%)`;g.fillRect(Math.random()*w,Math.random()*h,4,5)}});crowd.wrapS=THREE.RepeatWrapping;crowd.repeat.set(3,1);
 const stand=new THREE.Mesh(new THREE.CylinderGeometry(88,70,16,64,1,true),new THREE.MeshBasicMaterial({map:crowd,side:THREE.BackSide}));stand.position.y=8;scene.add(stand);
 const stumpsG={};
-function stumps(z){const g=new THREE.Group();for(const dx of[-.1,0,.1]){const s=new THREE.Mesh(new THREE.CylinderGeometry(.025,.025,.72,8),new THREE.MeshLambertMaterial({color:0xf5f0dc}));s.position.set(dx,.36,0);g.add(s)}g.position.z=z;scene.add(g);return g}
+function stumps(z){const g=new THREE.Group();for(const dx of[-.1,0,.1]){const s=new THREE.Mesh(new THREE.CylinderGeometry(.03,.03,.72,8),new THREE.MeshLambertMaterial({color:0xf5f0dc}));s.position.set(dx,.36,0);g.add(s)}for(const dx of[-.05,.05]){const b=new THREE.Mesh(new THREE.CylinderGeometry(.012,.012,.1,6),new THREE.MeshLambertMaterial({color:0xffe14d}));b.rotation.z=Math.PI/2;b.position.set(dx,.735,0);b.userData.bail=1;g.add(b)}g.position.z=z;scene.add(g);return g}
 stumpsG.bat=stumps(10);stumpsG.bowl=stumps(-10);
 /* ---------- 3D players (original characters, built from simple shapes) ---------- */
 const TC=[0x2f6df0,0xe23b3b],SKINS=[0xf0c8a0,0xdfab7e,0xc68642,0x8d5524,0x6b4226],HAIRS=[0x15110e,0x2a1c12,0x0e0e0e,0x3b2a1a,0x1a1410];
@@ -401,7 +412,7 @@ function ballAt(t){
  const r=S.res;
  if(r&&r.ct>=0&&t>=r.ct){const k=(t-r.ct)*60,i=Math.min(Math.floor(k),r.tail.length/3-1),j=Math.min(i+1,r.tail.length/3-1),f=Math.min(k-i,1);
   const L=(a,b)=>a+(b-a)*f;return new THREE.Vector3(L(r.tail[i*3],r.tail[j*3]),L(r.tail[i*3+1],r.tail[j*3+1]),L(r.tail[i*3+2],r.tail[j*3+2]))}
- const i=Math.min(Math.floor(t*120),DPc.s.length-1),s=DPc.s[Math.max(0,i)];return new THREE.Vector3(s.x,s.y,s.z)}
+ let i=Math.min(Math.floor(t*120),DPc.s.length-1);if(r&&r.bowled)i=Math.min(i,DPc.ideal+4);const s=DPc.s[Math.max(0,i)];return new THREE.Vector3(s.x,s.y,s.z)}
 const nameOf=id=>{const p=S&&S.players.find(p=>p.id===id);return p?p.name:'Computer'};
 function hud(){
  const top=document.getElementById('top'),sub=document.getElementById('sub'),lg=document.getElementById('log'),hint=document.getElementById('hint');
@@ -411,7 +422,7 @@ function hud(){
  if(t&&S.inn===1)t+='   |   Need '+(S.scores[1-S.bat]+1-S.scores[S.bat])+' off '+(S.cfg.overs*6-S.ballN)+' balls';
  sub.textContent=t;
  lg.replaceChildren(...S.log[S.bat].slice(-10).map(v=>$('span',{style:'margin:0 7px;color:'+(v==='W'?'#f55':v>=4?'#ffe14d':'#fff'),textContent:v})));
- hint.textContent=S.phase==='bat'&&S.batter===myId?'Tap when the marker hits the green zone. Tap left / middle / right to aim.':S.phase==='bowl'&&S.batter===myId?'You are batting. Get ready...':S.phase==='bat'?'Watching '+nameOf(S.batter)+' bat':''}
+ hint.textContent=S.phase==='bat'&&S.batter===myId?'Tap when the marker hits the green zone. Tap left / middle / right to aim. The bat will find the gap for you.':S.phase==='bowl'&&S.batter===myId?'You are batting. Get ready...':S.phase==='bat'?'Watching '+nameOf(S.batter)+' bat':''}
 let shakeUntil=0;
 const WA=new THREE.Vector3(-17,0,9),WB=new THREE.Vector3(-0.5,0,9.2),BASE=PI-1.0,_p=new THREE.Vector3(),_l=new THREE.Vector3();
 function faceTo(g,x,z){g.rotation.y=Math.atan2(x-g.position.x,z-g.position.z)}
@@ -439,7 +450,11 @@ function frame(){
  if(!bp){bp=new THREE.Vector3(0,1.5,-13);ball.visible=S&&S.phase==='bowl'}else ball.visible=true;
  ball.position.copy(bp);bshadow.position.set(bp.x,.03,bp.z);bshadow.scale.setScalar(Math.max(.4,1-bp.y*.1));
  const bo=S&&S.res&&S.res.bowled&&t>(hostDP&&DPc?DPc.ideal/120:1);
- stumpsG.bat.rotation.x=bo?-.9:0;stumpsG.bat.position.y=bo?.1:0;if(!(S&&S.phase==='result'))stumpsG.bat.rotation.x=0,stumpsG.bat.position.y=0;
+ {const brk=bo&&S&&S.phase==='result',k=brk?Math.min(1,Math.max(0,(t-DPc.ideal/120)*.9)):0;
+ stumpsG.bat.children.forEach((c,i)=>{if(!c.userData.h){c.userData.h=[c.position.x,c.position.y,c.position.z]}const h=c.userData.h,d=(i%3-1)||(i%2?1:-1);
+  if(!brk){c.position.set(h[0],h[1],h[2]);c.rotation.set(c.userData.bail?0:0,0,c.userData.bail?Math.PI/2:0);return}
+  c.position.set(h[0]+d*.9*k,Math.max(.04,h[1]-(c.userData.bail?.6:.2)*k+Math.sin(Math.PI*k)*(c.userData.bail?1.4:.8)),h[2]+(c.userData.bail?-1.4:-.6)*k*(1+i*.15));
+  c.rotation.set(-0.95*k*(c.userData.bail?0:1),0,(c.userData.bail?Math.PI/2:0)+d*1.2*k)})}
  /* ---- players ---- */
  const res=S&&S.res,hit=ph==='result'&&res&&res.ct>=0&&t>res.ct,inGame=['walkin','bowl','bat','result','break'].includes(ph);
  const tm=now/1000;let tossAir=0,coinY=0;
