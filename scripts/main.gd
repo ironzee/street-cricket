@@ -2156,12 +2156,14 @@ func _process(delta):
 			print("[perf]   %s = %d" % [k, cnt[k]])
 		print("[perf] draw_calls=%d objects=%d primitives=%d" % [RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
 	if bowled_test and (state == BETWEEN or bowl.active):
+		print("[testhook] bowled fired state=%d active=%s" % [state, str(bowl.active)])
 		bowled_test = false
 		show_callout("BOWLED!", COL.red)
 		break_stumps(Z_STUMPS, Vector3(0, 0, 1))
 		cam_rig.stump_cut(Vector3(0, 0, Z_STUMPS), Vector3(0, 0, 1))
 		sfx("stumps", -5.0)
 	if catch_test and (state == BETWEEN or bowl.active):
+		print("[testhook] catch fired state=%d active=%s" % [state, str(bowl.active)])
 		catch_test = false
 		var cf = fielders[0]
 		ball_pos = cf.position + Vector3(2.0, 1.2, -1.0)
