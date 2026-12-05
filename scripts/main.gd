@@ -5,26 +5,26 @@ extends Node3D
 # effects (#470-474), staged rollout (#500).
 
 const COL = {
-	"sky_top": Color(0.34, 0.20, 0.50),
-	"sky_horizon": Color(1.00, 0.62, 0.32),
-	"ground_horizon": Color(0.98, 0.52, 0.30),
+	"sky_top": Color(0.36, 0.52, 0.64),
+	"sky_horizon": Color(1.00, 0.74, 0.40),
+	"ground_horizon": Color(0.80, 0.55, 0.34),
 	"ground_bottom": Color(0.22, 0.12, 0.24),
-	"sun": Color(1.0, 0.80, 0.55),
-	"roof": Color(0.58, 0.52, 0.47),
-	"parapet": Color(0.90, 0.83, 0.70),
-	"skyline_far": Color(0.24, 0.14, 0.32),
-	"skyline_near": Color(0.31, 0.18, 0.36),
+	"sun": Color(1.0, 0.86, 0.66),
+	"roof": Color(0.52, 0.46, 0.40),
+	"parapet": Color(0.60, 0.53, 0.44),
+	"skyline_far": Color(0.55, 0.62, 0.58),
+	"skyline_near": Color(0.36, 0.50, 0.50),
 	"teal": Color(0.13, 0.62, 0.60),
 	"cream": Color(0.95, 0.89, 0.78),
 	"rust": Color(0.80, 0.42, 0.24),
-	"blue": Color(0.20, 0.45, 0.85),
+	"blue": Color(0.93, 0.92, 0.88),
 	"yellow": Color(0.95, 0.80, 0.25),
 	"plum": Color(0.38, 0.22, 0.45),
 	"gold": Color(0.98, 0.78, 0.30),
 	"red": Color(0.85, 0.25, 0.22),
 	"green": Color(0.30, 0.72, 0.40),
 	"skin": Color(0.78, 0.55, 0.38),
-	"pants": Color(0.24, 0.27, 0.38),
+	"pants": Color(0.14, 0.17, 0.27),
 	"wood": Color(0.87, 0.76, 0.55),
 	"ball": Color(0.78, 0.16, 0.13),
 }
@@ -47,7 +47,7 @@ var rng = RandomNumberGenerator.new()
 var font: Font = null
 
 var cam: Camera3D
-var cam_base := Vector3(-2.2, 3.4, 11.5)
+var cam_base := Vector3(-2.4, 3.6, 13.6)
 var batter: Node3D
 var bat_pivot: Node3D
 var bowler: Node3D
@@ -198,17 +198,18 @@ func build_world():
 	sm.sun_curve = 0.04
 	sky.sky_material = sm
 	e.sky = sky
-	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	e.ambient_light_energy = 0.55
-	e.tonemap_mode = Environment.TONE_MAPPER_ACES
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.ambient_light_color = Color(0.86, 0.74, 0.62)
+	e.ambient_light_energy = 0.42
+	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	e.fog_enabled = true
 	e.fog_light_color = COL.sky_horizon
-	e.fog_density = 0.0035
+	e.fog_density = 0.006
 	we.environment = e
 	add_child(we)
 	var sun = DirectionalLight3D.new()
 	sun.light_color = COL.sun
-	sun.light_energy = 1.5
+	sun.light_energy = 0.85
 	sun.shadow_enabled = true
 	sun.rotation_degrees = Vector3(-28, 178, 0)
 	add_child(sun)
@@ -234,7 +235,7 @@ func build_world():
 	var bat = add_box(bat_pivot, Vector3(0.10, 1.0, 0.30), Vector3(0.15, -0.45, -0.10), COL.wood)
 	bat.rotation_degrees.x = 20
 	bat_pivot.rotation_degrees = Vector3(0, -55, 30)
-	bowler = build_kid(COL.blue, true)
+	bowler = build_kid(COL.rust, false)
 	bowler.position = Vector3(0, 0, -13.5)
 	add_child(bowler)
 	arm_pivot = Node3D.new()
@@ -242,12 +243,12 @@ func build_world():
 	bowler.add_child(arm_pivot)
 	add_box(arm_pivot, Vector3(0.12, 0.55, 0.12), Vector3(0, -0.25, 0), COL.skin)
 	keeper = build_kid(COL.blue, true)
-	keeper.position = Vector3(-1.1, 0, Z_KEEPER + 0.6)
+	keeper.position = Vector3(-3.0, 0, Z_KEEPER - 0.4)
 	keeper.rotation_degrees.y = 180
 	add_child(keeper)
 	var fpos = [Vector3(-8, 0, -4), Vector3(8, 0, -5), Vector3(-13, 0, 3), Vector3(13, 0, 2), Vector3(-3, 0, -14), Vector3(6, 0, -13)]
 	for p in fpos:
-		var f = build_kid(COL.blue, rng.randf() < 0.5)
+		var f = build_kid(COL.rust if fielders.size() % 2 == 0 else COL.blue, fielders.size() % 2 == 1)
 		f.position = p
 		add_child(f)
 		f.look_at(Vector3(0, 0, 6), Vector3.UP)
@@ -418,8 +419,9 @@ func build_kid(shirt: Color, cap: bool) -> Node3D:
 	add_box(k, Vector3(0.11, 0.42, 0.11), Vector3(0.36, 0.88, 0), COL.skin)
 	add_sphere(k, 0.21, Vector3(0, 1.42, 0), COL.skin)
 	if cap:
-		var c = add_sphere(k, 0.22, Vector3(0, 1.50, 0), COL.yellow if shirt == COL.blue else COL.plum)
+		var c = add_sphere(k, 0.22, Vector3(0, 1.50, 0), Color(0.12, 0.17, 0.30))
 		c.scale = Vector3(1, 0.55, 1)
+	k.scale = Vector3(1.35, 1.35, 1.35)
 	return k
 
 func label(text: String, size: int, color: Color, parent: Control) -> Label:
@@ -455,12 +457,53 @@ func build_hud():
 	layer.add_child(root)
 	var sp = pill(root)
 	sp.position = Vector2(12, 10)
-	var vb = VBoxContainer.new()
+	var vb = HBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
 	sp.add_child(vb)
-	hud_score = label("SUN CHASERS  0/0", 26, COL.cream, vb)
-	hud_score.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hud_target = label("0.0 ov", 16, COL.gold, vb)
-	hud_target.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label("ROOFTOP XI", 22, COL.cream, vb)
+	var tab = PanelContainer.new()
+	var tsb0 = StyleBoxFlat.new()
+	tsb0.bg_color = COL.teal
+	tsb0.set_corner_radius_all(8)
+	tsb0.content_margin_left = 12
+	tsb0.content_margin_right = 12
+	tab.add_theme_stylebox_override("panel", tsb0)
+	vb.add_child(tab)
+	hud_score = label("0/0", 26, Color.WHITE, tab)
+	hud_target = label("0.0 ov", 18, COL.cream, vb)
+	# top-right badges (static placeholders, no real multiplayer yet)
+	var badge = pill(root)
+	badge.position = Vector2(560, 14)
+	var bh = HBoxContainer.new()
+	bh.add_theme_constant_override("separation", 12)
+	badge.add_child(bh)
+	label("LIVE", 16, COL.red, bh)
+	label("3 PLAYERS", 14, COL.cream, bh)
+	label("48 ms", 14, COL.green, bh)
+	var plist = VBoxContainer.new()
+	plist.position = Vector2(14, 78)
+	root.add_child(plist)
+	for nm in ["Aarav (You)", "Kabir", "Rehan"]:
+		var lp = label(nm, 15, COL.cream, plist)
+		lp.add_theme_constant_override("outline_size", 5)
+	# shot timing bar (decorative until wired to the swing)
+	var tb = TextureRect.new()
+	var gr = Gradient.new()
+	gr.colors = PackedColorArray([Color(0.8, 0.2, 0.15), Color(0.95, 0.8, 0.2), Color(0.25, 0.75, 0.35)])
+	gr.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
+	var gt = GradientTexture2D.new()
+	gt.gradient = gr
+	gt.fill_from = Vector2(0, 0)
+	gt.fill_to = Vector2(1, 0)
+	tb.texture = gt
+	tb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tb.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	tb.position = Vector2(-130, -78)
+	tb.size = Vector2(260, 12)
+	root.add_child(tb)
+	var tl = label("SHOT TIMING", 12, COL.cream, root)
+	tl.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	tl.position = Vector2(-48, -64)
 	var pb = Button.new()
 	pb.text = "II"
 	if font: pb.add_theme_font_override("font", font)
@@ -490,7 +533,7 @@ func build_hud():
 	chase_ticker.visible = false
 	var aim_box = HBoxContainer.new()
 	aim_box.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	aim_box.position = Vector2(-120, -40)
+	aim_box.position = Vector2(-120, -44)
 	aim_box.add_theme_constant_override("separation", 14)
 	root.add_child(aim_box)
 	for t in ["<<", "<", "^", ">", ">>"]:
@@ -612,7 +655,7 @@ func over_text(b: int) -> String:
 	return "%d.%d ov" % [b / 6, b % 6]
 
 func update_score_hud():
-	hud_score.text = "SUN CHASERS  %d/%d" % [runs, wickets]
+	hud_score.text = "%d/%d" % [runs, wickets]
 	hud_target.text = over_text(balls)
 
 func show_callout(text: String, c: Color):
