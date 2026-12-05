@@ -10,7 +10,7 @@ const COL = {
 	"ground_horizon": Color(0.80, 0.55, 0.34),
 	"ground_bottom": Color(0.22, 0.12, 0.24),
 	"sun": Color(1.0, 0.86, 0.66),
-	"roof": Color(0.52, 0.46, 0.40),
+	"roof": Color(0.48, 0.47, 0.45),
 	"parapet": Color(0.60, 0.53, 0.44),
 	"skyline_far": Color(0.55, 0.62, 0.58),
 	"skyline_near": Color(0.36, 0.50, 0.50),
@@ -623,7 +623,7 @@ func make_facade_tex(kind: int, emit: bool) -> ImageTexture:
 				if sill:
 					out = Color(0.86, 0.82, 0.74)
 				elif inwin:
-					out = (Color(0.55, 0.47, 0.34) if lit else Color(0.12, 0.17, 0.25))
+					out = (Color(0.46, 0.54, 0.68) if lit else Color(0.12, 0.17, 0.25))
 					if cx == 32 or cy == 33:
 						out = Color(0.85, 0.85, 0.85) if lit else Color(0.30, 0.30, 0.32)
 				elif frame:
@@ -656,7 +656,7 @@ func make_facade_tex(kind: int, emit: bool) -> ImageTexture:
 					c = Color(0.20, 0.23, 0.28)
 				out = c
 				if emit:
-					out = Color(1.0, 0.84, 0.55) if (lit and not mull and not spand) else Color(0, 0, 0)
+					out = Color(0.70, 0.84, 1.0) if (lit and not mull and not spand) else Color(0, 0, 0)
 			elif kind == 4:
 				# concrete with continuous ribbon windows, one band per floor
 				var py = y % 64
@@ -666,9 +666,9 @@ func make_facade_tex(kind: int, emit: bool) -> ImageTexture:
 				var lit = fract2(sin(float(gx * 5 + gy * 19) * 12.9898) * 43758.5) > 0.6
 				var cell = (x % 16) < 1
 				if band:
-					out = Color(0.45, 0.42, 0.36) if (lit and not cell) else (Color(0.22, 0.32, 0.45) if not cell else Color(0.45, 0.45, 0.47))
+					out = Color(0.44, 0.52, 0.66) if (lit and not cell) else (Color(0.22, 0.32, 0.45) if not cell else Color(0.45, 0.45, 0.47))
 					if emit:
-						out = Color(1.0, 0.84, 0.55) if (lit and not cell) else Color(0, 0, 0)
+						out = Color(0.70, 0.84, 1.0) if (lit and not cell) else Color(0, 0, 0)
 				else:
 					out = (Color(0.62, 0.63, 0.65) * (0.96 + n * 0.06)) if not emit else Color(0, 0, 0)
 			else:
@@ -680,9 +680,9 @@ func make_facade_tex(kind: int, emit: bool) -> ImageTexture:
 				var lit = fract2(sin(float(gx * 13 + gy * 7) * 12.9898) * 43758.5) > 0.6
 				var inwin = cx >= 7 and cx < 25 and cy >= 12 and cy < 54
 				if inwin:
-					out = Color(0.45, 0.40, 0.32) if lit else Color(0.14, 0.20, 0.28)
+					out = Color(0.44, 0.50, 0.62) if lit else Color(0.14, 0.20, 0.28)
 					if emit:
-						out = Color(1.0, 0.84, 0.55) if lit else Color(0, 0, 0)
+						out = Color(0.70, 0.84, 1.0) if lit else Color(0, 0, 0)
 				else:
 					out = (Color(0.84, 0.80, 0.70) * (0.96 + n * 0.06)) if not emit else Color(0, 0, 0)
 			img.set_pixel(x, y, out)
@@ -691,7 +691,7 @@ func make_facade_tex(kind: int, emit: bool) -> ImageTexture:
 func build_facade_mats():
 	iron_mat = mat(Color(0.12, 0.13, 0.15))
 	wood_mat = mat(Color(0.42, 0.28, 0.18))
-	var tints = [Color(0.66, 0.70, 0.82), Color(0.78, 0.80, 0.88), Color(0.92, 0.92, 0.95), Color(1, 1, 1)]
+	var tints = [Color(0.58, 0.66, 0.86), Color(0.72, 0.78, 0.94), Color(0.88, 0.92, 1.0), Color(0.98, 0.99, 1.0)]
 	for k in range(6):
 		var al = make_facade_tex(k, false)
 		var em = make_facade_tex(k, true)
@@ -2680,10 +2680,10 @@ const TODS = {
 		"sun_col": Color(1.0, 0.97, 0.9), "sun_e": 0.7, "amb": Color(0.80, 0.84, 0.92), "amb_e": 0.45, "fog": Color(0.72, 0.84, 0.98), "fog_d": 0.003,
 		"disc": false, "disc_col": Color(1, 1, 0.9), "cloud": Color(1, 1, 1), "cloud_a": 0.85, "night": false, "sun_rot": Vector3(-50, 170, 0)},
 	"golden": {"top": Color(0.42, 0.60, 0.82), "hor": Color(1.0, 0.86, 0.58), "gh": Color(0.85, 0.64, 0.40), "gb": Color(0.30, 0.20, 0.22),
-		"sun_col": Color(1.0, 0.90, 0.68), "sun_e": 0.95, "amb": Color(0.88, 0.78, 0.66), "amb_e": 0.45, "fog": Color(1.0, 0.84, 0.58), "fog_d": 0.005,
+		"sun_col": Color(1.0, 0.90, 0.68), "sun_e": 0.95, "amb": Color(0.70, 0.74, 0.92), "amb_e": 0.45, "fog": Color(1.0, 0.84, 0.58), "fog_d": 0.005,
 		"disc": true, "disc_col": Color(1.0, 0.9, 0.6), "cloud": Color(1.0, 0.88, 0.78), "cloud_a": 0.5, "night": false, "sun_rot": Vector3(-38, 178, 0)},
 	"sunset": {"top": Color(0.36, 0.52, 0.64), "hor": Color(1.00, 0.74, 0.40), "gh": Color(0.80, 0.55, 0.34), "gb": Color(0.22, 0.12, 0.24),
-		"sun_col": Color(1.0, 0.86, 0.66), "sun_e": 0.85, "amb": Color(0.86, 0.74, 0.62), "amb_e": 0.42, "fog": Color(1.0, 0.74, 0.40), "fog_d": 0.006,
+		"sun_col": Color(1.0, 0.86, 0.66), "sun_e": 0.85, "amb": Color(0.64, 0.68, 0.90), "amb_e": 0.42, "fog": Color(1.0, 0.74, 0.40), "fog_d": 0.006,
 		"disc": true, "disc_col": Color(1.0, 0.84, 0.52), "cloud": Color(1.0, 0.80, 0.72), "cloud_a": 0.55, "night": false, "sun_rot": Vector3(-28, 178, 0)},
 	"dusk": {"top": Color(0.30, 0.22, 0.52), "hor": Color(1.0, 0.52, 0.52), "gh": Color(0.70, 0.40, 0.50), "gb": Color(0.15, 0.10, 0.22),
 		"sun_col": Color(1.0, 0.62, 0.58), "sun_e": 0.6, "amb": Color(0.62, 0.48, 0.70), "amb_e": 0.5, "fog": Color(0.95, 0.52, 0.58), "fog_d": 0.007,
@@ -2797,7 +2797,7 @@ func build_dressing_extras():
 		var cl3 = add_box(self, Vector3(0.05, 1.05, 0.95), Vector3(ROOF_HALF - 1.2, 1.9, -6.2 + i * 1.55), rcols[i])
 		cloths.append(cl3)
 	# pennant bunting along the near parapet cap
-	var bcols = [COL.teal, Color(0.98, 0.78, 0.25), Color(0.95, 0.35, 0.55), COL.cream, Color(0.35, 0.6, 0.95)]
+	var bcols = [COL.teal, Color(0.30, 0.55, 0.95), Color(0.55, 0.75, 1.0), COL.cream, Color(0.20, 0.35, 0.80)]
 	add_box(self, Vector3(40.0, 0.025, 0.025), Vector3(0, PARAPET_H + 0.5, ROOF_HALF + 0.4), COL.cream)
 	for i in range(25):
 		var bx = -19.0 + i * 1.58
