@@ -47,7 +47,7 @@ var rng = RandomNumberGenerator.new()
 var font: Font = null
 
 var cam: Camera3D
-var cam_base := Vector3(-2.4, 3.6, 13.6)
+var cam_base := Vector3(-2.4, 3.8, 15.8)
 var batter: Node3D
 var bat_pivot: Node3D
 var bowler: Node3D
@@ -66,6 +66,7 @@ var hud_target: Label
 var hud_callout: Label
 var hud_timing: Label
 var hud_aim: Array = []
+var tb_marker: ColorRect
 var btn_loft: Button
 var title_panel: Control
 var result_panel: Control
@@ -110,6 +111,7 @@ var auto_play = false
 var fast = false
 var quit_at_result = false
 var shot_dir = ""
+var banner_test = false
 var shot_times := []
 var shot_i = 0
 var result_printed = false
@@ -121,13 +123,14 @@ func _ready():
 		if a == "--auto": auto_play = true
 		elif a == "--fast": fast = true
 		elif a == "--quit-at-result": quit_at_result = true
+		elif a == "--banner": banner_test = true
 		elif a.begins_with("--shots="): shot_dir = a.get_slice("=", 1)
 	if ResourceLoader.exists("res://fonts/Bungee-Regular.ttf"):
 		font = load("res://fonts/Bungee-Regular.ttf")
 	build_world()
 	build_hud()
 	if shot_dir != "":
-		shot_times = [1.2, 3.2, 5.2, 7.2, 9.2, 11.2]
+		shot_times = [1.2, 2.3, 5.2, 7.2, 9.2, 11.2]
 	if auto_play:
 		start_match()
 
@@ -213,9 +216,12 @@ func build_world():
 	sun.shadow_enabled = true
 	sun.rotation_degrees = Vector3(-28, 178, 0)
 	add_child(sun)
-	var sunball = add_sphere(self, 5.0, Vector3(-6, 9, -85), Color(1.0, 0.72, 0.40), true)
-	sunball.material_override = mat(Color(1.0, 0.72, 0.40), true, true)
+	var sunball = add_sphere(self, 6.0, Vector3(12, 24, -80), Color(1.0, 0.82, 0.50), true)
+	var sm2 = mat(Color(1.0, 0.84, 0.52), true, true)
+	sm2.disable_fog = true
+	sunball.material_override = sm2
 	build_skyline()
+	build_palms()
 	build_roof()
 	build_props()
 	cam = Camera3D.new()
@@ -243,7 +249,7 @@ func build_world():
 	bowler.add_child(arm_pivot)
 	add_box(arm_pivot, Vector3(0.12, 0.55, 0.12), Vector3(0, -0.25, 0), COL.skin)
 	keeper = build_kid(COL.blue, true)
-	keeper.position = Vector3(-3.0, 0, Z_KEEPER - 0.4)
+	keeper.position = Vector3(-5.2, 0, Z_KEEPER - 1.4)
 	keeper.rotation_degrees.y = 180
 	add_child(keeper)
 	var fpos = [Vector3(-8, 0, -4), Vector3(8, 0, -5), Vector3(-13, 0, 3), Vector3(13, 0, 2), Vector3(-3, 0, -14), Vector3(6, 0, -13)]
@@ -255,6 +261,16 @@ func build_world():
 		fielders.append(f)
 	ball = add_sphere(self, 0.16, Vector3(0, 1.5, -8), COL.ball)
 	ball.visible = false
+
+func build_palms():
+	for p in [Vector3(-16, 0, -12), Vector3(17, 0, -9), Vector3(-18, 0, 2), Vector3(19, 0, 6)]:
+		var trunk = add_cyl(self, 0.22, 4.2, p + Vector3(0, 2.1, 0), Color(0.42, 0.30, 0.20))
+		trunk.rotation_degrees.z = rng.randf_range(-6, 6)
+		for i in range(7):
+			var a = i * TAU / 7.0
+			var fr = add_box(self, Vector3(2.6, 0.08, 0.55), p + Vector3(cos(a) * 1.2, 4.3 - 0.25, sin(a) * 1.2), Color(0.18, 0.40, 0.22))
+			fr.rotation.y = -a
+			fr.rotation.z = -0.35
 
 func build_skyline():
 	for row in range(2):
@@ -489,8 +505,8 @@ func build_hud():
 	# shot timing bar (decorative until wired to the swing)
 	var tb = TextureRect.new()
 	var gr = Gradient.new()
-	gr.colors = PackedColorArray([Color(0.8, 0.2, 0.15), Color(0.95, 0.8, 0.2), Color(0.25, 0.75, 0.35)])
-	gr.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
+	gr.colors = PackedColorArray([Color(0.8, 0.2, 0.15), Color(0.95, 0.8, 0.2), Color(0.25, 0.75, 0.35), Color(0.95, 0.8, 0.2), Color(0.8, 0.2, 0.15)])
+	gr.offsets = PackedFloat32Array([0.0, 0.25, 0.5, 0.75, 1.0])
 	var gt = GradientTexture2D.new()
 	gt.gradient = gr
 	gt.fill_from = Vector2(0, 0)
@@ -501,6 +517,13 @@ func build_hud():
 	tb.position = Vector2(-130, -78)
 	tb.size = Vector2(260, 12)
 	root.add_child(tb)
+	tb_marker = ColorRect.new()
+	tb_marker.color = Color.WHITE
+	tb_marker.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	tb_marker.size = Vector2(5, 22)
+	tb_marker.position = Vector2(-2, -83)
+	tb_marker.modulate.a = 0.35
+	root.add_child(tb_marker)
 	var tl = label("SHOT TIMING", 12, COL.cream, root)
 	tl.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	tl.position = Vector2(-48, -64)
@@ -514,20 +537,18 @@ func build_hud():
 	pb.pressed.connect(_on_pause)
 	root.add_child(pb)
 	hud_callout = label("", 52, COL.gold, root)
-	hud_callout.set_anchors_preset(Control.PRESET_CENTER)
-	hud_callout.position = Vector2(-240, -150)
-	hud_callout.size = Vector2(480, 80)
+	hud_callout.position = Vector2(237, 70)
+	hud_callout.size = Vector2(380, 84)
+	hud_callout.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	hud_callout.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hud_callout.modulate.a = 0.0
 	hud_timing = label("", 20, COL.cream, root)
-	hud_timing.set_anchors_preset(Control.PRESET_CENTER)
-	hud_timing.position = Vector2(-240, -80)
+	hud_timing.position = Vector2(187, 150)
 	hud_timing.size = Vector2(480, 40)
 	hud_timing.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hud_timing.modulate.a = 0.0
 	chase_ticker = label("", 22, COL.cream, root)
-	chase_ticker.set_anchors_preset(Control.PRESET_CENTER)
-	chase_ticker.position = Vector2(-240, -20)
+	chase_ticker.position = Vector2(187, 215)
 	chase_ticker.size = Vector2(480, 40)
 	chase_ticker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	chase_ticker.visible = false
@@ -582,8 +603,7 @@ func build_hud():
 	var rsb = StyleBoxFlat.new()
 	rsb.bg_color = Color(0.14, 0.08, 0.20, 0.85)
 	result_panel.add_theme_stylebox_override("panel", rsb)
-	result_panel.set_anchors_preset(Control.PRESET_CENTER)
-	result_panel.position = Vector2(-190, -170)
+	result_panel.position = Vector2(237, 70)
 	result_panel.size = Vector2(380, 340)
 	result_panel.visible = false
 	root.add_child(result_panel)
@@ -606,8 +626,7 @@ func build_hud():
 	var psb = StyleBoxFlat.new()
 	psb.bg_color = Color(0.14, 0.08, 0.20, 0.85)
 	pause_panel.add_theme_stylebox_override("panel", psb)
-	pause_panel.set_anchors_preset(Control.PRESET_CENTER)
-	pause_panel.position = Vector2(-150, -110)
+	pause_panel.position = Vector2(277, 130)
 	pause_panel.size = Vector2(300, 240)
 	pause_panel.visible = false
 	root.add_child(pause_panel)
@@ -660,14 +679,30 @@ func update_score_hud():
 
 func show_callout(text: String, c: Color):
 	hud_callout.text = text
-	hud_callout.add_theme_color_override("font_color", c)
+	var bs = StyleBoxFlat.new()
+	bs.bg_color = Color(0.10, 0.45, 0.45) if (c == COL.gold or c == COL.teal) else Color(0.70, 0.20, 0.16)
+	bs.set_corner_radius_all(6)
+	bs.border_color = Color(0.97, 0.92, 0.80)
+	bs.set_border_width_all(4)
+	bs.skew = Vector2(-0.18, 0)
+	hud_callout.add_theme_stylebox_override("normal", bs)
+	hud_callout.add_theme_color_override("font_color", Color(0.98, 0.94, 0.84))
+	hud_callout.rotation = -0.08
 	hud_callout.modulate.a = 1.0
 	hud_callout.scale = Vector2(0.3, 0.3)
-	hud_callout.pivot_offset = Vector2(240, 40)
+	hud_callout.pivot_offset = Vector2(190, 42)
 	var tw = create_tween()
 	tw.tween_property(hud_callout, "scale", Vector2(1.15, 1.15), 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_interval(0.75)
 	tw.tween_property(hud_callout, "modulate:a", 0.0, 0.25)
+
+func move_marker(err: float):
+	tb_marker.position.x = -2 + clamp(err / HIT_WINDOW, -1.0, 1.0) * 128.0
+	tb_marker.modulate.a = 1.0
+	var tw = create_tween()
+	tw.tween_interval(1.2)
+	tw.tween_property(tb_marker, "modulate:a", 0.35, 0.3)
+	tw.tween_property(tb_marker, "position:x", -2.0, 0.0)
 
 func show_timing(text: String):
 	hud_timing.text = text
@@ -747,6 +782,7 @@ func contact():
 	else:
 		label_txt = ("%s  %dms" % ["LATE" if err > 0 else "EARLY", int(err * 1000)])
 	show_timing(label_txt)
+	move_marker(err)
 	print("  contact err=%dms q=%.2f aim=%.2f loft=%s" % [int(err * 1000), q, ang, str(loft)])
 
 func end_ball(r: int, wicket: bool, note: String):
@@ -816,6 +852,9 @@ func finish_match():
 
 func _process(delta):
 	elapsed += delta
+	if banner_test and elapsed > 2.0:
+		banner_test = false
+		show_callout("SIX!", COL.gold)
 	if shot_dir != "" and shot_i < shot_times.size() and elapsed >= shot_times[shot_i]:
 		var p = "%s/shot%d.png" % [shot_dir, shot_i + 1]
 		shot_i += 1
