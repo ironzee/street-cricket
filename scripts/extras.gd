@@ -191,3 +191,179 @@ func scorecard_text() -> String:
 	if c_balls > 0:
 		sr = 100.0 * c_runs_bat / c_balls
 	return "BALLS %d   DOTS %d   STRIKE RATE %d\nBOUNDARY RUNS %d   EXTRAS %d (W%d NB%d)\nLEVEL: %s" % [c_balls, c_dots, int(sr), c_boundary_runs, c_extras, c_wides, c_nb, DIFFS[diff_i]]
+
+# ---------- fielding positions + smarter field (adapts to where the user hits) ----------
+const EXTRA_SPOTS = [Vector3(-16, 0, -6), Vector3(16, 0, -7), Vector3(-9.5, 0, 9.0), Vector3(10, 0, 8.5)]
+const FIELD_N = [0, 2, 4]               # extra fielders by difficulty
+var base_f: Array = []
+var extra_f: Array = []
+var hit_hist: Array = []                # recent hit angles (radians, 0 = straight, + = right)
+
+func build_extra_fielders():
+	base_f = m.fielders.duplicate()
+	for i in range(EXTRA_SPOTS.size()):
+		var f = m.build_kid(m.COL.rust if i % 2 == 0 else m.COL.blue, i % 2 == 1)
+		f.position = EXTRA_SPOTS[i]
+		f.set_meta("home", EXTRA_SPOTS[i])
+		m.add_child(f)
+		f.look_at(Vector3(0, 0, 6), Vector3.UP)
+		f.scale *= SIZES[(i + 3) % SIZES.size()]
+		_tint(f, SKINS[(i * 3 + 2) % SKINS.size()], HAIRS[(i + 1) % HAIRS.size()], [0.1, -0.1][i % 2])
+		f.visible = false
+		extra_f.append(f)
+
+func apply_field():
+	# called at the start of every innings: choose how many fielders by level
+	var n = FIELD_N[diff_i]
+	var active = base_f.duplicate()
+	for i in range(extra_f.size()):
+		var on = i < n
+		extra_f[i].visible = on
+		if on:
+			active.append(extra_f[i])
+			extra_f[i].set_meta("home", EXTRA_SPOTS[i])
+	m.fielders = active
+	m.fielder_home.clear()
+	for f in active:
+		m.fielder_home.append(f.get_meta("home") if f.has_meta("home") else f.position)
+	hit_hist.clear()
+	print("[extras] field set: %d fielders (%s)" % [active.size(), DIFFS[diff_i]])
+
+func adapt_field():
+	# smarter opponent: once the user favors a side, extra fielders slide toward it (hard/normal only)
+	if diff_i == 0 or hit_hist.size() < 2:
+		return
+	var avg = 0.0
+	for a in hit_hist:
+		avg += a
+	avg /= hit_hist.size()
+	var side = clamp(avg / 0.9, -1.0, 1.0)
+	var changed = false
+	for i in range(extra_f.size()):
+		var f = extra_f[i]
+		if not f.visible:
+			continue
+		var base_pos: Vector3 = EXTRA_SPOTS[i]
+		# pull toward the favored side, capped inside the roof
+		var nx = clamp(base_pos.x + side * 14.0 * (1.0 if i < 2 else 0.5) * (1.0 if base_pos.x * side > 0 else 0.0) + side * 4.0, -17.0, 17.0)
+		f.set_meta("home", Vector3(nx, 0, base_pos.z))
+		changed = true
+	if changed:
+		m.fielder_home.clear()
+		for f in m.fielders:
+			m.fielder_home.append(f.get_meta("home") if f.has_meta("home") else f.position)
+		print("[extras] field adapts toward side %.2f" % side)
+
+# ---------- wagon wheel + over summary ----------
+var shots: Array = []        # {a: angle, d: dist 0..1, r: runs, w: wicket}
+var over_tokens: Array = []  # one array of strings per over
+var cur_over: Array = []
+var legal_in_over = 0
+var sum_layer: CanvasLayer
+var wheel: Control
+var over_label: Label
+var wheel_title: Label
+
+func reset_summary():
+	shots.clear()
+	over_tokens.clear()
+	cur_over = []
+	legal_in_over = 0
+	hit_hist.clear()
+	hide_summary()
+
+func record_ball_token(r: int, legal: bool, wicket: bool, wide: bool, noball: bool):
+	var tok = "."
+	if wicket: tok = "W"
+	elif wide: tok = "Wd"
+	elif noball: tok = "Nb" + (str(r) if r > 0 else "")
+	elif r > 0: tok = str(r)
+	cur_over.append(tok)
+	if legal:
+		legal_in_over += 1
+		if legal_in_over >= 6:
+			over_tokens.append(cur_over)
+			cur_over = []
+			legal_in_over = 0
+
+func record_shot(r: int, wicket: bool, pos: Vector3):
+	var dx = pos.x
+	var dz = pos.z - m.Z_CONTACT
+	var ang = atan2(dx, -dz)
+	var dist = clamp(Vector2(dx, dz).length() / 20.0, 0.1, 1.0)
+	if r >= 4:
+		dist = 1.0
+	shots.append({"a": ang, "d": dist, "r": r, "w": wicket})
+	if r > 0:
+		hit_hist.append(ang)
+		if hit_hist.size() > 4:
+			hit_hist.pop_front()
+
+func _all_overs() -> Array:
+	var a = over_tokens.duplicate()
+	if cur_over.size() > 0:
+		a.append(cur_over)
+	return a
+
+func show_summary():
+	if sum_layer == null:
+		sum_layer = CanvasLayer.new()
+		sum_layer.layer = 8
+		add_child(sum_layer)
+		var sum_root = Control.new()
+		sum_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+		sum_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sum_layer.add_child(sum_root)
+		wheel = Control.new()
+		wheel.position = Vector2(8, 150)
+		wheel.size = Vector2(205, 220)
+		wheel.draw.connect(_draw_wheel)
+		wheel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sum_root.add_child(wheel)
+		wheel_title = m.label("WAGON WHEEL", 13, m.COL.cream, wheel)
+		wheel_title.position = Vector2(30, 0)
+		over_label = m.label("", 13, m.COL.cream, sum_root)
+		over_label.position = Vector2(638, 120)
+		over_label.size = Vector2(212, 240)
+	var txt = "OVER BY OVER\n"
+	var i = 1
+	for ov in _all_overs():
+		var tot = 0
+		var line = ""
+		for t in ov:
+			line += t + " "
+			if t == "Wd":
+				tot += 1
+			elif t.is_valid_int():
+				tot += t.to_int()
+			elif t.begins_with("Nb"):
+				tot += 1 + (t.substr(2).to_int() if t.length() > 2 else 0)
+		txt += "\nOV %d (%d)\n%s\n" % [i, tot, line.strip_edges()]
+		i += 1
+	over_label.text = txt
+	wheel.visible = true
+	over_label.visible = true
+	wheel.queue_redraw()
+
+func hide_summary():
+	if wheel:
+		wheel.visible = false
+		over_label.visible = false
+
+func _draw_wheel():
+	var c = Vector2(102, 118)
+	var rad = 82.0
+	wheel.draw_circle(c, rad, Color(0.14, 0.45, 0.30, 0.55))
+	wheel.draw_arc(c, rad, 0, TAU, 48, Color(0.97, 0.92, 0.80, 0.8), 2.0)
+	wheel.draw_rect(Rect2(c + Vector2(-3, -14), Vector2(6, 28)), Color(0.87, 0.76, 0.55))
+	for s in shots:
+		var dir = Vector2(sin(s.a), -cos(s.a))
+		var col = Color(0.85, 0.25, 0.22) if s.w else (m.COL.gold if s.r == 6 else (Color(0.3, 0.9, 0.85) if s.r == 4 else (Color(0.95, 0.95, 0.95, 0.85) if s.r > 0 else Color(1, 1, 1, 0.3))))
+		wheel.draw_line(c, c + dir * rad * s.d, col, 3.0 if s.r >= 4 else 2.0)
+		if s.w:
+			wheel.draw_circle(c + dir * rad * s.d, 4.0, col)
+
+# ---------- AI scaling ----------
+const AI_MULT = [0.8, 1.0, 1.22]       # batting skill of the computer innings by level
+func ai_mult() -> float:
+	return AI_MULT[diff_i]

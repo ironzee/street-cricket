@@ -245,6 +245,7 @@ func _ready():
 	ex.vary_fielders()
 	ui = load("res://scripts/ui_skin.gd").new()
 	ui.setup(self, ui_root)
+	ex.build_extra_fielders()
 	ex.add_difficulty_button(flow.panel_setup)
 	if level_arg != "":
 		ex.set_difficulty(level_arg)
@@ -842,6 +843,8 @@ func start_match():
 # ---- FLOW SECTION hooks: one innings of the user's batting starts here ----
 func begin_innings():
 	ex.reset_card()
+	ex.reset_summary()
+	ex.apply_field()
 	free_hit = false
 	flow.set_free_hit(false)
 	title_panel.visible = false
@@ -863,6 +866,7 @@ func begin_innings():
 	print("[match] start")
 
 func _on_rematch():
+	ex.hide_summary()
 	result_panel.visible = false
 	flow.hide_hud()
 	flow.open_setup()
@@ -926,6 +930,7 @@ func show_timing(text: String):
 	tw.tween_property(hud_timing, "modulate:a", 0.0, 0.3)
 
 func next_ball():
+	ex.adapt_field()
 	reset_fielders()
 	ball.visible = false
 	ball_live = false
@@ -961,6 +966,7 @@ func finish_practice():
 	result_lines.text = "%d runs off %d shots\nBest shot: %s" % [runs, flow.PRACTICE_BALLS, "-" if flow.prac_best == 0 else str(flow.prac_best)]
 	result_stats.text = "SIXES %d   FOURS %d   PERFECT %d\n" % [st_sixes, st_fours, st_perfect] + ex.scorecard_text()
 	result_panel.visible = true
+	ex.show_summary()
 	sfx("cheer", -8.0)
 	print("[result] PRACTICE runs=%d best=%d" % [runs, flow.prac_best])
 	if quit_at_result and not result_printed:
@@ -1097,6 +1103,9 @@ func end_ball(r: int, wicket: bool, note: String):
 		free_hit = false
 	flow.set_free_hit(free_hit)
 	ex.record(r, legal, extra, wicket, cur_wide and not contacted, cur_noball)
+	ex.record_ball_token(r, legal, wicket, cur_wide and not contacted, cur_noball)
+	if contacted:
+		ex.record_shot(r, wicket, ball_pos)
 	if wicket:
 		wickets += 1
 	print("  -> %s (+%d, wk=%s) score %d/%d %s" % [note, r, str(wicket), runs, wickets, over_text(balls)])
@@ -1174,7 +1183,7 @@ func chase_step():
 	var runs_needed = target - ai_runs
 	# skill drops down the batting order
 	var skills = [1.0, 0.88, 0.72, 0.55]
-	var skill = skills[min(ai_wickets, skills.size() - 1)]
+	var skill = skills[min(ai_wickets, skills.size() - 1)] * ex.ai_mult()
 	# aggression follows the required rate: consolidate when cruising, slog when behind
 	var rrr = float(max(runs_needed, 0)) / float(max(balls_left + 1, 1))
 	var aggr = clamp(0.30 + (rrr - 0.9) * 0.45, 0.15, 1.0)
@@ -1235,6 +1244,7 @@ func finish_match():
 	result_lines.text = "Sun Chasers %d/%d (%s)\nMonsoon Strikers %d/%d (%s)" % [runs, wickets, over_text(balls), ai_runs, ai_wickets, over_text(ai_balls)]
 	result_stats.text = "SIXES %d   FOURS %d   PERFECT %d   BEST HIT %dm\n" % [st_sixes, st_fours, st_perfect, int(st_best_dist)] + ex.scorecard_text()
 	result_panel.visible = true
+	ex.show_summary()
 	sfx("cheer", -4.0) if win else sfx("ooh", -8.0)
 	print("[result] %s you=%d/%d ai=%d/%d" % ["WIN" if win else "LOSS", runs, wickets, ai_runs, ai_wickets])
 	if win:
@@ -1257,6 +1267,7 @@ func finish_user_chase():
 	result_title.add_theme_color_override("font_color", COL.gold if win else COL.rust)
 	result_stats.text = "SIXES %d   FOURS %d   PERFECT %d   BEST HIT %dm\n" % [st_sixes, st_fours, st_perfect, int(st_best_dist)] + ex.scorecard_text()
 	result_panel.visible = true
+	ex.show_summary()
 	sfx("cheer", -4.0) if win else sfx("ooh", -8.0)
 	print("[result] %s (chasing %d) you=%d/%d" % ["WIN" if win else "LOSS", flow.chase_target, runs, wickets])
 	if win:

@@ -340,8 +340,11 @@ func sim_ai_innings() -> Array:
 	var skills = [1.0, 0.88, 0.72, 0.55, 0.45]
 	while b < m.TOTAL_BALLS and w < m.TOTAL_WICKETS:
 		b += 1
-		var skill = skills[min(w, skills.size() - 1)]
-		var aggr = clamp(0.35 + 0.04 * (b - 1) / max(1.0, m.TOTAL_BALLS / 6.0), 0.2, 0.85)
+		var skill = skills[min(w, skills.size() - 1)] * m.ex.ai_mult()
+		# smarter: steady start, pushes harder in the last third and when wickets are in hand
+		var late = 0.25 if b > m.TOTAL_BALLS * 2 / 3 else 0.0
+		var hand = 0.10 * float(m.TOTAL_WICKETS - w) / float(max(m.TOTAL_WICKETS, 1))
+		var aggr = clamp(0.30 + late + hand, 0.2, 0.9)
 		var wt = [
 			max(0.34 - 0.18 * aggr * skill, 0.06),
 			0.28,
