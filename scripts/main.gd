@@ -61,7 +61,9 @@ var rng = RandomNumberGenerator.new()
 var font: Font = null
 
 var cam: Camera3D
-var cam_base := Vector3(-2.0, 2.7, 12.8)
+var cam_base := Vector3(-2.4, 4.8, 18.6)
+const BAT_FOV = 64.0
+const BAT_LOOK = Vector3(0.4, 1.0, -4.0)
 var batter: Node3D
 var bat_pivot: Node3D
 var bowler: Node3D
@@ -384,9 +386,9 @@ func build_world():
 	build_props()
 	cam = Camera3D.new()
 	cam.position = cam_base
-	cam.fov = 54
+	cam.fov = BAT_FOV
 	add_child(cam)
-	cam.look_at(Vector3(0.4, 1.3, -3), Vector3.UP)
+	cam.look_at(BAT_LOOK, Vector3.UP)
 	build_stumps(Vector3(0, 0, Z_STUMPS))
 	build_stumps(Vector3(0, 0, -8.6))
 	batter = build_kid(COL.teal, true)

@@ -2,6 +2,18 @@ extends RefCounted
 
 static var F_HEAD: Font = null
 static var F_BODY: Font = null
+static var _tap_t := {}
+
+# One tap on a phone arrives as a touch event AND an emulated mouse event. Accept only one per gap.
+static func recent(key, gap := 250) -> bool:
+	return _tap_t.has(key) and Time.get_ticks_msec() - _tap_t[key] < gap
+
+static func tap_ok(key, gap := 250) -> bool:
+	var n = Time.get_ticks_msec()
+	if _tap_t.has(key) and n - _tap_t[key] < gap:
+		return false
+	_tap_t[key] = n
+	return true
 
 static func load_fonts():
 	if F_HEAD != null:

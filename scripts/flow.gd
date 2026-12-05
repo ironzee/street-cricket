@@ -269,6 +269,8 @@ func _flip(call_heads: bool):
 		print("[flow] toss: heads=%s called=%s user_won=%s" % [heads, call_heads, user_won_toss]))
 
 func _choose(bat_first: bool):
+	if OS.has_feature("web") and str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('bowlfirst') || ''")) == "1":
+		bat_first = false  # test hook: ?bowlfirst=1
 	user_bats_first = bat_first
 	panel_toss.visible = false
 	m.sfx("tap", -10.0)

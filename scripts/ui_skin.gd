@@ -316,64 +316,26 @@ class Btn extends Control:
 	func _init():
 		mouse_filter = Control.MOUSE_FILTER_STOP
 	func _gui_input(e):
-		var pr = false
-		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
-			pr = e.pressed
-			if not e.pressed and down:
-				down = false
-				queue_redraw()
-				if Time.get_ticks_msec() - _t0 > 120:
-					pressed.emit()
-				accept_event()
-				return
-		elif e is InputEventScreenTouch:
-			pr = e.pressed
-			if not e.pressed and down:
-				down = false
-				queue_redraw()
-				if Time.get_ticks_msec() - _t0 > 120:
-					pressed.emit()
-				accept_event()
-				return
-		else:
+		var is_m = e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT
+		var is_t = e is InputEventScreenTouch
+		if not (is_m or is_t):
 			return
-		if pr:
-			down = true
-			_t0 = Time.get_ticks_msec() - 0
-			# debounce double events from touch + emulated mouse
-			queue_redraw()
+		if e.pressed:
+			if U.recent("btn", 300):
+				accept_event()
+				return
+			if not down:
+				down = true
+				_t0 = Time.get_ticks_msec()
+				queue_redraw()
 			accept_event()
-	func _draw():
-		var w = size.x
-		var h = size.y
-		var bg = TEAL
-		var bd = Color(0.97, 0.84, 0.55)
-		var tc = CREAM
-		if kind == "orange":
-			bg = ORANGE
-		elif kind == "red":
-			bg = RED
-		elif kind == "cream":
-			bg = CREAM
-			bd = TEAL
-			tc = TEAL_D
-		elif kind == "teal_d":
-			bg = TEAL_D
-		if down:
-			bg = bg.darkened(0.2)
-		var r = int(h * 0.5)
-		draw_style_box(U.sbox(Color(0, 0, 0, 0.35), Color(0, 0, 0, 0), r, 0), Rect2(0, 4, w, h))
-		draw_style_box(U.sbox(bg, bd, r, 3), Rect2(0, 0, w, h))
-		draw_style_box(U.sbox(Color(1, 1, 1, 0.16), Color(0, 0, 0, 0), r, 0), Rect2(6, 4, w - 12, h * 0.42))
-		var ix = 0.0
-		var tw = U.F_HEAD.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize).x
-		if icon != "":
-			ix = fsize * 0.9
-		var startx = (w - (tw + ix)) * 0.5
-		if icon != "":
-			Icons.draw(self, icon, Vector2(startx + fsize * 0.45, h * 0.5), fsize * 0.62, tc)
-		var tcol = tc
-		U.ctext(self, U.F_HEAD, text, Rect2(startx + ix, 0, tw + 6, h), fsize, tcol, Color(0, 0, 0, 0.35) if kind != "cream" else Color(0, 0, 0, 0), 3 if kind != "cream" else 0)
+		elif down:
+			down = false
+			queue_redraw()
+			if U.tap_ok("btn", 250):
+				pressed.emit()
+			accept_event()
+
 
 # round buttons: back, gear, pause
 class RoundBtn extends Btn:
@@ -1009,7 +971,7 @@ class BowlRelease extends Control:
 		mouse_filter = Control.MOUSE_FILTER_STOP
 	func _gui_input(e):
 		if (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT) or (e is InputEventScreenTouch and e.pressed):
-			if owner_ui != null:
+			if owner_ui != null and U.tap_ok("bowl_release", 300):
 				owner_ui.bowl_released.emit()
 			accept_event()
 	func _draw():
@@ -1132,7 +1094,7 @@ func build_title():
 	var v = lab(st, "v0.2 preview build", 13, Color(1, 1, 1, 0.6))
 	v.position = Vector2(14, 446)
 	s.gui_input.connect(func(e):
-		if (e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed):
+		if ((e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed)) and U.tap_ok("title_tap", 400):
 			goto("lobby"))
 
 func build_lobby():
@@ -1184,7 +1146,7 @@ func build_lobby():
 	wc.mouse_filter = Control.MOUSE_FILTER_STOP
 	mk(st, wc, Vector2(364, 286), Vector2(124, 34))
 	wc.gui_input.connect(func(e):
-		if (e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed):
+		if ((e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed)) and U.tap_ok("wk_pill", 300):
 			m.flow.wkts = m.flow.wkts % 5 + 1
 			m.sfx("tap", -12.0)
 			wk_pill.text = "%d WICKET%s" % [m.flow.wkts, "" if m.flow.wkts == 1 else "S"]
@@ -1193,7 +1155,7 @@ func build_lobby():
 	oc.mouse_filter = Control.MOUSE_FILTER_STOP
 	mk(st, oc, Vector2(364, 100), Vector2(124, 184))
 	oc.gui_input.connect(func(e):
-		if (e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed):
+		if ((e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed)) and U.tap_ok("over_pill", 300):
 			m.flow.overs_i = (m.flow.overs_i + 1) % m.flow.OVERS_CHOICES.size()
 			m.sfx("tap", -12.0)
 			over_pill.text = "%d OVER%s" % [m.flow.OVERS_CHOICES[m.flow.overs_i], "" if m.flow.OVERS_CHOICES[m.flow.overs_i] == 1 else "S"]

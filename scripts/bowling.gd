@@ -369,8 +369,8 @@ func end_innings():
 	restore_controls()
 	m.cam_base = saved_cam_base
 	m.cam.position = m.cam_base
-	m.cam.fov = 54
-	m.cam.look_at(Vector3(0.4, 1.3, -3), Vector3.UP)
+	m.cam.fov = m.BAT_FOV
+	m.cam.look_at(m.BAT_LOOK, Vector3.UP)
 	m.ai_runs = r_runs
 	m.ai_wickets = r_wkts
 	m.ai_balls = r_balls
