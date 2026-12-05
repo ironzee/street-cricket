@@ -10,7 +10,12 @@ const SCALE = 2.0
 static var scene: PackedScene
 static var counter := 0
 
+const Teen = preload("res://scripts/teen.gd")
+const USE_TEEN = true
+
 static func available() -> bool:
+	if USE_TEEN:
+		return true
 	if scene == null:
 		scene = load(GLB)
 	return scene != null
@@ -20,6 +25,21 @@ static func make(cap := false, hair_kind := "") -> Node3D:
 		return null
 	var i = counter
 	counter += 1
+	if USE_TEEN:
+		var tr = Node3D.new()
+		var tskin = SKINS[(i * 2 + 1) % SKINS.size()]
+		var thair = HAIRS[i % HAIRS.size()]
+		var tm: Node3D = Teen.make(i, cap, hair_kind, tskin, thair)
+		tm.scale = Vector3(Teen.SCALE, Teen.SCALE, Teen.SCALE)
+		tr.add_child(tm)
+		tr.set_meta("chars", true)
+		tr.set_meta("teen", true)
+		tr.set_meta("model", tm)
+		tr.set_meta("anim", tm.get_meta("anim"))
+		tr.set_meta("bat", tm.get_meta("bat_node"))
+		tr.set_meta("gloves", null)
+		play(tr, "idle", 1.0, randf() * 2.0)
+		return tr
 	var root = Node3D.new()
 	var c: Node3D = scene.instantiate()
 	c.scale = Vector3(SCALE, SCALE, SCALE)
@@ -68,6 +88,8 @@ static func play(k: Node3D, clip: String, speed := 1.0, start := 0.0):
 	if not k or not k.has_meta("anim"):
 		return
 	var ap: AnimationPlayer = k.get_meta("anim")
+	if clip == "idle" and k.has_meta("idle_alias"):
+		clip = k.get_meta("idle_alias")
 	if ap.has_animation(clip):
 		ap.play(clip, 0.12, speed)
 		if start > 0.0:
@@ -75,6 +97,19 @@ static func play(k: Node3D, clip: String, speed := 1.0, start := 0.0):
 
 static func set_role(k: Node3D, role: String):
 	if not k.has_meta("chars"):
+		return
+	if k.has_meta("teen"):
+		var tm: Node3D = k.get_meta("model")
+		var bt0 = k.get_meta("bat")
+		if bt0: bt0.visible = (role == "bat")
+		for g in tm.get_meta("glove_nodes"):
+			g.visible = (role == "keeper")
+		if role == "bat":
+			k.set_meta("idle_alias", "bat_idle")
+			play(k, "idle")
+		elif role == "keeper":
+			k.set_meta("idle_alias", "keeper_ready")
+			play(k, "keeper_ready")
 		return
 	var bt = k.get_meta("bat")
 	if bt: bt.visible = (role == "bat")
@@ -84,6 +119,9 @@ static func set_role(k: Node3D, role: String):
 		play(k, "keeper_ready")
 
 static func apply_kit(k: Node3D, kit: Dictionary):
+	if k.has_meta("teen"):
+		Teen.apply_kit(k.get_meta("model"), kit)
+		return
 	var c: Node3D = k.get_meta("model")
 	for mi in c.find_children("*", "MeshInstance3D", true, false):
 		if mi.name.begins_with("chest_logo"):
