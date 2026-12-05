@@ -74,6 +74,8 @@ var result_title: Label
 var result_lines: Label
 var chase_ticker: Label
 var pause_panel: Control
+var pause_score: Label
+var result_stats: Label
 
 var runs = 0
 var wickets = 0
@@ -115,6 +117,15 @@ var banner_test = false
 var shot_times := []
 var shot_i = 0
 var result_printed = false
+var pause_at = -1.0
+var pause_done = false
+var custom_shot_times := []
+
+# gameplay-screens: match stats for the result screen
+var st_perfect = 0
+var st_sixes = 0
+var st_fours = 0
+var st_best_dist = 0.0
 
 func _ready():
 	rng.seed = 20261204
@@ -125,12 +136,18 @@ func _ready():
 		elif a == "--quit-at-result": quit_at_result = true
 		elif a == "--banner": banner_test = true
 		elif a.begins_with("--shots="): shot_dir = a.get_slice("=", 1)
+		elif a.begins_with("--shot-times="):
+			for t in a.get_slice("=", 1).split(","):
+				custom_shot_times.append(t.to_float())
+		elif a.begins_with("--pause-at="): pause_at = a.get_slice("=", 1).to_float()
 	if ResourceLoader.exists("res://fonts/Bungee-Regular.ttf"):
 		font = load("res://fonts/Bungee-Regular.ttf")
 	build_world()
 	build_hud()
 	if shot_dir != "":
 		shot_times = [1.2, 2.3, 5.2, 7.2, 9.2, 11.2]
+		if custom_shot_times.size() > 0:
+			shot_times = custom_shot_times
 	if auto_play:
 		start_match()
 
@@ -602,9 +619,13 @@ func build_hud():
 	result_panel = PanelContainer.new()
 	var rsb = StyleBoxFlat.new()
 	rsb.bg_color = Color(0.14, 0.08, 0.20, 0.85)
+	rsb.set_corner_radius_all(14)
+	rsb.border_color = Color(0.97, 0.92, 0.80, 0.6)
+	rsb.set_border_width_all(3)
 	result_panel.add_theme_stylebox_override("panel", rsb)
-	result_panel.position = Vector2(237, 70)
-	result_panel.size = Vector2(380, 340)
+	result_panel.set_anchors_preset(Control.PRESET_CENTER)
+	result_panel.position = Vector2(-200, -190)
+	result_panel.size = Vector2(400, 380)
 	result_panel.visible = false
 	root.add_child(result_panel)
 	var rv = VBoxContainer.new()
@@ -615,6 +636,8 @@ func build_hud():
 	result_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	result_lines = label("", 20, COL.cream, rv)
 	result_lines.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	result_stats = label("", 16, COL.teal, rv)
+	result_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var rb = Button.new()
 	rb.text = "REMATCH"
 	if font: rb.add_theme_font_override("font", font)
@@ -625,9 +648,13 @@ func build_hud():
 	pause_panel = PanelContainer.new()
 	var psb = StyleBoxFlat.new()
 	psb.bg_color = Color(0.14, 0.08, 0.20, 0.85)
+	psb.set_corner_radius_all(14)
+	psb.border_color = Color(0.97, 0.92, 0.80, 0.6)
+	psb.set_border_width_all(3)
 	pause_panel.add_theme_stylebox_override("panel", psb)
-	pause_panel.position = Vector2(277, 130)
-	pause_panel.size = Vector2(300, 240)
+	pause_panel.set_anchors_preset(Control.PRESET_CENTER)
+	pause_panel.position = Vector2(-170, -150)
+	pause_panel.size = Vector2(340, 300)
 	pause_panel.visible = false
 	root.add_child(pause_panel)
 	var pv = VBoxContainer.new()
@@ -636,6 +663,8 @@ func build_hud():
 	pause_panel.add_child(pv)
 	var pl = label("PAUSED", 36, COL.gold, pv)
 	pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pause_score = label("", 18, COL.cream, pv)
+	pause_score.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var prb = Button.new()
 	prb.text = "RESUME"
 	if font: prb.add_theme_font_override("font", font)
@@ -643,6 +672,17 @@ func build_hud():
 	prb.custom_minimum_size = Vector2(200, 50)
 	prb.pressed.connect(_on_pause)
 	pv.add_child(prb)
+	var prst = Button.new()
+	prst.text = "RESTART"
+	if font: prst.add_theme_font_override("font", font)
+	prst.add_theme_font_size_override("font_size", 22)
+	prst.custom_minimum_size = Vector2(200, 50)
+	prst.pressed.connect(func():
+		pause_panel.visible = false
+		state = prev_state
+		start_match()
+	)
+	pv.add_child(prst)
 
 func start_match():
 	title_panel.visible = false
@@ -652,6 +692,10 @@ func start_match():
 	balls = 0
 	target = 0
 	result_printed = false
+	st_perfect = 0
+	st_sixes = 0
+	st_fours = 0
+	st_best_dist = 0.0
 	chase_ticker.visible = false
 	update_score_hud()
 	state = BETWEEN
@@ -662,12 +706,15 @@ func _on_rematch():
 	start_match()
 
 func _on_pause():
+	if state == TITLE or state == RESULT:
+		return
 	if state == PAUSED:
 		state = prev_state
 		pause_panel.visible = false
 	else:
 		prev_state = state
 		state = PAUSED
+		pause_score.text = "Sun Chasers %d/%d (%s)" % [runs, wickets, over_text(balls)]
 		pause_panel.visible = true
 
 func over_text(b: int) -> String:
@@ -777,6 +824,7 @@ func contact():
 	if q == 1.0:
 		label_txt = "PERFECT!  %dms" % int(err * 1000)
 		show_callout("PERFECT!", COL.gold)
+		st_perfect += 1
 	elif q > 0.5:
 		label_txt = "GOOD  %dms" % int(err * 1000)
 	else:
@@ -841,6 +889,7 @@ func finish_match():
 	result_title.text = "VICTORY!" if win else "SO CLOSE!"
 	result_title.add_theme_color_override("font_color", COL.gold if win else COL.rust)
 	result_lines.text = "Sun Chasers %d/%d (%s)\nMonsoon Strikers %d/%d (%s)" % [runs, wickets, over_text(balls), ai_runs, ai_wickets, over_text(ai_balls)]
+	result_stats.text = "SIXES %d   FOURS %d   PERFECT %d   BEST HIT %dm" % [st_sixes, st_fours, st_perfect, int(st_best_dist)]
 	result_panel.visible = true
 	print("[result] %s you=%d/%d ai=%d/%d" % ["WIN" if win else "LOSS", runs, wickets, ai_runs, ai_wickets])
 	if win:
@@ -855,6 +904,9 @@ func _process(delta):
 	if banner_test and elapsed > 2.0:
 		banner_test = false
 		show_callout("SIX!", COL.gold)
+	if pause_at > 0.0 and not pause_done and elapsed >= pause_at:
+		pause_done = true
+		_on_pause()
 	if shot_dir != "" and shot_i < shot_times.size() and elapsed >= shot_times[shot_i]:
 		var p = "%s/shot%d.png" % [shot_dir, shot_i + 1]
 		shot_i += 1
@@ -998,6 +1050,8 @@ func step_ball(d: float):
 					freeze_t = 0.06
 					shake_t = 0.35
 					show_callout("SIX!", COL.gold)
+					st_sixes += 1
+					st_best_dist = max(st_best_dist, Vector2(ball_pos.x, ball_pos.z - Z_CONTACT).length())
 					pigeon_flutter()
 					spawn_confetti(Vector3(ball_pos.x, 4, ball_pos.z), 24)
 					end_ball(6, false, "SIX")
@@ -1005,6 +1059,8 @@ func step_ball(d: float):
 					freeze_t = 0.06
 					shake_t = 0.2
 					show_callout("FOUR!", COL.teal)
+					st_fours += 1
+					st_best_dist = max(st_best_dist, Vector2(ball_pos.x, ball_pos.z - Z_CONTACT).length())
 					end_ball(4, false, "FOUR")
 				return
 			# ball dies on the roof
@@ -1073,6 +1129,8 @@ func _unhandled_input(event):
 			KEY_D, KEY_RIGHT:
 				aim_idx = min(4, aim_idx + 1)
 				update_aim_hud()
+			KEY_ESCAPE, KEY_P:
+				_on_pause()
 		return
 	if (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT) or (event is InputEventScreenTouch and event.pressed):
 		_on_swing()
