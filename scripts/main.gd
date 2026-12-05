@@ -1519,3 +1519,17 @@ func save_shot(path: String):
 	var img = get_viewport().get_texture().get_image()
 	img.save_png(path)
 	print("[shot] " + path)
+
+
+# ---- INPUT HOOKS for the on-screen controls (UI agent calls these) ----
+# stick_aim(dir): dir is the stick vector, x right, y DOWN (screen space), length 0..1.
+#   up = straight, left/right = square, down = behind. Length >= 0.85 = lofted.
+#   A zero vector is ignored, so the last aim is kept when the thumb lifts.
+func stick_aim(dir: Vector2):
+	if dir.length() < 0.15:
+		return
+	swipe_apply(dir.normalized() * (SWIPE_LOFT if dir.length() >= 0.85 else 1.0))
+
+# bat_swing(): the round bat button calls this once per press.
+func bat_swing():
+	_on_swing()
