@@ -110,6 +110,11 @@ var ball_live = false
 var bounced = false
 var resolved = false
 var stump_bound = false
+var ph = null
+var dd := {}
+var swing_missed = false
+var edge_flag = false
+var keeper_rolled = false
 var max_flight_h = 0.0
 var trail_on = false
 var trail_t = 0.0
@@ -264,6 +269,8 @@ func _ready():
 	ui.setup(self, ui_root)
 	_build_rotate_overlay()
 	ex.build_extra_fielders()
+	ph = load("res://scripts/physics.gd").new()
+	ph.setup(self)
 	meta = load("res://scripts/meta.gd").new()
 	add_child(meta)
 	meta.setup(self)
@@ -1073,19 +1080,50 @@ func deliver():
 			cur_noball = true
 			show_callout("NO BALL", COL.rust)
 			ex.react("extra")
-	var dl = ex.pick_delivery()
-	var T = rng.randf_range(0.85, 1.05) * dl.pace
+	# PHYSICS: real delivery types (pace, swing, seam, spin) with line and length
+	if flow.mode == "practice":
+		dd = ph.make_delivery("fast", "good", "off")
+	else:
+		dd = ph.roll_delivery(balls / 6, max(1, TOTAL_BALLS / 6), ex.diff_i)
+	dd.kmh *= [0.9, 1.0, 1.08][ex.diff_i]
+	if cur_wide:
+		dd.x_t = x_t
+		dd.swing = 0.0
+	elif flow.mode != "match" or true:
+		x_t = dd.x_t
 	ball_pos = bowler.global_position + Vector3(0.34, 1.55, 0.4)
-	ball_vel.x = (x_t - ball_pos.x) / T
-	ball_vel.z = (z_t - ball_pos.z) / T
-	ball_vel.y = (0.0 - ball_pos.y + 0.5 * GRAV * T * T) / T
-	stump_bound = abs(x_t) < 0.35
+	var lch = ph.launch(dd, ball_pos)
+	ball_vel = lch.vel
+	var pred = ph.predict_at_stumps(dd, ball_pos)
+	stump_bound = abs(pred.x) < 0.38
+	swing_missed = false
+	edge_flag = false
+	keeper_rolled = false
+	bounced = false
+	z_t = dd.z_t
+	var T = dd.tp
 	if bot_mode == "human":
 		planned_err = clamp(rng.randfn(0.0, 0.11), -0.38, 0.38)
 		will_swing = rng.randf() > 0.12
 		aim_idx = rng.randi_range(0, 4)
 		update_aim_hud()
 		loft = rng.randf() < 0.28
+		# bot picks a sensible shot for the ball (mimics a thinking player)
+		if rng.randf() < 0.75:
+			var ln = dd.length
+			var bx = dd.x_t
+			if ln == "short" or ln == "bouncer":
+				aim_idx = 0 if bx < 0.5 else 4
+			elif ln == "yorker":
+				aim_idx = 2
+			elif bx > 0.8:
+				aim_idx = 3 if ln == "full" else 4
+			elif bx < 0.15:
+				aim_idx = 1 if rng.randf() < 0.5 else 2
+			else:
+				aim_idx = 2 if rng.randf() < 0.5 else 3
+			update_aim_hud()
+			loft = rng.randf() < (0.18 if ln == "full" or ln == "good" else 0.08)
 		if force_aim >= 0:
 			aim_idx = force_aim
 			update_aim_hud()
@@ -1097,7 +1135,8 @@ func deliver():
 	ball.visible = true
 	ball_live = true
 	state = FLIGHT
-	print("[ball %d] line_x=%.2f len_z=%.1f pace=%.2f stump_bound=%s type=%s" % [balls + 1, x_t, z_t, T, str(stump_bound), dl.name])
+	show_timing("%s  %d km/h  %s" % [dd.label, int(dd.kmh), ph.LENGTH_NAMES[dd.length]])
+	print("[ball %d] line_x=%.2f len_z=%.1f tp=%.2f stump_bound=%s type=%s kmh=%d len=%s ws=%s sa=%.2f res=%s" % [balls + 1, x_t, z_t, T, str(stump_bound), dd.type, int(dd.kmh), dd.length, str(will_swing), swing_age, str(resolved)])
 
 func _on_swing():
 	if state == FLIGHT and swing_age > 0.45:
@@ -1116,20 +1155,23 @@ func quality_of(err: float) -> float:
 
 func contact():
 	resolved = true
-	contacted = true
 	var err = (ball_pos.z - Z_CONTACT) / max(ball_vel.z, 0.01)
 	var q = quality_of(err)
 	var ang = swipe_ang if use_swipe_ang else AIM_ANGLES[aim_idx]
+	var tapped = not use_swipe_ang
 	use_swipe_ang = false
-	var dir = Vector3(sin(ang), 0, -cos(ang))
-	var speed = lerp(9.0, 21.0, q)
-	if loft:
-		# lofting costs power: a six needs near-perfect timing
-		var lq = 1.0 if abs(err) <= 0.15 else (0.8 if abs(err) <= 0.24 else 0.5)
-		speed = lerp(8.0, 24.0, lq * lq)
-	ball_vel = dir * speed
-	ball_vel.y = (9.2 * (1.0 if abs(err) <= 0.15 else (0.8 if abs(err) <= 0.24 else 0.5)) + 1.8) if loft else (1.8 * q + 0.8)
-	shot_name = (LOFT_NAMES if loft else SHOT_NAMES)[aim_idx]
+	var res = ph.resolve_shot({"err": err, "aim": ang, "loft": loft, "tapped": tapped, "ball_pos": ball_pos, "ball_vel": ball_vel, "d": dd, "window": ex.window_mult()})
+	if res.type == "miss":
+		swing_missed = true
+		resolved = false
+		show_callout("PLAY AND MISS", COL.rust)
+		show_timing(res.label + "  %dms" % int(err * 1000))
+		print("  MISS err=%dms shot=%s h=%.2f x=%.2f" % [int(err * 1000), res.name, ball_pos.y, ball_pos.x])
+		return
+	contacted = true
+	ball_vel = res.vel
+	edge_flag = res.type == "edge"
+	shot_name = res.name
 	catch_rolls.clear()
 	bounced = false
 	trail_on = true
@@ -1144,12 +1186,17 @@ func contact():
 		label_txt = "GOOD  %dms" % int(err * 1000)
 	else:
 		label_txt = ("%s  %dms" % ["LATE" if err > 0 else "EARLY", int(err * 1000)])
+	if edge_flag:
+		show_callout(res.label, COL.rust)
+		label_txt = res.label
+	elif res.label != "":
+		label_txt = res.label
 	show_timing(shot_name + "  " + label_txt)
 	if shot_contact_dir != "":
 		contact_shots()
 	move_marker(err)
 	meta.play_bat(q)
-	print("  contact err=%dms q=%.2f aim=%.2f loft=%s" % [int(err * 1000), q, ang, str(loft)])
+	print("  contact err=%dms q=%.2f aim=%.2f loft=%s shot=%s %s h=%.2f" % [int(err * 1000), q, ang, str(loft), res.name, res.type, ball_pos.y])
 
 func end_ball(r: int, wicket: bool, note: String):
 	ball_live = false
@@ -1558,22 +1605,29 @@ func step_ball(d: float):
 	var steps = max(1, int(ceil(d / 0.008)))
 	var sd = d / steps
 	for s in range(steps):
-		ball_vel.y -= GRAV * sd
+		ball_vel.y -= ph.gravity_for(dd, bounced, state == FLIGHT) * sd
+		if state == FLIGHT and not bounced:
+			ball_vel.x += ph.air_accel_x(dd, bounced, true) * sd
 		ball_pos += ball_vel * sd
 		max_flight_h = max(max_flight_h, ball_pos.y)
 		if ball_pos.y <= 0.16 and ball_vel.y < 0:
 			ball_pos.y = 0.16
-			ball_vel.y = -ball_vel.y * (0.72 if state == FLIGHT else 0.5)
-			ball_vel.x *= (0.93 if state == FLIGHT else 0.86)
-			ball_vel.z *= (0.93 if state == FLIGHT else 0.86)
 			if state == FLIGHT:
-				ex.apply_bounce_turn()
+				ball_vel = ph.on_bounce(dd, ball_vel)
+			else:
+				ball_vel.y = -ball_vel.y * 0.5
+				ball_vel.x *= 0.86
+				ball_vel.z *= 0.86
+			if state == FLIGHT:
 				bounced = true
 				dust_puff(ball_pos)
 				sfx("bounce", -12.0, rng.randf_range(0.9, 1.1))
 			else:
 				bounced = true
-		if state == FLIGHT and not resolved and swing_age <= 0.45 and ball_vel.z > 0:
+		if auto_play and bot_mode == "human" and state == FLIGHT and not resolved and swing_age > 0.45 and will_swing and ball_vel.z > 0 and ball_pos.z >= Z_CONTACT + planned_err * ball_vel.z - 0.02:
+			swing_age = 0.0
+			sfx("whoosh", -10.0)
+		if state == FLIGHT and not resolved and not swing_missed and swing_age <= 0.45 and ball_vel.z > 0:
 			if ball_pos.z >= Z_CONTACT - 0.9 and ball_pos.z <= Z_CONTACT + 1.6:
 				contact()
 				break
@@ -1589,6 +1643,15 @@ func step_ball(d: float):
 			else:
 				end_ball(0, false, "dot (keeper)")
 			return
+		if state == HITBALL and edge_flag and not keeper_rolled and ball_pos.z > 9.0 and not bounced:
+			keeper_rolled = true
+			if ball_pos.y < 1.9 and ball_pos.y > 0.3 and abs(ball_pos.x) < 2.6 and rng.randf() < 0.62:
+				freeze_t = 0.06
+				shake_t = 0.3
+				show_callout("CAUGHT BEHIND!", COL.red)
+				sfx("ooh", -6.0)
+				end_ball(0, true, "caught behind")
+				return
 		if state == HITBALL:
 			# fielders: catch (with a drop chance) or stop the ball
 			for f in fielders:

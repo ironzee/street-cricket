@@ -1,0 +1,389 @@
+extends RefCounted
+# PHYSICS SECTION (gameplay-flow): cricket-informed ball flight, bounce, spin/swing/seam, shot choice
+# and shot outcomes. Sources for the model are listed in README-physics.md.
+#
+# World scale: 1 unit is about 1.2 m. Real pace is slowed about 2.7x so a touch player can time it
+# (time dilation), while swing, seam, spin, bounce height and shot results follow cricket logic.
+#   - SWING   = sideways drift in the air that grows late (lateral accel, ends at the bounce).
+#   - SEAM    = sideways kick at the bounce on a grippy pitch.
+#   - SPIN    = sideways kick at the bounce, bigger and with a slower, looping flight.
+#   - LENGTH  = where the ball pitches; the bounce is set so the ball is at the height that length
+#               really gives at the bat (yorker at the toes, full on the half-volley, good length at
+#               stump height, short at the chest, bouncer at the head).
+#   - SHOTS   = chosen from swipe direction and the ball (length, line, spin), outcome from timing
+#               and how well the shot suits the ball; poor combinations give edges and mis-hits.
+
+var m
+var rng: RandomNumberGenerator
+
+const Z_CONTACT = 6.2
+const Z_STUMPS = 8.0
+const GRAV = 18.0
+const BAT_X = 0.55
+
+# length -> [pitch z, height of the ball at the bat plane]
+const LENGTHS = {
+	"yorker": [5.95, 0.22],
+	"full": [5.0, 0.55],
+	"good": [3.6, 0.95],
+	"short": [2.1, 1.55],
+	"bouncer": [0.7, 2.15],
+}
+const LENGTH_NAMES = {"yorker": "YORKER", "full": "FULL", "good": "GOOD LENGTH", "short": "SHORT", "bouncer": "BOUNCER"}
+
+# delivery types: speed range km/h, flight gravity (arc), forward grip at the bounce,
+# swing (units of late sideways drift, + = toward off), seam kick, turn (+ = away from a right-hander)
+const TYPES = {
+	"fast": {"label": "FAST", "kmh": [138, 148], "g": 6.0, "grip": 0.88, "swing": 0.0, "seam": 0.0, "turn": 0.0,
+		"len": {"good": 0.42, "full": 0.2, "short": 0.25, "yorker": 0.06, "bouncer": 0.07}, "line": {"stumps": 0.3, "off": 0.5, "leg": 0.12, "wide": 0.08}},
+	"swing_in": {"label": "INSWINGER", "kmh": [126, 134], "g": 7.0, "grip": 0.88, "swing": -0.55, "seam": 0.0, "turn": 0.0,
+		"len": {"full": 0.5, "good": 0.4, "yorker": 0.1}, "line": {"off": 0.6, "stumps": 0.3, "wide": 0.1}},
+	"swing_out": {"label": "OUTSWINGER", "kmh": [126, 134], "g": 7.0, "grip": 0.88, "swing": 0.55, "seam": 0.0, "turn": 0.0,
+		"len": {"full": 0.5, "good": 0.4, "yorker": 0.1}, "line": {"stumps": 0.5, "off": 0.4, "wide": 0.1}},
+	"seam": {"label": "SEAM", "kmh": [128, 136], "g": 6.5, "grip": 0.9, "swing": 0.0, "seam": 1.5, "turn": 0.0,
+		"len": {"good": 0.7, "full": 0.15, "short": 0.15}, "line": {"off": 0.6, "stumps": 0.3, "leg": 0.1}},
+	"yorker": {"label": "YORKER", "kmh": [136, 146], "g": 6.0, "grip": 0.9, "swing": 0.0, "seam": 0.0, "turn": 0.0,
+		"len": {"yorker": 1.0}, "line": {"stumps": 0.55, "off": 0.25, "leg": 0.2}},
+	"bouncer": {"label": "BOUNCER", "kmh": [138, 148], "g": 6.0, "grip": 0.86, "swing": 0.0, "seam": 0.0, "turn": 0.0,
+		"len": {"bouncer": 1.0}, "line": {"stumps": 0.4, "off": 0.25, "leg": 0.35}},
+	"slower": {"label": "SLOWER BALL", "kmh": [102, 112], "g": 9.0, "grip": 0.85, "swing": 0.0, "seam": 0.0, "turn": 0.0,
+		"len": {"good": 0.45, "full": 0.35, "short": 0.2}, "line": {"stumps": 0.35, "off": 0.45, "leg": 0.2}},
+	"offspin": {"label": "OFF SPIN", "kmh": [76, 88], "g": 10.0, "grip": 0.78, "swing": 0.0, "seam": 0.0, "turn": -1.5,
+		"len": {"full": 0.35, "good": 0.45, "short": 0.2}, "line": {"stumps": 0.4, "off": 0.3, "leg": 0.3}},
+	"legspin": {"label": "LEG SPIN", "kmh": [78, 90], "g": 10.5, "grip": 0.78, "swing": 0.0, "seam": 0.0, "turn": 1.6,
+		"len": {"full": 0.35, "good": 0.45, "short": 0.2}, "line": {"stumps": 0.3, "leg": 0.4, "off": 0.3}},
+	"googly": {"label": "GOOGLY", "kmh": [80, 90], "g": 10.5, "grip": 0.78, "swing": 0.0, "seam": 0.0, "turn": -1.7,
+		"len": {"full": 0.3, "good": 0.5, "short": 0.2}, "line": {"stumps": 0.35, "off": 0.45, "leg": 0.2}},
+}
+
+# which types a bowling phase uses: first third = pace/swing/seam, middle = spin, last = death
+func phase_weights(over_i: int, total_overs: int, diff_i: int) -> Dictionary:
+	var f = float(over_i) / float(max(total_overs, 1))
+	var w: Dictionary
+	if total_overs <= 1:
+		w = {"fast": 0.25, "swing_in": 0.12, "swing_out": 0.12, "seam": 0.1, "yorker": 0.12, "bouncer": 0.08, "slower": 0.11, "offspin": 0.04, "legspin": 0.04, "googly": 0.02}
+	elif f < 0.34:
+		w = {"fast": 0.28, "swing_in": 0.2, "swing_out": 0.2, "seam": 0.2, "bouncer": 0.07, "yorker": 0.03, "slower": 0.02}
+	elif f < 0.67:
+		w = {"offspin": 0.28, "legspin": 0.28, "googly": 0.1, "seam": 0.1, "slower": 0.1, "fast": 0.14}
+	else:
+		w = {"yorker": 0.26, "slower": 0.22, "bouncer": 0.14, "fast": 0.2, "swing_in": 0.06, "swing_out": 0.06, "legspin": 0.03, "offspin": 0.03}
+	# hard level mixes in more movement and trickery
+	if diff_i == 2:
+		w["googly"] = w.get("googly", 0.0) + 0.05
+		w["yorker"] = w.get("yorker", 0.0) + 0.05
+	if diff_i == 0:
+		w["fast"] = w.get("fast", 0.0) + 0.1
+		w.erase("googly")
+	return w
+
+func pick_weighted(w: Dictionary) -> String:
+	var tot = 0.0
+	for k in w:
+		tot += w[k]
+	var r = rng.randf() * tot
+	var acc = 0.0
+	for k in w:
+		acc += w[k]
+		if r <= acc:
+			return k
+	return w.keys()[0]
+
+func pick_line_x(line: String) -> float:
+	match line:
+		"stumps": return rng.randf_range(-0.22, 0.28)
+		"off": return rng.randf_range(0.4, 0.95)
+		"leg": return rng.randf_range(-0.95, -0.4)
+		_: return rng.randf_range(1.0, 1.35) * (1.0 if rng.randf() < 0.8 else -1.0)
+
+# game-time speed in units per second for a real speed in km/h (compressed so pace still reads)
+func game_speed(kmh: float) -> float:
+	return 11.6 * pow(kmh / 125.0, 0.6)
+
+func setup(main_node):
+	m = main_node
+	rng = m.rng
+
+# ---------- creating a delivery ----------
+func make_delivery(type_key: String, length_key := "", line_key := "") -> Dictionary:
+	var t = TYPES[type_key]
+	var d = {}
+	d.type = type_key
+	d.label = t.label
+	d.kmh = rng.randf_range(t.kmh[0], t.kmh[1])
+	d.length = length_key if length_key != "" else pick_weighted(t.len)
+	d.line = line_key if line_key != "" else pick_weighted(t.line)
+	d.x_t = pick_line_x(d.line)
+	var L = LENGTHS[d.length]
+	d.z_t = L[0] + rng.randf_range(-0.25, 0.25) * (0.0 if d.length == "yorker" else 1.0)
+	# faster ball gets a touch more bounce; uneven pitch adds a little noise
+	var pace_bonus = 1.0 + (d.kmh - 128.0) / 400.0
+	d.h_c = L[1] * pace_bonus * rng.randf_range(0.92, 1.08)
+	d.g_pre = t.g
+	d.grip = t.grip
+	d.swing = t.swing * rng.randf_range(0.8, 1.2)
+	d.seam = t.seam * rng.randf_range(0.6, 1.2) * (1.0 if rng.randf() < 0.5 else -1.0) if t.seam != 0.0 else 0.0
+	d.turn = t.turn * rng.randf_range(0.8, 1.2)
+	d.moves = abs(d.swing) + abs(d.seam) * 0.4 + abs(d.turn) * 0.45
+	return d
+
+func roll_delivery(over_i: int, total_overs: int, diff_i: int) -> Dictionary:
+	var key = pick_weighted(phase_weights(over_i, total_overs, diff_i))
+	return make_delivery(key)
+
+# user bowling: line from the direction slider, pace from the power bar
+func user_delivery(dir_v: float, power: float) -> Dictionary:
+	var key = "fast"
+	if power < 0.45:
+		key = "slower" if rng.randf() < 0.5 else ("legspin" if rng.randf() < 0.5 else "offspin")
+	elif power > 0.9:
+		key = "yorker" if rng.randf() < 0.45 else "bouncer" if rng.randf() < 0.3 else "fast"
+	elif rng.randf() < 0.3:
+		key = "seam" if rng.randf() < 0.5 else ("swing_in" if rng.randf() < 0.5 else "swing_out")
+	var d = make_delivery(key)
+	d.kmh = lerp(98.0, 150.0, clamp(power, 0.0, 1.0)) if key != "offspin" and key != "legspin" else lerp(72.0, 90.0, clamp(power / 0.5, 0.0, 1.0))
+	d.x_t = dir_v * 1.6
+	return d
+
+# ---------- launch + flight ----------
+# fills pos/vel for a delivery from the release point; returns {pos, vel, ax, tp}
+func launch(d: Dictionary, release: Vector3) -> Dictionary:
+	var v = game_speed(d.kmh)
+	var tp = (d.z_t - release.z) / v
+	var swing_d = d.swing
+	var ax = 2.0 * swing_d / (tp * tp)
+	var vx = (d.x_t - swing_d - release.x) / tp
+	var vy = (0.16 - release.y + 0.5 * d.g_pre * tp * tp) / tp
+	d.tp = tp
+	d.ax = ax
+	# bounce velocity chosen so the ball is at height h_c when it reaches the bat plane
+	var vz_after = v * d.grip
+	if d.z_t < Z_CONTACT:
+		var tc = (Z_CONTACT - d.z_t) / vz_after
+		d.bounce_vy = (d.h_c - 0.16 + 0.5 * GRAV * tc * tc) / tc
+	else:
+		d.bounce_vy = 3.0
+	return {"pos": release, "vel": Vector3(vx, vy, v), "ax": ax}
+
+func gravity_for(d: Dictionary, bounced: bool, flying: bool) -> float:
+	if flying and not bounced and d.has("g_pre"):
+		return d.g_pre
+	return GRAV
+
+# applied each step before the bounce (swing: lateral accel that grows late)
+func air_accel_x(d: Dictionary, bounced: bool, flying: bool) -> float:
+	if flying and not bounced and d.has("ax"):
+		return d.ax
+	return 0.0
+
+# at the pitch: sets the new velocity (bounce height, grip, seam kick and turn)
+func on_bounce(d: Dictionary, vel: Vector3) -> Vector3:
+	var out = vel
+	out.y = d.bounce_vy if d.has("bounce_vy") else -vel.y * 0.7
+	out.z = vel.z * d.grip
+	out.x = vel.x + d.seam + d.turn
+	return out
+
+# dry run: where does the ball cross the stumps if untouched? returns Vector3(x, y, t)
+func predict_at_stumps(d: Dictionary, release: Vector3) -> Vector3:
+	var l = launch(d, release)
+	var p = release
+	var vel: Vector3 = l.vel
+	var dt = 0.004
+	var tt = 0.0
+	var bounced = false
+	for i in range(1200):
+		vel.y -= gravity_for(d, bounced, true) * dt
+		if not bounced:
+			vel.x += d.ax * dt
+		p += vel * dt
+		tt += dt
+		if p.y <= 0.16 and vel.y < 0 and not bounced:
+			p.y = 0.16
+			vel = on_bounce(d, vel)
+			bounced = true
+		if p.z >= Z_STUMPS:
+			return Vector3(p.x, p.y, tt)
+	return Vector3(p.x, p.y, tt)
+
+# ---------- shot choice ----------
+# kinds: DEFENCE, STRAIGHT DRIVE, COVER DRIVE, ON DRIVE, SQUARE CUT, PULL, HOOK, LEG GLANCE, SWEEP,
+# LOFTED DRIVE, LOFTED COVER, LOFTED ON, LOFTED PULL, UPPER CUT
+func choose_shot(aim: float, loft: bool, tapped: bool, d: Dictionary, h: float) -> String:
+	var spin = abs(d.turn) > 0.5
+	var high = h > 1.3
+	var very_high = h > 1.8
+	if tapped and not loft and abs(aim) < 0.25:
+		# no direction chosen: play the ball on its merits
+		if h < 0.7 and d.length in ["full"]:
+			return "STRAIGHT DRIVE"
+		return "DEFENCE"
+	if loft:
+		if aim < -0.7: return "LOFTED PULL"
+		if aim < -0.2: return "LOFTED ON"
+		if aim <= 0.2: return "LOFTED DRIVE"
+		if aim <= 0.7: return "LOFTED COVER"
+		return "UPPER CUT"
+	if aim < -0.7:
+		if very_high: return "HOOK"
+		if high: return "PULL"
+		if spin and h < 1.1: return "SWEEP"
+		return "LEG GLANCE" if h < 0.9 else "PULL"
+	if aim < -0.2:
+		return "ON DRIVE" if h < 1.0 else "PULL"
+	if aim <= 0.2:
+		return "STRAIGHT DRIVE" if h < 1.05 else "DEFENCE"
+	if aim <= 0.7:
+		return "COVER DRIVE" if h < 1.05 else "SQUARE CUT"
+	return "SQUARE CUT" if h > 0.6 else "COVER DRIVE"
+
+# spec per shot: power, ideal ball height range, ideal ball line (x), base angle, lift (vertical bias),
+# risk (edge likelihood scale), aerial (lofted)
+const SHOTS = {
+	"DEFENCE": {"p": 0.12, "h": [0.0, 1.5], "x": [-0.6, 1.0], "ang": 0.0, "lift": 0.2, "risk": 0.35, "air": false},
+	"STRAIGHT DRIVE": {"p": 0.95, "h": [0.1, 1.0], "x": [-0.45, 0.8], "ang": 0.0, "lift": 0.3, "risk": 1.0, "air": false},
+	"COVER DRIVE": {"p": 0.95, "h": [0.1, 1.0], "x": [0.15, 1.3], "ang": 0.5, "lift": 0.3, "risk": 1.15, "air": false},
+	"ON DRIVE": {"p": 0.92, "h": [0.1, 0.95], "x": [-1.0, 0.35], "ang": -0.5, "lift": 0.3, "risk": 1.1, "air": false},
+	"SQUARE CUT": {"p": 0.9, "h": [0.75, 1.7], "x": [0.45, 1.8], "ang": 1.15, "lift": 0.5, "risk": 1.4, "air": false},
+	"PULL": {"p": 0.95, "h": [1.0, 1.85], "x": [-0.9, 0.5], "ang": -1.1, "lift": 0.8, "risk": 1.3, "air": false},
+	"HOOK": {"p": 0.95, "h": [1.6, 2.4], "x": [-0.9, 0.5], "ang": -1.3, "lift": 1.2, "risk": 1.8, "air": false},
+	"LEG GLANCE": {"p": 0.6, "h": [0.1, 1.0], "x": [-1.0, 0.1], "ang": -0.85, "lift": 0.3, "risk": 0.9, "air": false},
+	"SWEEP": {"p": 0.8, "h": [0.1, 1.15], "x": [-0.8, 0.4], "ang": -1.05, "lift": 0.45, "risk": 1.25, "air": false},
+	"LOFTED DRIVE": {"p": 1.0, "h": [0.1, 1.0], "x": [-0.45, 0.8], "ang": 0.0, "lift": 1.0, "risk": 1.3, "air": true},
+	"LOFTED COVER": {"p": 1.0, "h": [0.1, 1.0], "x": [0.15, 1.3], "ang": 0.5, "lift": 1.0, "risk": 1.35, "air": true},
+	"LOFTED ON": {"p": 1.0, "h": [0.1, 0.95], "x": [-1.0, 0.35], "ang": -0.5, "lift": 1.0, "risk": 1.35, "air": true},
+	"LOFTED PULL": {"p": 1.0, "h": [0.95, 1.9], "x": [-0.9, 0.5], "ang": -1.0, "lift": 1.0, "risk": 1.45, "air": true},
+	"UPPER CUT": {"p": 0.95, "h": [0.9, 2.1], "x": [0.5, 1.9], "ang": 1.15, "lift": 1.1, "risk": 1.6, "air": true},
+}
+
+func _fit(v: float, lo: float, hi: float, soft: float) -> float:
+	if v >= lo and v <= hi:
+		return 1.0
+	var dist = lo - v if v < lo else v - hi
+	return clamp(1.0 - dist / soft, 0.0, 1.0)
+
+# ---------- shot outcome ----------
+# ctx: err (s, + late), aim (rad), loft, tapped, ball_pos, ball_vel, d (delivery), window (diff scale),
+#      bounced (bool)
+# returns {kind, name, type: "miss"|"edge"|"hit", vel, q_timing, quality, fit, label, edge_side}
+func resolve_shot(ctx: Dictionary) -> Dictionary:
+	var d: Dictionary = ctx.d
+	var err: float = ctx.err
+	var h: float = ctx.ball_pos.y
+	var bx: float = ctx.ball_pos.x
+	var name = choose_shot(ctx.aim, ctx.loft, ctx.tapped, d, h)
+	var spec = SHOTS[name]
+	# timing: smooth bell, scaled by the level window; perfect inside ~0.08 s
+	var sigma = 0.11 * ctx.window
+	var qt = exp(-pow(err / sigma, 2.0) * 0.8)
+	# how well does this shot suit this ball (height, line, loft against yorkers etc.)
+	var f_h = _fit(h, spec.h[0], spec.h[1], 0.7)
+	var f_x = _fit(bx - 0.0, spec.x[0], spec.x[1], 0.9)
+	var fit = f_h * f_x
+	if spec.air and d.length == "yorker":
+		fit *= 0.45
+	if name == "SWEEP" and abs(d.turn) < 0.5:
+		fit *= 0.6   # sweeping a quick bowler is a gamble
+	if name == "HOOK" or name == "PULL":
+		fit *= clamp(1.15 - (d.kmh - 120.0) / 120.0, 0.55, 1.0) if d.length != "bouncer" else 1.0
+	# bat reach: wide balls and balls over the head are hard to reach
+	var reach_x = abs(bx - BAT_X)
+	var reach = 1.0 - clamp((reach_x - 0.85) / 0.9, 0.0, 1.0)
+	if h > 2.0:
+		reach *= 0.6
+	var Q = qt * (0.35 + 0.65 * fit) * (0.3 + 0.7 * reach)
+	# swing/seam/turn make the ball harder to meet cleanly
+	var move_pen = clamp(d.moves * 0.07, 0.0, 0.25)
+	Q = clamp(Q - move_pen * (1.0 - qt * 0.5), 0.0, 1.0)
+	var r1 = rng.randf()
+	var res = {"kind": name, "name": name, "q_timing": qt, "quality": Q, "fit": fit, "type": "hit", "edge_side": 0}
+	# play and miss
+	var p_miss = clamp((0.28 - Q) * 2.4, 0.0, 0.85)
+	if abs(err) > 0.3:
+		p_miss = max(p_miss, 0.8)
+	if name == "DEFENCE":
+		p_miss *= 0.4
+	if r1 < p_miss:
+		res.type = "miss"
+		res.label = "PLAY AND MISS"
+		return res
+	# edge: late = outside edge (slips/keeper), early = inside edge (leg side / onto the pads)
+	var p_edge = clamp((0.6 - Q) * 0.75 * spec.risk, 0.0, 0.55)
+	if d.moves > 0.5:
+		p_edge *= 1.25
+	var r2 = rng.randf()
+	if r2 < p_edge:
+		res.type = "edge"
+		var side = 1.0 if err >= 0.0 else -1.0
+		res.edge_side = side
+		var sp = rng.randf_range(6.0, 14.0)
+		# outside edge runs away behind the wicket on the off side, inside edge fine/leg side
+		var a = side * rng.randf_range(0.3, 0.9)
+		res.vel = Vector3(sin(a) * sp, rng.randf_range(0.5, 5.0), cos(a) * sp * 0.9)
+		res.label = "OUTSIDE EDGE" if side > 0 else "INSIDE EDGE"
+		return res
+	# clean contact: direction by aim and timing, power by timing, fit and ball pace
+	var ang = ctx.aim
+	if ctx.tapped and ctx.aim == 0.0:
+		ang = spec.ang * 0.35
+	var off = clamp(1.9 * err, -0.65, 0.65) * (1.0 - 0.3 * qt)
+	ang = clamp(ang + off, -1.45, 1.45)
+	var pace_bonus = 0.12 * clamp(ctx.ball_vel.z, 0.0, 14.0)
+	var speed = spec.p * (5.0 + 17.0 * Q * Q + pace_bonus) + 2.0
+	if name == "DEFENCE":
+		speed = rng.randf_range(1.5, 4.0)
+	var vel = Vector3(sin(ang) * speed, 0.0, -cos(ang) * speed)
+	if spec.air:
+		# a lofted shot needs timing: under-hit = skier, clean = carry
+		var lift_q = Q * (0.5 + 0.5 * f_h)
+		vel.y = 3.0 + 9.5 * lift_q
+		if lift_q < 0.5:
+			vel.y = 5.0 + rng.randf_range(0.0, 3.5)
+			vel = vel * Vector3(0.62, 1.0, 0.62)
+			res.label = "MISTIMED LOFT"
+	else:
+		# along the ground when well timed, pops up when not
+		vel.y = 0.5 + spec.lift * (1.0 + 3.8 * (1.0 - Q)) * rng.randf_range(0.6, 1.2)
+		if name == "DEFENCE":
+			vel.y = 0.3
+	res.vel = vel
+	if not res.has("label"):
+		res.label = ""
+	return res
+
+# ---------- AI batter against the user's bowling ----------
+# returns {outcome, runs} using the same strings as bowling.gd ("dot","run","four","six","bowled","caught","wide")
+func ai_batter(d: Dictionary, skill: float, over_i: int) -> Dictionary:
+	if abs(d.x_t) > 1.35:
+		return {"outcome": "wide", "runs": 1}
+	var line_c = 1.0 - clamp(abs(d.x_t - 0.15) / 0.9, 0.0, 1.0)         # close to off stump
+	var len_c = {"yorker": 0.85, "good": 1.0, "full": 0.55, "short": 0.5, "bouncer": 0.55}.get(d.length, 0.6)
+	var pace_c = clamp((d.kmh - 90.0) / 60.0, 0.0, 1.0) if abs(d.turn) < 0.5 else 0.5
+	var move_c = clamp(d.moves / 2.2, 0.0, 1.0)
+	var threat = clamp(0.3 * line_c + 0.3 * len_c + 0.2 * pace_c + 0.2 * move_c, 0.0, 1.0)
+	var bat = clamp(skill, 0.3, 1.2)
+	var stump_p = 0.0
+	if abs(d.x_t) < 0.4 and d.length in ["yorker", "full", "good"]:
+		stump_p = 0.06 + 0.3 * threat * (1.3 - bat) + (0.12 if d.length == "yorker" else 0.0)
+	if rng.randf() < stump_p:
+		return {"outcome": "bowled", "runs": 0}
+	# shot suits the ball: attack loose balls, defend good ones
+	var loose = 1.0 - threat
+	var wk = 0.03 + 0.14 * threat * (1.35 - bat) + (0.05 if d.length == "bouncer" else 0.0) + 0.04 * move_c
+	var four = (0.04 + 0.30 * loose * bat) * (1.4 if d.length in ["full", "short"] and abs(d.x_t) > 0.4 else 1.0)
+	var six = (0.01 + 0.16 * pow(loose, 1.4) * bat) * (1.8 if d.length in ["short", "bouncer"] and abs(d.turn) < 0.5 else 1.0)
+	var one = 0.24
+	var two = 0.08
+	var dot = 0.10 + 0.46 * threat
+	var tot = dot + one + two + four + six + wk
+	var r = rng.randf() * tot
+	if r < dot: return {"outcome": "dot", "runs": 0}
+	r -= dot
+	if r < one: return {"outcome": "run", "runs": 1}
+	r -= one
+	if r < two: return {"outcome": "run", "runs": 2}
+	r -= two
+	if r < four: return {"outcome": "four", "runs": 4}
+	r -= four
+	if r < six: return {"outcome": "six", "runs": 6}
+	return {"outcome": "caught", "runs": 0}
