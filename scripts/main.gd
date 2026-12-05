@@ -688,13 +688,13 @@ func _building(x: float, z: float, w: float, h: float, row: int, sgn: float):
 		_box_m(self, Vector3(1.0, 0.7, 0.8), Vector3(cx + rng.randf_range(-1.0, 1.0), top + 0.35, z), iron_mat)
 		if rng.randf() < 0.5:
 			_box_m(self, Vector3(0.1, 2.6, 0.1), Vector3(cx + 1.2, top + 1.3, z), iron_mat)
-	if row >= 2 and rng.randf() < 0.24 and h > 4.0:
+	if row >= 1 and rng.randf() < 0.4 and h > 4.0:
 		# neon sign on the face that looks at the roof
 		var nc = [Color(1.0, 0.25, 0.55), Color(0.2, 0.9, 1.0), Color(1.0, 0.7, 0.2), Color(0.55, 1.0, 0.45)][rng.randi() % 4]
 		var vertical = rng.randf() < 0.5
 		var nz = z - sgn * (d / 2.0 + 0.12)
 		var nx = cx + rng.randf_range(-w * 0.3, w * 0.3)
-		var nsz = Vector3(0.45, 2.2, 0.12) if vertical else Vector3(2.0, 0.55, 0.12)
+		var nsz = Vector3(0.8, 3.6, 0.14) if vertical else Vector3(3.4, 0.95, 0.14)
 		var nb = _box_m(self, nsz, Vector3(nx, rng.randf_range(2.5, max(2.6, h - 1.5)), nz), glow_mat(nc))
 		neon_nodes.append(nb)
 	if row >= 2 and kind <= 1 and rng.randf() < 0.45 and h > 5.0:
@@ -1262,7 +1262,7 @@ func show_timing(text: String):
 func next_ball():
 	ex.adapt_field()
 	for f in fielders:
-		Chars.play(f, "idle")
+		Chars.play(f, "keeper_ready", 0.6, randf())
 	Chars.play(batter, "idle")
 	reset_fielders()
 	ball.visible = false
@@ -2242,6 +2242,15 @@ func build_planters():
 		add_sphere(self, 0.55, pos + Vector3(0, 1.0, 0), Color(0.25, 0.52, 0.28))
 		for j in range(7):
 			add_flower(pos + Vector3(rng.randf_range(-0.45, 0.45), 1.15 + rng.randf_range(-0.1, 0.5), rng.randf_range(-0.4, 0.4)), cols[(idx + j) % 4])
+		idx += 1
+	# bright flower pots along the near parapet and beside the pitch ends
+	for x2 in [-16.0, -11.5, -7.0, 7.0, 11.5, 16.0]:
+		var pp = Vector3(x2, 0, ROOF_HALF - 1.0)
+		add_cyl(self, 0.34, 0.5, pp + Vector3(0, 0.25, 0), Color(0.85, 0.42, 0.26))
+		add_cyl(self, 0.38, 0.1, pp + Vector3(0, 0.52, 0), Color(0.7, 0.34, 0.2))
+		add_sphere(self, 0.38, pp + Vector3(0, 0.8, 0), Color(0.27, 0.56, 0.3))
+		for j in range(6):
+			add_flower(pp + Vector3(rng.randf_range(-0.3, 0.3), 0.95 + rng.randf() * 0.35, rng.randf_range(-0.3, 0.3)), cols[(idx + j) % 4])
 		idx += 1
 	for z in [-6.0, 4.0, 11.0]:
 		for sx in [-1.0, 1.0]:
