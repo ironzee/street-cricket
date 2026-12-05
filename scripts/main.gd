@@ -131,6 +131,29 @@ var st_sixes = 0
 var st_fours = 0
 var st_best_dist = 0.0
 
+# gameplay-screens: procedural sound effects (self-made WAVs, no licensing issues)
+const SFX = {
+	"bat": preload("res://sounds/bat.wav"),
+	"whoosh": preload("res://sounds/whoosh.wav"),
+	"bounce": preload("res://sounds/bounce.wav"),
+	"stumps": preload("res://sounds/stumps.wav"),
+	"cheer": preload("res://sounds/cheer.wav"),
+	"ooh": preload("res://sounds/ooh.wav"),
+	"tap": preload("res://sounds/tap.wav"),
+}
+var sfx_pool := []
+var sfx_i = 0
+
+func sfx(name: String, vol_db := 0.0, pitch := 1.0):
+	if sfx_pool.is_empty():
+		return
+	var p: AudioStreamPlayer = sfx_pool[sfx_i]
+	sfx_i = (sfx_i + 1) % sfx_pool.size()
+	p.stream = SFX[name]
+	p.volume_db = vol_db
+	p.pitch_scale = pitch
+	p.play()
+
 func _ready():
 	rng.seed = 20261204
 	var args = OS.get_cmdline_user_args()
@@ -152,6 +175,10 @@ func _ready():
 	# keep the world-building seed fixed for stable visuals, then re-seed for gameplay
 	rng.seed = seed_arg if seed_arg >= 0 else randi()
 	build_hud()
+	for i in range(8):
+		var ap = AudioStreamPlayer.new()
+		add_child(ap)
+		sfx_pool.append(ap)
 	if shot_dir != "":
 		shot_times = [1.2, 2.3, 5.2, 7.2, 9.2, 11.2]
 		if custom_shot_times.size() > 0:
@@ -688,6 +715,7 @@ func build_hud():
 	prst.pressed.connect(func():
 		pause_panel.visible = false
 		state = prev_state
+		sfx("tap", -10.0)
 		start_match()
 	)
 	pv.add_child(prst)
@@ -724,6 +752,7 @@ func _on_pause():
 		state = PAUSED
 		pause_score.text = "Sun Chasers %d/%d (%s)" % [runs, wickets, over_text(balls)]
 		pause_panel.visible = true
+		sfx("tap", -10.0)
 
 func over_text(b: int) -> String:
 	return "%d.%d ov" % [b / 6, b % 6]
@@ -813,6 +842,7 @@ func deliver():
 func _on_swing():
 	if state == FLIGHT and swing_age > 0.45:
 		swing_age = 0.0
+		sfx("whoosh", -10.0, rng.randf_range(0.95, 1.05))
 
 func quality_of(err: float) -> float:
 	var a = abs(err)
@@ -845,6 +875,7 @@ func contact():
 		label_txt = ("%s  %dms" % ["LATE" if err > 0 else "EARLY", int(err * 1000)])
 	show_timing(label_txt)
 	move_marker(err)
+	sfx("bat", -4.0, 0.9 + 0.4 * q)
 	print("  contact err=%dms q=%.2f aim=%.2f loft=%s" % [int(err * 1000), q, ang, str(loft)])
 
 func end_ball(r: int, wicket: bool, note: String):
@@ -934,6 +965,7 @@ func finish_match():
 	result_lines.text = "Sun Chasers %d/%d (%s)\nMonsoon Strikers %d/%d (%s)" % [runs, wickets, over_text(balls), ai_runs, ai_wickets, over_text(ai_balls)]
 	result_stats.text = "SIXES %d   FOURS %d   PERFECT %d   BEST HIT %dm" % [st_sixes, st_fours, st_perfect, int(st_best_dist)]
 	result_panel.visible = true
+	sfx("cheer", -4.0) if win else sfx("ooh", -8.0)
 	print("[result] %s you=%d/%d ai=%d/%d" % ["WIN" if win else "LOSS", runs, wickets, ai_runs, ai_wickets])
 	if win:
 		spawn_confetti(Vector3(0, 6, 0), 40)
@@ -1017,11 +1049,13 @@ func _process(delta):
 		if bot_mode == "human":
 			if will_swing and ball_vel.z > 0 and ball_pos.z >= Z_CONTACT + planned_err * ball_vel.z - 0.02:
 				swing_age = 0.0
+				sfx("whoosh", -10.0)
 		elif ball_pos.z > Z_CONTACT - 1.6 and ball_vel.z > 0:
 			aim_idx = rng.randi_range(0, 4)
 			update_aim_hud()
 			loft = rng.randf() < 0.30
 			swing_age = 0.0
+			sfx("whoosh", -10.0)
 	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
 		loft = true
 		if not btn_loft.button_pressed:
@@ -1058,6 +1092,7 @@ func step_ball(d: float):
 			if state == FLIGHT:
 				bounced = true
 				dust_puff(ball_pos)
+				sfx("bounce", -12.0, rng.randf_range(0.9, 1.1))
 			else:
 				bounced = true
 		if state == FLIGHT and not resolved and swing_age <= 0.45 and ball_vel.z > 0:
@@ -1070,6 +1105,8 @@ func step_ball(d: float):
 				freeze_t = 0.06
 				shake_t = 0.3
 				show_callout("BOWLED!", COL.red)
+				sfx("stumps", -5.0)
+				sfx("ooh", -7.0)
 				end_ball(0, true, "bowled")
 			else:
 				end_ball(0, false, "dot (keeper)")
@@ -1084,6 +1121,7 @@ func step_ball(d: float):
 					freeze_t = 0.06
 					shake_t = 0.3
 					show_callout("CAUGHT!", COL.red)
+					sfx("ooh", -6.0)
 					end_ball(0, true, "caught")
 					return
 				if bounced and d2 < 1.0 and ball_vel.length() < 12.0:
@@ -1096,6 +1134,7 @@ func step_ball(d: float):
 					freeze_t = 0.06
 					shake_t = 0.35
 					show_callout("SIX!", COL.gold)
+					sfx("cheer", -6.0)
 					st_sixes += 1
 					st_best_dist = max(st_best_dist, Vector2(ball_pos.x, ball_pos.z - Z_CONTACT).length())
 					pigeon_flutter()
@@ -1105,6 +1144,7 @@ func step_ball(d: float):
 					freeze_t = 0.06
 					shake_t = 0.2
 					show_callout("FOUR!", COL.teal)
+					sfx("cheer", -12.0, 1.15)
 					st_fours += 1
 					st_best_dist = max(st_best_dist, Vector2(ball_pos.x, ball_pos.z - Z_CONTACT).length())
 					end_ball(4, false, "FOUR")
