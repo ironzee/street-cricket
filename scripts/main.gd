@@ -122,6 +122,11 @@ var pause_at = -1.0
 var pause_done = false
 var custom_shot_times := []
 var seed_arg = -1
+var nonstriker: Node3D
+var run_t = 0.0
+var run_shot_dir = ""
+var run_face_s = 180.0
+var run_face_n = 0.0
 var force_aim = -1
 var shot_contact_dir = ""
 var force_loft = -1
@@ -188,6 +193,7 @@ func _ready():
 		elif a.begins_with("--seed="): seed_arg = a.get_slice("=", 1).to_int()
 		elif a.begins_with("--bot="): bot_mode = a.get_slice("=", 1)
 		elif a.begins_with("--shot-contact="): shot_contact_dir = a.get_slice("=", 1)
+		elif a.begins_with("--run-shots="): run_shot_dir = a.get_slice("=", 1)
 		elif a.begins_with("--aim="): force_aim = a.get_slice("=", 1).to_int()
 		elif a.begins_with("--loft="): force_loft = a.get_slice("=", 1).to_int()
 	if ResourceLoader.exists("res://fonts/Bungee-Regular.ttf"):
@@ -314,6 +320,9 @@ func build_world():
 	var bat = add_box(bat_pivot, Vector3(0.10, 1.0, 0.30), Vector3(0.15, -0.45, -0.10), COL.wood)
 	bat.rotation_degrees.x = 20
 	bat_pivot.rotation_degrees = Vector3(0, -55, 30)
+	nonstriker = build_kid(COL.teal, true)
+	nonstriker.position = Vector3(-1.2, 0, -8.0)
+	add_child(nonstriker)
 	bowler = build_kid(COL.rust, false)
 	bowler.position = Vector3(0, 0, -13.5)
 	add_child(bowler)
@@ -905,9 +914,10 @@ func contact():
 	var speed = lerp(9.0, 21.0, q)
 	if loft:
 		# lofting costs power: a six needs near-perfect timing
-		speed = lerp(8.0, 24.0, q * q)
+		var lq = 1.0 if abs(err) <= 0.15 else (0.8 if abs(err) <= 0.24 else 0.5)
+		speed = lerp(8.0, 24.0, lq * lq)
 	ball_vel = dir * speed
-	ball_vel.y = (9.2 * q + 1.8) if loft else (1.8 * q + 0.8)
+	ball_vel.y = (9.2 * (1.0 if abs(err) <= 0.15 else (0.8 if abs(err) <= 0.24 else 0.5)) + 1.8) if loft else (1.8 * q + 0.8)
 	shot_name = (LOFT_NAMES if loft else SHOT_NAMES)[aim_idx]
 	catch_rolls.clear()
 	bounced = false
@@ -941,6 +951,49 @@ func end_ball(r: int, wicket: bool, note: String):
 	update_score_hud()
 	state = BETWEEN
 	between_t = 0.0
+	if r >= 1 and r <= 3:
+		show_callout(["", "1 RUN", "2 RUNS", "3 RUNS"][r], COL.teal)
+		sfx("cheer", -16.0, 1.3)
+		run_between_wickets(r)
+		if run_shot_dir != "" and r >= 2:
+			run_shots()
+
+func run_between_wickets(r: int):
+	# both batters run r lengths of the pitch; odd runs swap strike
+	var x_s = batter.position.x
+	var x_n = nonstriker.position.x
+	var z_near = 7.0
+	var z_far = -8.0
+	var ts = create_tween()
+	var tn = create_tween()
+	var at_far_s = false
+	for i in range(r):
+		var dest_s = z_far if not at_far_s else z_near
+		var dest_n = z_near if not at_far_s else z_far
+		ts.tween_callback(func(): run_face_s = 180.0 if dest_s < batter.position.z else 0.0)
+		tn.tween_callback(func(): run_face_n = 180.0 if dest_n < nonstriker.position.z else 0.0)
+		ts.tween_property(batter, "position:z", dest_s, 0.5)
+		tn.tween_property(nonstriker, "position:z", dest_n, 0.5)
+		at_far_s = not at_far_s
+	run_t = 0.5 * r
+	between_t = -0.5 * r
+	if r % 2 == 1:
+		ts.tween_callback(swap_strike)
+
+func run_shots():
+	for i in range(4):
+		await get_tree().create_timer(0.35).timeout
+		await save_shot("%s/r%d.png" % [run_shot_dir, i + 1])
+	get_tree().quit()
+
+func swap_strike():
+	var old = batter
+	batter = nonstriker
+	nonstriker = old
+	bat_pivot.reparent(batter, false)
+	batter.position = Vector3(0.55, 0.0, 7.0)
+	nonstriker.position = Vector3(-1.2, 0.0, -8.0)
+	nonstriker.rotation_degrees.y = 0.0
 
 func start_chase():
 	target = runs + 1
@@ -1062,6 +1115,12 @@ func _process(delta):
 	if batter:
 		batter.position.y = 0.03 + 0.03 * sin(anim_t * 2.2)
 	update_batter_pose(d)
+	if run_t > 0.0:
+		run_t -= d
+		batter.rotation_degrees.y = run_face_s
+		nonstriker.rotation_degrees.y = run_face_n
+		batter.position.y = abs(sin(anim_t * 15.0)) * 0.15
+		nonstriker.position.y = abs(sin(anim_t * 15.0 + 1.0)) * 0.15
 	if shake_t > 0:
 		shake_t -= delta
 		cam.position = cam_base + Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), 0) * 0.12 * shake_t
@@ -1224,7 +1283,7 @@ func step_ball(d: float):
 						return
 				if bounced and d2 < 1.0 and ball_vel.length() < 16.0:
 					var dist = Vector2(ball_pos.x, ball_pos.z - Z_CONTACT).length()
-					end_ball(clamp(int(dist / 8.0), 0, 2), false, "fielded")
+					end_ball(clamp(int(dist / 6.0), 0, 3), false, "fielded")
 					return
 			# boundary
 			if abs(ball_pos.x) > ROOF_HALF or abs(ball_pos.z) > ROOF_HALF:
@@ -1250,7 +1309,7 @@ func step_ball(d: float):
 			# ball dies on the roof
 			if bounced and ball_vel.length() < 1.6:
 				var dist2 = Vector2(ball_pos.x, ball_pos.z - Z_CONTACT).length()
-				end_ball(clamp(int(dist2 / 9.0), 0, 2), false, "runs")
+				end_ball(clamp(int(dist2 / 6.5), 0, 3), false, "runs")
 				return
 		if ball_pos.y < -2 or ball_pos.length() > 120:
 			end_ball(0, false, "lost ball")
