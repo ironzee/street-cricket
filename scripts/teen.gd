@@ -375,6 +375,21 @@ static func make(i: int, cap: bool, hair_kind: String, skin: Color, hair: Color)
 		ga.add_child(gm)
 		gm.visible = false
 		gl.append(gm)
+	# catch ball held in both hands (attached to the right hand bone)
+	var cba = BoneAttachment3D.new()
+	cba.bone_name = "elR"
+	sk.add_child(cba)
+	var cbm = MeshInstance3D.new()
+	var cbs = SphereMesh.new()
+	cbs.radius = 0.062; cbs.height = 0.124; cbs.radial_segments = 8; cbs.rings = 4
+	cbm.mesh = cbs
+	cbm.position = Vector3(-0.07, -0.33, 0.07)
+	var cbmat = StandardMaterial3D.new()
+	cbmat.albedo_color = Color(0.8, 0.12, 0.1)
+	cbm.material_override = cbmat
+	cbm.visible = false
+	cba.add_child(cbm)
+	model.set_meta("hand_ball", cbm)
 	model.set_meta("glove_nodes", gl)
 	model.set_meta("bat_node", bat)
 	var ap = AnimationPlayer.new()

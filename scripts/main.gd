@@ -234,6 +234,9 @@ func _ready():
 		elif a == "--quit-at-result": quit_at_result = true
 		elif a == "--banner": banner_test = true
 		elif a == "--catch-test": catch_test = true
+		elif a == "--keeper-test":
+			catch_test = true
+			keeper_test = true
 		elif a.begins_with("--tod="): tod_name = a.get_slice("=", 1)
 		elif a.begins_with("--bat-team="): bat_team = a.get_slice("=", 1)
 		elif a.begins_with("--field-team="): field_team = a.get_slice("=", 1)
@@ -1271,8 +1274,11 @@ func update_score_hud():
 
 var catcher: Node3D = null
 var catch_test = false
+var keeper_test = false
 var catch_hand := Vector3.ZERO
 var catch_hold := 0.0
+var catch_hb: Node3D = null
+var keeper_home := Vector3.ZERO
 
 # full-body horizontal dive, ball in both hands, dust, short slow-mo and a closer side camera
 func catch_cinematic(f: Node3D):
@@ -1287,6 +1293,10 @@ func catch_cinematic(f: Node3D):
 	var hand = Vector3(f.position.x + fwd.x * 2.4, 0.7, f.position.z + fwd.z * 2.4)
 	catch_hand = hand
 	catch_hold = 1.8
+	var hb = f.get_meta("model").get_meta("hand_ball") if f.has_meta("teen") else null
+	catch_hb = hb
+	if hb:
+		hb.visible = true
 	spawn_dust(Vector3(f.position.x + fwd.x * 0.8, 0.1, f.position.z + fwd.z * 0.8), fwd)
 	cam_rig.catch_cut(f.position + fwd * 0.8, fwd)
 	await get_tree().create_timer(1.5, true, false, true).timeout
@@ -1370,6 +1380,10 @@ func show_timing(text: String):
 
 func next_ball():
 	catcher = null
+	if keeper_home != Vector3.ZERO and keeper:
+		keeper.position = keeper_home
+		keeper.rotation = Vector3(0, PI, 0)
+		Chars.play(keeper, "keeper_ready")
 	ex.adapt_field()
 	for f in fielders:
 		Chars.play(f, "keeper_ready", 0.6, randf())
@@ -1830,6 +1844,11 @@ func _process(delta):
 		var cf = fielders[0]
 		ball_pos = cf.position + Vector3(2.0, 1.2, -1.0)
 		ball_vel = Vector3(-6, -1, 2)
+		if keeper_test:
+			cf = keeper
+			keeper_home = keeper.position
+			ball_pos = Vector3(0.7, 1.0, 9.0)
+			ball_vel = Vector3(0.5, 0.2, 11.0)
 		catch_cinematic(cf)
 		show_callout("CAUGHT!", COL.red)
 	if banner_test and elapsed > 2.0:
@@ -1847,8 +1866,14 @@ func _process(delta):
 			get_tree().quit()
 	if catch_hold > 0.0:
 		catch_hold -= delta
-		ball.visible = true
-		ball.position = ball.position.lerp(catch_hand, 0.25)
+		if catch_hb != null:
+			ball.visible = false
+		else:
+			ball.visible = true
+			ball.position = ball.position.lerp(catch_hand, 0.25)
+		if catch_hold <= 0.0 and catch_hb != null:
+			catch_hb.visible = false
+			catch_hb = null
 	var d = min(delta, 0.05) * (6.0 if fast else 1.0)
 	if state == PAUSED:
 		return
@@ -2028,6 +2053,9 @@ func step_ball(d: float):
 			if ball_pos.y < 1.9 and ball_pos.y > 0.3 and abs(ball_pos.x) < 2.6 and rng.randf() < 0.62:
 				freeze_t = 0.06
 				shake_t = 0.3
+				if keeper_home == Vector3.ZERO:
+					keeper_home = keeper.position
+				catch_cinematic(keeper)
 				show_callout("CAUGHT BEHIND!", COL.red)
 				sfx("ooh", -6.0)
 				end_ball(0, true, "caught behind")

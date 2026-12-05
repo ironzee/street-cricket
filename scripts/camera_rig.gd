@@ -35,7 +35,7 @@ func catch_cut(fpos: Vector3, fwd: Vector3):
 	var side = Vector3(-fwd.z, 0, fwd.x)
 	if side.z < 0.0:
 		side = -side  # camera on the batting-camera side, so nobody blocks the dive
-	cine_pos = fpos + side * 4.6 + Vector3(0, 1.0, 0) - fwd * 0.8
+	cine_pos = fpos + side * 4.2 + Vector3(0, 1.0, 0) + fwd * 2.4
 	cine_look = fpos + Vector3(0, 0.55, 0) + fwd * 0.3
 	if m.fast:
 		return
