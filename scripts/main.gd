@@ -121,6 +121,22 @@ var pause_at = -1.0
 var pause_done = false
 var custom_shot_times := []
 var seed_arg = -1
+var force_aim = -1
+var shot_contact_dir = ""
+var force_loft = -1
+# gameplay-screens: shot types, fielder AI
+const SHOT_NAMES = ["CUT", "COVER DRIVE", "STRAIGHT DRIVE", "ON DRIVE", "PULL"]
+const LOFT_NAMES = ["UPPER CUT", "LOFTED COVER", "LOFTED DRIVE", "LOFTED ON", "HOOK"]
+const SWING_Y = [15.0, 65.0, 105.0, 140.0, 175.0]
+const SWING_Z = [55.0, -5.0, -10.0, 5.0, 60.0]
+var sw_y_end = 105.0
+var sw_z_end = -10.0
+var sw_x_end = 0.0
+var sw_yaw = 0.0
+var shot_name = ""
+var fielder_home := []
+var catch_rolls := {}
+const FIELDER_SPEED = 5.5
 var bot_mode = ""
 var planned_err = 0.0
 var will_swing = true
@@ -169,6 +185,9 @@ func _ready():
 		elif a.begins_with("--pause-at="): pause_at = a.get_slice("=", 1).to_float()
 		elif a.begins_with("--seed="): seed_arg = a.get_slice("=", 1).to_int()
 		elif a.begins_with("--bot="): bot_mode = a.get_slice("=", 1)
+		elif a.begins_with("--shot-contact="): shot_contact_dir = a.get_slice("=", 1)
+		elif a.begins_with("--aim="): force_aim = a.get_slice("=", 1).to_int()
+		elif a.begins_with("--loft="): force_loft = a.get_slice("=", 1).to_int()
 	if ResourceLoader.exists("res://fonts/Bungee-Regular.ttf"):
 		font = load("res://fonts/Bungee-Regular.ttf")
 	build_world()
@@ -311,6 +330,8 @@ func build_world():
 		add_child(f)
 		f.look_at(Vector3(0, 0, 6), Vector3.UP)
 		fielders.append(f)
+	for f in fielders:
+		fielder_home.append(f.position)
 	ball = add_sphere(self, 0.16, Vector3(0, 1.5, -8), COL.ball)
 	ball.visible = false
 
@@ -796,6 +817,7 @@ func show_timing(text: String):
 	tw.tween_property(hud_timing, "modulate:a", 0.0, 0.3)
 
 func next_ball():
+	reset_fielders()
 	ball.visible = false
 	ball_live = false
 	resolved = false
@@ -833,6 +855,13 @@ func deliver():
 		aim_idx = rng.randi_range(0, 4)
 		update_aim_hud()
 		loft = rng.randf() < 0.28
+		if force_aim >= 0:
+			aim_idx = force_aim
+			update_aim_hud()
+			planned_err = clamp(planned_err, -0.03, 0.03)
+			will_swing = true
+		if force_loft >= 0:
+			loft = force_loft == 1
 	max_flight_h = 0.0
 	ball.visible = true
 	ball_live = true
@@ -859,8 +888,13 @@ func contact():
 	var ang = AIM_ANGLES[aim_idx]
 	var dir = Vector3(sin(ang), 0, -cos(ang))
 	var speed = lerp(9.0, 21.0, q)
+	if loft:
+		# lofting costs power: a six needs near-perfect timing
+		speed = lerp(7.0, 18.5, q * q)
 	ball_vel = dir * speed
-	ball_vel.y = (8.5 * q + 2.0) if loft else (1.8 * q + 0.8)
+	ball_vel.y = (7.2 * q + 1.8) if loft else (1.8 * q + 0.8)
+	shot_name = (LOFT_NAMES if loft else SHOT_NAMES)[aim_idx]
+	catch_rolls.clear()
 	bounced = false
 	trail_on = true
 	state = HITBALL
@@ -873,7 +907,9 @@ func contact():
 		label_txt = "GOOD  %dms" % int(err * 1000)
 	else:
 		label_txt = ("%s  %dms" % ["LATE" if err > 0 else "EARLY", int(err * 1000)])
-	show_timing(label_txt)
+	show_timing(shot_name + "  " + label_txt)
+	if shot_contact_dir != "":
+		contact_shots()
 	move_marker(err)
 	sfx("bat", -4.0, 0.9 + 0.4 * q)
 	print("  contact err=%dms q=%.2f aim=%.2f loft=%s" % [int(err * 1000), q, ang, str(loft)])
@@ -1005,12 +1041,21 @@ func _process(delta):
 	if batter:
 		batter.position.y = 0.03 + 0.03 * sin(anim_t * 2.2)
 	if swing_age < 1.0:
+		if swing_age == 0.0:
+			sw_y_end = SWING_Y[aim_idx]
+			sw_z_end = SWING_Z[aim_idx] - (50.0 if loft else 0.0)
+			sw_x_end = -35.0 if loft else 0.0
+			sw_yaw = (aim_idx - 2) * 9.0
 		swing_age += d
 		var st = clamp(swing_age / 0.26, 0.0, 1.0)
-		bat_pivot.rotation_degrees.y = lerp(-55.0, 105.0, st)
-		bat_pivot.rotation_degrees.z = lerp(30.0, -10.0, st)
+		var follow = clamp((swing_age - 0.26) / 0.5, 0.0, 1.0)
+		bat_pivot.rotation_degrees.y = lerp(-55.0, sw_y_end, st)
+		bat_pivot.rotation_degrees.z = lerp(30.0, sw_z_end, st)
+		bat_pivot.rotation_degrees.x = lerp(0.0, sw_x_end, st) * (1.0 - follow)
+		batter.rotation_degrees.y = 180.0 + sw_yaw * st * (1.0 - follow)
 	else:
 		bat_pivot.rotation_degrees = Vector3(0, -55 + 6.0 * sin(anim_t * 1.7), 30)
+		batter.rotation_degrees.y = 180.0
 	if shake_t > 0:
 		shake_t -= delta
 		cam.position = cam_base + Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), 0) * 0.12 * shake_t
@@ -1036,6 +1081,7 @@ func _process(delta):
 			step_ball(d)
 		HITBALL:
 			step_ball(d)
+			move_fielders(d)
 		BETWEEN:
 			between_t += d
 			if between_t >= (0.5 if fast else 1.1):
@@ -1112,25 +1158,29 @@ func step_ball(d: float):
 				end_ball(0, false, "dot (keeper)")
 			return
 		if state == HITBALL:
-			# fielders
+			# fielders: catch (with a drop chance) or stop the ball
 			for f in fielders:
 				var dx = ball_pos.x - f.position.x
 				var dz = ball_pos.z - f.position.z
 				var d2 = dx * dx + dz * dz
-				if not bounced and d2 < 1.44 and ball_pos.y < 3.0:
-					freeze_t = 0.06
-					shake_t = 0.3
-					show_callout("CAUGHT!", COL.red)
-					sfx("ooh", -6.0)
-					end_ball(0, true, "caught")
-					return
-				if bounced and d2 < 1.0 and ball_vel.length() < 12.0:
+				if not bounced and d2 < 1.5 and ball_pos.y < 2.6 and ball_pos.y > 0.3:
+					var fid = f.get_instance_id()
+					if not catch_rolls.has(fid):
+						catch_rolls[fid] = rng.randf() < (0.62 if ball_pos.y > 1.7 else 0.85)
+					if catch_rolls[fid]:
+						freeze_t = 0.06
+						shake_t = 0.3
+						show_callout("CAUGHT!", COL.red)
+						sfx("ooh", -6.0)
+						end_ball(0, true, "caught")
+						return
+				if bounced and d2 < 1.0 and ball_vel.length() < 16.0:
 					var dist = Vector2(ball_pos.x, ball_pos.z - Z_CONTACT).length()
-					end_ball(clamp(int(dist / 9.0), 0, 2), false, "fielded")
+					end_ball(clamp(int(dist / 8.0), 0, 2), false, "fielded")
 					return
 			# boundary
 			if abs(ball_pos.x) > ROOF_HALF or abs(ball_pos.z) > ROOF_HALF:
-				if ball_pos.y > PARAPET_H + 0.4 or max_flight_h > 3.2:
+				if not bounced and (ball_pos.y > PARAPET_H + 0.4 or max_flight_h > 3.2):
 					freeze_t = 0.06
 					shake_t = 0.35
 					show_callout("SIX!", COL.gold)
@@ -1163,6 +1213,49 @@ func step_ball(d: float):
 		if trail_t >= 0.02:
 			trail_t = 0.0
 			spawn_ghost(ball_pos)
+
+func contact_shots():
+	for i in range(3):
+		await get_tree().create_timer(0.12).timeout
+		await save_shot("%s/c%d.png" % [shot_contact_dir, i + 1])
+	if i_quit_after_contact():
+		get_tree().quit()
+
+func i_quit_after_contact() -> bool:
+	return shot_contact_dir != ""
+
+func move_fielders(d: float):
+	if not ball_live:
+		return
+	# where the ball will come down (or is now, if rolling)
+	var target_xz = Vector2(ball_pos.x, ball_pos.z)
+	if not bounced and ball_vel.y > -30.0:
+		var disc = ball_vel.y * ball_vel.y + 2.0 * GRAV * (ball_pos.y - 0.16)
+		var t = (ball_vel.y + sqrt(max(disc, 0.0))) / GRAV
+		target_xz = Vector2(ball_pos.x + ball_vel.x * t, ball_pos.z + ball_vel.z * t)
+	elif bounced:
+		target_xz = Vector2(ball_pos.x + ball_vel.x * 0.25, ball_pos.z + ball_vel.z * 0.25)
+	# the two nearest fielders chase, the rest hold their spot
+	var order := []
+	for f in fielders:
+		order.append([Vector2(f.position.x, f.position.z).distance_to(target_xz), f])
+	order.sort_custom(func(a, b): return a[0] < b[0])
+	for i in range(order.size()):
+		var f: Node3D = order[i][1]
+		if i < 2:
+			var to = target_xz - Vector2(f.position.x, f.position.z)
+			if to.length() > 0.15:
+				var stepv = to.normalized() * min(to.length(), FIELDER_SPEED * d * (1.0 if i == 0 else 0.8))
+				f.position.x += stepv.x
+				f.position.z += stepv.y
+				f.position.y = abs(sin(anim_t * 16.0)) * 0.1
+				f.rotation.y = lerp_angle(f.rotation.y, atan2(to.x, to.y), 0.3)
+
+func reset_fielders():
+	for i in range(fielders.size()):
+		if i < fielder_home.size():
+			fielders[i].position = fielder_home[i]
+			fielders[i].look_at(Vector3(0, 0, 6), Vector3.UP)
 
 func spawn_ghost(p: Vector3):
 	if ghosts.size() >= 24:
