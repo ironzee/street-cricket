@@ -61,7 +61,7 @@ var rng = RandomNumberGenerator.new()
 var font: Font = null
 
 var cam: Camera3D
-var cam_base := Vector3(-2.4, 3.8, 15.8)
+var cam_base := Vector3(-2.0, 2.7, 12.8)
 var batter: Node3D
 var bat_pivot: Node3D
 var bowler: Node3D
@@ -384,9 +384,9 @@ func build_world():
 	build_props()
 	cam = Camera3D.new()
 	cam.position = cam_base
-	cam.fov = 62
+	cam.fov = 54
 	add_child(cam)
-	cam.look_at(Vector3(0.4, 1.2, -4), Vector3.UP)
+	cam.look_at(Vector3(0.4, 1.3, -3), Vector3.UP)
 	build_stumps(Vector3(0, 0, Z_STUMPS))
 	build_stumps(Vector3(0, 0, -8.6))
 	batter = build_kid(COL.teal, true)
@@ -417,7 +417,7 @@ func build_world():
 	keeper.position = Vector3(-5.2, 0, Z_KEEPER - 1.4)
 	keeper.rotation_degrees.y = 180
 	add_child(keeper)
-	var fpos = [Vector3(-8, 0, -4), Vector3(8, 0, -5), Vector3(-13, 0, 3), Vector3(13, 0, 2), Vector3(-3, 0, -14), Vector3(6, 0, -13)]
+	var fpos = [Vector3(-8, 0, -4), Vector3(8, 0, -5), Vector3(-12, 0, -2), Vector3(12, 0, -1), Vector3(-3, 0, -14), Vector3(6, 0, -13)]
 	for p in fpos:
 		var f = build_kid(COL.rust if fielders.size() % 2 == 0 else COL.blue, fielders.size() % 2 == 1)
 		f.position = p

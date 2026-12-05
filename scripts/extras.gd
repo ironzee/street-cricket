@@ -194,7 +194,7 @@ func scorecard_text() -> String:
 	return "BALLS %d   DOTS %d   STRIKE RATE %d\nBOUNDARY RUNS %d   EXTRAS %d (W%d NB%d)\nLEVEL: %s" % [c_balls, c_dots, int(sr), c_boundary_runs, c_extras, c_wides, c_nb, DIFFS[diff_i]]
 
 # ---------- fielding positions + smarter field (adapts to where the user hits) ----------
-const EXTRA_SPOTS = [Vector3(-16, 0, -6), Vector3(16, 0, -7), Vector3(-9.5, 0, 9.0), Vector3(10, 0, 8.5)]
+const EXTRA_SPOTS = [Vector3(-16, 0, -6), Vector3(16, 0, -7), Vector3(-9.5, 0, 3.5), Vector3(10, 0, 3.0)]
 const FIELD_N = [0, 2, 4]               # extra fielders by difficulty
 var base_f: Array = []
 var extra_f: Array = []
