@@ -604,6 +604,10 @@ var hud_r: Control
 var screens := {}
 var cur_screen = ""
 var preview = ""
+var use_art = false
+var art_btn: Btn
+var wk_pill: Pill
+var pill_back: Pill
 var tut_bubble: Bubble
 var need_lbl: Label
 var fh_pill: Pill
@@ -757,6 +761,17 @@ func new_screen(nm: String, scrim: Color) -> Control:
 	bgc.color = scrim
 	bgc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bgc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var bt = TextureRect.new()
+	bt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bt.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bt.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bt.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	bt.visible = use_art
+	bt.name = "art"
+	var tpath = "res://art/menu_bg_night.jpg" if nm == "lobby" else "res://art/menu_bg_sunset.jpg"
+	if ResourceLoader.exists(tpath):
+		bt.texture = load(tpath)
+	s.add_child(bt)
 	s.add_child(bgc)
 	var st = Control.new()
 	st.name = "stage"
@@ -803,6 +818,9 @@ func setup(main_node: Node, root: Control):
 	m.hud_timing.add_theme_font_size_override("font_size", 22)
 	m.hud_callout.visible = false
 	m.chase_ticker.add_theme_font_override("font", U.F_BODY)
+	for a0 in OS.get_cmdline_user_args():
+		if a0 == "--skin-art":
+			use_art = true
 	build_hud()
 	build_title()
 	build_lobby()
@@ -811,6 +829,8 @@ func setup(main_node: Node, root: Control):
 	build_info()
 	build_result_pause()
 	for a in OS.get_cmdline_user_args():
+		if a == "--skin-art":
+			use_art = true
 		if a.begins_with("--skin="):
 			preview = a.get_slice("=", 1)
 	if preview != "":
@@ -824,6 +844,8 @@ func _apply_preview():
 			goto(preview)
 		"tutorial":
 			pass
+		"mon", "kite", "six":
+			set_team(preview)
 		"bowl":
 			show_bowl_hud(true)
 		"six", "four", "perfect", "runs", "out":
@@ -868,6 +890,7 @@ func build_hud():
 	back.bg = Color(0.06, 0.29, 0.31)
 	back.bd = CREAM
 	back.bw = 2
+	pill_back = back
 	mk(sp, back, Vector2(26, 8), Vector2(262, 38))
 	shield_s = mk_badge(sp, "sun", Vector2(0, -2), Vector2(46, 54))
 	s_team = lab(sp, "SUN", 24, CREAM, true, 4)
@@ -977,6 +1000,21 @@ class BowlRelease extends Control:
 		U.ctext(self, U.F_HEAD, "RELEASE", Rect2(0, R * 0.9, size.x, R * 0.7), 15, CREAM, Color(0, 0, 0, 0.6), 3)
 
 # public bowling HUD API for the gameplay agent
+const TEAMS = {
+	"sun": ["SUN", Color(0.06, 0.29, 0.31)],
+	"six": ["SIX", Color(0.31, 0.16, 0.42)],
+	"mon": ["MON", Color(0.10, 0.17, 0.42)],
+	"kite": ["KITE", Color(0.30, 0.17, 0.42)],
+}
+func set_team(kind: String):
+	if not TEAMS.has(kind):
+		return
+	shield_s.kind = kind
+	shield_s.queue_redraw()
+	s_team.text = TEAMS[kind][0]
+	pill_back.bg = TEAMS[kind][1]
+	pill_back.queue_redraw()
+
 func show_bowl_hud(on: bool):
 	bowl_group.visible = on
 	bowl_release.visible = on
@@ -1026,6 +1064,16 @@ func show_banner(text: String, _c: Color):
 	banner_tw.tween_callback(func(): banner.visible = false)
 
 # ---------------------------------------------------------------- menu screens
+func set_art(on: bool):
+	use_art = on
+	for k in screens:
+		var a = screens[k].get_node_or_null("art")
+		if a != null:
+			a.visible = on
+	if art_btn != null:
+		art_btn.text = "BACKDROP: ART" if on else "BACKDROP: 3D"
+		art_btn.queue_redraw()
+
 func goto(nm: String):
 	cur_screen = nm
 	for k in screens:
@@ -1052,6 +1100,8 @@ func build_title():
 	prac.pressed.connect(func():
 		goto("")
 		m.flow._on_practice())
+	art_btn = mk_btn(st, "BACKDROP: ART" if use_art else "BACKDROP: 3D", "teal_d", "", Vector2(690, 430), Vector2(150, 30), 12)
+	art_btn.pressed.connect(func(): set_art(not use_art))
 	var v = lab(st, "v0.2 preview build", 13, Color(1, 1, 1, 0.6))
 	v.position = Vector2(14, 446)
 	s.gui_input.connect(func(e):
@@ -1101,18 +1151,28 @@ func build_lobby():
 	var v = Venue.new()
 	mk(st, v, Vector2(364, 128), Vector2(124, 120))
 	m.flow.overs_i = 2
-	over_pill = mk_pill(st, "3 OVERS", Vector2(372, 258), Vector2(108, 30), CREAM, 16, Color(0.35, 0.22, 0.05), Color(0.82, 0.62, 0.30))
+	over_pill = mk_pill(st, "3 OVERS", Vector2(372, 256), Vector2(108, 28), CREAM, 16, Color(0.35, 0.22, 0.05), Color(0.82, 0.62, 0.30))
+	wk_pill = mk_pill(st, "%d WICKETS" % m.flow.wkts, Vector2(372, 290), Vector2(108, 26), CREAM, 13, Color(0.35, 0.22, 0.05), Color(0.82, 0.62, 0.30))
+	var wc = Control.new()
+	wc.mouse_filter = Control.MOUSE_FILTER_STOP
+	mk(st, wc, Vector2(364, 286), Vector2(124, 34))
+	wc.gui_input.connect(func(e):
+		if (e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed):
+			m.flow.wkts = m.flow.wkts % 5 + 1
+			m.sfx("tap", -12.0)
+			wk_pill.text = "%d WICKET%s" % [m.flow.wkts, "" if m.flow.wkts == 1 else "S"]
+			wk_pill.queue_redraw())
 	var oc = Control.new()
 	oc.mouse_filter = Control.MOUSE_FILTER_STOP
-	mk(st, oc, Vector2(364, 100), Vector2(124, 196))
+	mk(st, oc, Vector2(364, 100), Vector2(124, 184))
 	oc.gui_input.connect(func(e):
 		if (e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed):
 			m.flow.overs_i = (m.flow.overs_i + 1) % m.flow.OVERS_CHOICES.size()
 			m.sfx("tap", -12.0)
 			over_pill.text = "%d OVER%s" % [m.flow.OVERS_CHOICES[m.flow.overs_i], "" if m.flow.OVERS_CHOICES[m.flow.overs_i] == 1 else "S"]
 			over_pill.queue_redraw())
-	var inv = mk_btn(st, "INVITE FRIENDS", "cream", "people", Vector2(140, 326), Vector2(280, 52), 20)
-	var rdy = mk_btn(st, "READY", "orange", "check", Vector2(448, 322), Vector2(270, 58), 26)
+	var inv = mk_btn(st, "INVITE FRIENDS", "cream", "people", Vector2(140, 334), Vector2(280, 52), 20)
+	var rdy = mk_btn(st, "READY", "orange", "check", Vector2(448, 330), Vector2(270, 58), 26)
 	rdy.pressed.connect(func(): goto("finding"))
 
 class CheckMark extends Deco:
