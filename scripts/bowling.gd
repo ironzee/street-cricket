@@ -70,10 +70,10 @@ func start(tgt: int, k: String):
 	r_balls = 0
 	active = true
 	saved_cam_base = m.cam_base
-	m.cam_base = Vector3(0.2, 3.3, -16.8)
+	m.cam_base = Vector3(0.2, 4.4, -13.5)
 	m.cam.position = m.cam_base
-	m.cam.look_at(Vector3(0.0, 0.9, 8.0), Vector3.UP)
-	m.cam.fov = 46
+	m.cam.look_at(Vector3(0.0, 1.4, 8.0), Vector3.UP)
+	m.cam.fov = 56
 	field_home.clear()
 	for f in m.fielders:
 		field_home.append(f.position)
