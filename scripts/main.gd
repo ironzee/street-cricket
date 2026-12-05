@@ -521,6 +521,7 @@ func build_hud():
 	tsb.bg_color = Color(0.14, 0.08, 0.20, 0.72)
 	title_panel.add_theme_stylebox_override("panel", tsb)
 	title_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	title_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(title_panel)
 	var tv = VBoxContainer.new()
 	tv.alignment = BoxContainer.ALIGNMENT_CENTER
