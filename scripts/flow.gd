@@ -428,3 +428,12 @@ func hide_hud():
 	target_lbl.visible = false
 	tip_lbl.visible = false
 	prac_lbl.visible = false
+
+var fh_lbl: Label
+func set_free_hit(on: bool):
+	if fh_lbl == null:
+		fh_lbl = _lbl("FREE HIT", 18, m.COL.gold, root)
+		fh_lbl.position = Vector2(187, 80)
+		fh_lbl.size = Vector2(480, 26)
+		fh_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	fh_lbl.visible = on

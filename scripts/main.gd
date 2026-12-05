@@ -41,6 +41,12 @@ var TOTAL_WICKETS = 3
 
 enum {TITLE, BOWL_RUNUP, BOWL_ARM, FLIGHT, HITBALL, BETWEEN, CHASE, RESULT, PAUSED, FLOWMENU}
 var flow: Node = null
+var ex: Node = null
+var cur_wide = false
+var cur_noball = false
+var free_hit = false
+var force_extra = ""
+var contacted = false
 var bowl_first_test = false
 var practice_test = false
 var ui_test = ""
@@ -177,6 +183,10 @@ const SFX = {
 	"cheer": preload("res://sounds/cheer.wav"),
 	"ooh": preload("res://sounds/ooh.wav"),
 	"tap": preload("res://sounds/tap.wav"),
+	"roar": preload("res://sounds/roar.wav"),
+	"groan": preload("res://sounds/groan.wav"),
+	"clap": preload("res://sounds/clap.wav"),
+	"whistle": preload("res://sounds/whistle.wav"),
 }
 var sfx_pool := []
 var sfx_i = 0
@@ -199,6 +209,7 @@ func _ready():
 		elif a == "--fast": fast = true
 		elif a == "--bowl-first": bowl_first_test = true
 		elif a == "--practice": practice_test = true
+		elif a.begins_with("--force-extra="): force_extra = a.get_slice("=", 1)
 		elif a.begins_with("--ui="): ui_test = a.get_slice("=", 1)
 		elif a == "--quit-at-result": quit_at_result = true
 		elif a == "--banner": banner_test = true
@@ -224,6 +235,10 @@ func _ready():
 	flow = load("res://scripts/flow.gd").new()
 	add_child(flow)
 	flow.setup(self)
+	ex = load("res://scripts/extras.gd").new()
+	add_child(ex)
+	ex.setup(self)
+	ex.vary_fielders()
 	for i in range(8):
 		var ap = AudioStreamPlayer.new()
 		add_child(ap)
@@ -816,6 +831,8 @@ func start_match():
 
 # ---- FLOW SECTION hooks: one innings of the user's batting starts here ----
 func begin_innings():
+	free_hit = false
+	flow.set_free_hit(false)
 	title_panel.visible = false
 	result_panel.visible = false
 	runs = 0
@@ -908,6 +925,9 @@ func next_ball():
 		innings_end()
 		return
 	flow.on_ball_start(balls)
+	if free_hit:
+		show_callout("FREE HIT", COL.gold)
+		ex.react("extra")
 	state = BOWL_RUNUP
 	runup_t = 0.0
 
@@ -946,6 +966,21 @@ func deliver():
 		x_t = rng.randf_range(-1.00, -0.50)
 	var len_r = rng.randf()
 	var z_t = 4.6 if len_r < 0.35 else (2.6 if len_r < 0.75 else 0.9)
+	# EXTRAS: wides and no-balls (match mode only; practice stays clean)
+	cur_wide = false
+	cur_noball = false
+	contacted = false
+	if flow.mode == "match":
+		var er = rng.randf()
+		if force_extra == "noball" and balls % 3 == 0 and not free_hit: er = 0.10
+		elif force_extra == "noball": er = 0.9
+		if er < 0.07:
+			cur_wide = true
+			x_t = rng.randf_range(1.5, 2.1) * (1.0 if rng.randf() < 0.5 else -1.0)
+		elif er < 0.12:
+			cur_noball = true
+			show_callout("NO BALL", COL.rust)
+			ex.react("extra")
 	var T = rng.randf_range(0.85, 1.05)
 	ball_pos = bowler.global_position + Vector3(0.34, 1.55, 0.4)
 	ball_vel.x = (x_t - ball_pos.x) / T
@@ -987,6 +1022,7 @@ func quality_of(err: float) -> float:
 
 func contact():
 	resolved = true
+	contacted = true
 	var err = (ball_pos.z - Z_CONTACT) / max(ball_vel.z, 0.01)
 	var q = quality_of(err)
 	var ang = swipe_ang if use_swipe_ang else AIM_ANGLES[aim_idx]
@@ -1024,8 +1060,27 @@ func contact():
 func end_ball(r: int, wicket: bool, note: String):
 	ball_live = false
 	trail_on = false
-	runs += r
-	balls += 1
+	var extra = 0
+	var legal = true
+	if cur_wide and not contacted:
+		extra = 1
+		legal = false
+		wicket = false
+	if cur_noball:
+		extra = 1
+		legal = false
+	if free_hit and wicket:
+		wicket = false
+		note = "free hit, not out"
+		show_timing("FREE HIT: NOT OUT")
+	runs += r + extra
+	if legal:
+		balls += 1
+	if cur_noball:
+		free_hit = true
+	elif legal:
+		free_hit = false
+	flow.set_free_hit(free_hit)
 	if wicket:
 		wickets += 1
 	print("  -> %s (+%d, wk=%s) score %d/%d %s" % [note, r, str(wicket), runs, wickets, over_text(balls)])
@@ -1033,8 +1088,17 @@ func end_ball(r: int, wicket: bool, note: String):
 	flow.on_ball_end(r, wicket)
 	state = BETWEEN
 	between_t = 0.0
+	if cur_wide and not contacted:
+		show_callout("WIDE +1", COL.rust)
+		ex.react("extra")
+	elif wicket:
+		ex.react("wicket")
+	elif r == 6:
+		ex.react("six")
+	elif r == 4:
+		ex.react("four")
 	if r >= 1 and r <= 3:
-		show_callout(["", "1 RUN", "2 RUNS", "3 RUNS"][r], COL.teal)
+		show_callout(["", "1 RUN", "2 RUNS", "3 RUNS"][r] if not cur_noball else "NB +%d" % (r + 1), COL.teal)
 		sfx("cheer", -16.0, 1.3)
 		run_between_wickets(r)
 		if run_shot_dir != "" and r >= 2:
