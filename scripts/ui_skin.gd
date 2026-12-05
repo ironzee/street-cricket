@@ -940,6 +940,18 @@ func build_hud():
 	fh_pill = mk_pill(sp, "FREE HIT", Vector2(126, 54), Vector2(104, 26), GOLD, 14, Color(0.3, 0.15, 0.0), Color(1, 1, 1, 0.8))
 	fh_pill.visible = false
 	s_live = mk_pill(sp, "LIVE", Vector2(348, 10), Vector2(76, 30), Color(0.78, 0.12, 0.10), 15, Color.WHITE, Color(1, 1, 1, 0.8))
+	# players strip under the wordmark (mockup top-left)
+	var plist = [
+		["AARAV (YOU)", "curly", Color(0.80, 0.56, 0.40)],
+		["KABIR", "glasses", Color(0.82, 0.60, 0.44)],
+		["REHAN", "braid", Color(0.76, 0.52, 0.36)],
+	]
+	for i in range(plist.size()):
+		var pp = plist[i]
+		mk_avatar(top_l, Vector2(14, 46 + i * 30), Vector2(24, 28), pp[1], pp[2], Color(0.1, 0.07, 0.06), Color(0.12, 0.48, 0.46), Color(0.08, 0.20, 0.30))
+		var nm = lab(top_l, pp[0], 13, CREAM, true, 3)
+		nm.position = Vector2(44, 51 + i * 30)
+
 	# pause (top right)
 	pause_btn = RoundBtn.new()
 	pause_btn.icon = "pause"

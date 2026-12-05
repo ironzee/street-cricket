@@ -954,6 +954,16 @@ func make_roof_texture() -> ImageTexture:
 				r = lerp(r, sr, edge * 0.85)
 				gg = lerp(gg, sg, edge * 0.85)
 				b = lerp(b, sb, edge * 0.85)
+			# faded painted ring and scuff arcs around the pitch
+			var pd = sqrt(wx * wx + (wz - 0.2) * (wz - 0.2))
+			if abs(pd - 6.5) < 0.15 and n > 0.40:
+				r = lerp(r, 0.94, 0.55)
+				gg = lerp(gg, 0.89, 0.55)
+				b = lerp(b, 0.80, 0.55)
+			if abs(pd - 4.2) < 0.08 and n > 0.62:
+				r *= 0.82
+				gg *= 0.82
+				b *= 0.84
 			var chalk = false
 			if abs(abs(wx) - 1.55) < 0.07 and wz > -8.0 and wz < 8.4: chalk = true
 			if abs(wz - 5.4) < 0.10 and abs(wx) < 1.8: chalk = true
@@ -2491,7 +2501,7 @@ func step_ball(d: float):
 	ball.position = ball_pos
 	if trail_on:
 		trail_t += d
-		if trail_t >= 0.02:
+		if trail_t >= 0.014:
 			trail_t = 0.0
 			spawn_ghost(ball_pos)
 
@@ -2547,7 +2557,7 @@ func spawn_ghost(p: Vector3):
 		var old = ghosts.pop_front()
 		if is_instance_valid(old):
 			old.queue_free()
-	var g = add_sphere(self, 0.10, p, COL.gold, true)
+	var g = add_sphere(self, 0.13, p, COL.gold, true)
 	g.material_override = mat(COL.gold, true, true, 0.5)
 	ghosts.append(g)
 
