@@ -112,6 +112,7 @@ var fast = false
 var quit_at_result = false
 var shot_dir = ""
 var banner_test = false
+var pose_test = ""
 var shot_times := []
 var shot_i = 0
 var result_printed = false
@@ -124,6 +125,7 @@ func _ready():
 		elif a == "--fast": fast = true
 		elif a == "--quit-at-result": quit_at_result = true
 		elif a == "--banner": banner_test = true
+		elif a.begins_with("--pose="): pose_test = a.get_slice("=", 1)
 		elif a.begins_with("--shots="): shot_dir = a.get_slice("=", 1)
 	if ResourceLoader.exists("res://fonts/Bungee-Regular.ttf"):
 		font = load("res://fonts/Bungee-Regular.ttf")
@@ -764,6 +766,7 @@ func deliver():
 func _on_swing():
 	if state == FLIGHT and swing_age > 0.45:
 		swing_age = 0.0
+		shot_kind = pick_shot_kind()
 
 func quality_of(err: float) -> float:
 	var a = abs(err)
@@ -785,6 +788,7 @@ func contact():
 	bounced = false
 	trail_on = true
 	state = HITBALL
+	shot_kind = pick_shot_kind()
 	var label_txt: String
 	if q == 1.0:
 		label_txt = "PERFECT!  %dms" % int(err * 1000)
@@ -864,6 +868,11 @@ func finish_match():
 
 func _process(delta):
 	elapsed += delta
+	if pose_test != "" and state == TITLE and elapsed > 0.4:
+		start_match()
+	if pose_test != "" and elapsed > 1.0 and swing_age >= 1.0 and elapsed < 1.2:
+		shot_kind = pose_test
+		swing_age = 0.0
 	if banner_test and elapsed > 2.0:
 		banner_test = false
 		show_callout("SIX!", COL.gold)
@@ -889,13 +898,7 @@ func _process(delta):
 		cloths[i].rotation_degrees.x = sin(anim_t * 1.8 + i * 1.3) * 9.0
 	if batter:
 		batter.position.y = 0.03 + 0.03 * sin(anim_t * 2.2)
-	if swing_age < 1.0:
-		swing_age += d
-		var st = clamp(swing_age / 0.26, 0.0, 1.0)
-		bat_pivot.rotation_degrees.y = lerp(-55.0, 105.0, st)
-		bat_pivot.rotation_degrees.z = lerp(30.0, -10.0, st)
-	else:
-		bat_pivot.rotation_degrees = Vector3(0, -55 + 6.0 * sin(anim_t * 1.7), 30)
+	update_batter_pose(d)
 	if shake_t > 0:
 		shake_t -= delta
 		cam.position = cam_base + Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), 0) * 0.12 * shake_t
@@ -936,6 +939,8 @@ func _process(delta):
 			update_aim_hud()
 			loft = rng.randf() < 0.30
 			swing_age = 0.0
+			shot_kind = pick_shot_kind()
+		shot_kind = pick_shot_kind()
 	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
 		loft = true
 		if not btn_loft.button_pressed:
@@ -954,6 +959,46 @@ func _process(delta):
 		if cf.position.y < 0:
 			cf.queue_free()
 			confetti.remove_at(i)
+
+# ---- SHOT POSES (visuals section). Hook for gameplay: set shot_kind before/at contact.
+# Valid kinds: "drive", "pull", "cut", "loft", "defend". contact() picks a default from aim/loft
+# via pick_shot_kind(); the gameplay branch may override pick_shot_kind() or assign shot_kind directly.
+var shot_kind = "drive"
+const SHOT_POSES = {
+	"drive": {"y": 105.0, "z": -10.0, "body_yaw": -15.0, "lean": 4.0, "hop": 0.0, "dur": 0.26},
+	"pull": {"y": 160.0, "z": -80.0, "body_yaw": 40.0, "lean": 8.0, "hop": 0.0, "dur": 0.22},
+	"cut": {"y": 30.0, "z": -65.0, "body_yaw": -30.0, "lean": -8.0, "hop": 0.0, "dur": 0.2},
+	"loft": {"y": 25.0, "z": 125.0, "body_yaw": -20.0, "lean": -14.0, "hop": 0.12, "dur": 0.3},
+	"defend": {"y": 20.0, "z": 12.0, "body_yaw": -5.0, "lean": 10.0, "hop": 0.0, "dur": 0.18},
+}
+
+func pick_shot_kind() -> String:
+	if loft:
+		return "loft"
+	if aim_idx == 0:
+		return "pull"
+	if aim_idx == 4:
+		return "cut"
+	return "drive"
+
+func update_batter_pose(d: float):
+	if swing_age >= 1.0:
+		bat_pivot.rotation_degrees = Vector3(0, -55 + 6.0 * sin(anim_t * 1.7), 30)
+		if batter:
+			batter.rotation_degrees = Vector3(0, 180, 0)
+		return
+	swing_age += d
+	var p = SHOT_POSES.get(shot_kind, SHOT_POSES["drive"])
+	var st = clamp(swing_age / p["dur"], 0.0, 1.0)
+	st = st * st * (3.0 - 2.0 * st)
+	var back = clamp((swing_age - 0.55) / 0.45, 0.0, 1.0)
+	var k = st * (1.0 - back)
+	bat_pivot.rotation_degrees.y = lerp(-55.0, p["y"], k)
+	bat_pivot.rotation_degrees.z = lerp(30.0, p["z"], k)
+	if batter:
+		batter.rotation_degrees.y = 180.0 + p["body_yaw"] * k
+		batter.rotation_degrees.x = p["lean"] * k
+		batter.position.y = 0.03 + p["hop"] * sin(k * PI)
 
 func step_ball(d: float):
 	if not ball_live:
