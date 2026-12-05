@@ -438,6 +438,12 @@ func build_world():
 	e.ambient_light_color = Color(0.86, 0.74, 0.62)
 	e.ambient_light_energy = 0.42
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	e.tonemap_exposure = 1.0
+	e.tonemap_white = 1.05
+	e.adjustment_enabled = true
+	e.adjustment_brightness = 1.0
+	e.adjustment_contrast = 1.08
+	e.adjustment_saturation = 1.16
 	e.fog_enabled = true
 	e.fog_light_color = COL.sky_horizon
 	e.fog_density = 0.006
@@ -2661,6 +2667,7 @@ var skyfx: Node3D
 var bat_team = "sun"
 var field_team = "kites"
 var night_nodes: Array = []
+var string_bulbs: Array = []
 var moon_node: MeshInstance3D
 var night_lights: Array = []
 var win_nodes: Array = []
@@ -2701,6 +2708,7 @@ func build_scene_looks():
 	build_pergola()
 	build_rooftop_set()
 	build_planters()
+	build_dressing_extras()
 	merge_flush()
 	build_night_props()
 	set_team_kits(bat_team, field_team)
@@ -2756,6 +2764,47 @@ func glow_mat(c: Color) -> StandardMaterial3D:
 	m.disable_fog = true
 	return m
 
+# extra lived-in dressing (integration-15): second tank, stair shed with AC units and
+# pipes, a right-side laundry line, and pennant bunting on the near parapet
+func build_dressing_extras():
+	# second water tank, right back corner, smaller and rustier
+	var t2 = Vector3(23.5, 0, -18.0)
+	for dx in [-1.0, 1.0]:
+		for dz in [-1.0, 1.0]:
+			add_box(self, Vector3(0.2, 2.4, 0.2), t2 + Vector3(dx, 1.2, dz), COL.plum)
+	add_cyl(self, 1.6, 2.2, t2 + Vector3(0, 3.5, 0), Color(0.62, 0.36, 0.24))
+	add_cyl(self, 0.6, 0.35, t2 + Vector3(0, 4.75, 0), COL.plum)
+	for i in range(5):
+		add_box(self, Vector3(0.55, 0.05, 0.05), t2 + Vector3(1.35, 0.5 + i * 0.45, 0), COL.wood)
+	# stair bulkhead shed with a door, pipe and two AC boxes beside it
+	var sh = Vector3(-18.5, 0, -ROOF_HALF + 2.2)
+	add_box(self, Vector3(3.4, 2.6, 2.6), sh + Vector3(0, 1.3, 0), Color(0.56, 0.50, 0.43))
+	add_box(self, Vector3(3.6, 0.18, 2.8), sh + Vector3(0, 2.68, 0), Color(0.45, 0.40, 0.36))
+	add_box(self, Vector3(0.9, 1.8, 0.08), sh + Vector3(0.6, 0.9, 1.32), Color(0.35, 0.45, 0.52))
+	add_cyl(self, 0.12, 3.4, sh + Vector3(-1.9, 1.7, -0.6), Color(0.5, 0.5, 0.52))
+	for i in range(2):
+		var ac = Vector3(-14.8 + i * 1.5, 0, -ROOF_HALF + 1.6)
+		add_box(self, Vector3(1.2, 0.8, 0.7), ac + Vector3(0, 0.4, 0), Color(0.78, 0.78, 0.76))
+		add_cyl(self, 0.26, 0.1, ac + Vector3(0, 0.45, 0.38), Color(0.3, 0.3, 0.32))
+	# right-side laundry line, visible from the batting camera
+	var r1 = Vector3(ROOF_HALF - 1.2, 0, -7.0)
+	var r2 = Vector3(ROOF_HALF - 1.2, 0, 3.0)
+	add_cyl(self, 0.06, 2.6, r1 + Vector3(0, 1.3, 0), COL.plum)
+	add_cyl(self, 0.06, 2.6, r2 + Vector3(0, 1.3, 0), COL.plum)
+	add_box(self, Vector3(0.03, 0.03, 10.0), Vector3(ROOF_HALF - 1.2, 2.5, -2.0), COL.cream)
+	var rcols = [COL.teal, COL.cream, COL.rust, COL.blue, COL.plum, COL.cream]
+	for i in range(6):
+		var cl3 = add_box(self, Vector3(0.05, 1.05, 0.95), Vector3(ROOF_HALF - 1.2, 1.9, -6.2 + i * 1.55), rcols[i])
+		cloths.append(cl3)
+	# pennant bunting along the near parapet cap
+	var bcols = [COL.teal, Color(0.98, 0.78, 0.25), Color(0.95, 0.35, 0.55), COL.cream, Color(0.35, 0.6, 0.95)]
+	add_box(self, Vector3(40.0, 0.025, 0.025), Vector3(0, PARAPET_H + 0.5, ROOF_HALF + 0.4), COL.cream)
+	for i in range(25):
+		var bx = -19.0 + i * 1.58
+		var pen = add_box(self, Vector3(0.34, 0.42, 0.03), Vector3(bx, PARAPET_H + 0.22, ROOF_HALF + 0.4), bcols[i % 5])
+		pen.rotation.z = 0.78
+
+
 func build_night_props():
 	var glow = Color(1.0, 0.85, 0.5)
 	var lantern_cols = [Color(1.0, 0.85, 0.45), Color(1.0, 0.6, 0.35), Color(1.0, 0.92, 0.7)]
@@ -2768,6 +2817,7 @@ func build_night_props():
 		bulb.scale = Vector3(1, 1.4, 1)
 		bulb.material_override = glow_mat(lc)
 		night_nodes.append(bulb)
+		string_bulbs.append(bulb)
 	for sx in [-1.0, 1.0]:
 		for i in range(20):
 			var t2 = float(i) / 19.0
@@ -2778,9 +2828,9 @@ func build_night_props():
 			bulb2.scale = Vector3(1, 1.4, 1)
 			bulb2.material_override = glow_mat(lc2)
 			night_nodes.append(bulb2)
+			string_bulbs.append(bulb2)
 	for fx in [-17.0, 17.0]:
 		var pole = add_cyl(self, 0.12, 6.0, Vector3(fx, 3.0, -17.0), Color(0.3, 0.3, 0.34))
-		night_nodes.append(pole)
 		var panel = add_box(self, Vector3(1.4, 0.8, 0.12), Vector3(fx, 6.2, -16.8), Color(1.0, 0.97, 0.85), true)
 		panel.material_override = glow_mat(Color(1.0, 0.97, 0.85))
 		night_nodes.append(panel)
@@ -2821,6 +2871,8 @@ func set_time_of_day(tod: String):
 	moon_node.visible = false
 	for n in night_nodes:
 		n.visible = p["night"] or tod == "dusk"
+	for b in string_bulbs:
+		b.visible = tod != "day"
 	for l in night_lights:
 		l.visible = p["night"]
 	apply_surfaces(tod)

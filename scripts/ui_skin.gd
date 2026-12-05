@@ -109,6 +109,15 @@ class Brush extends Deco:
 		var shadow = PackedVector2Array()
 		for p in pts:
 			shadow.append(p + Vector2(0, 4))
+		# starburst backing behind the brush, painterly pop
+		var cx = w * 0.5
+		var cy = h * 0.5
+		var burst = PackedVector2Array()
+		for i in range(25):
+			var a2 = i * TAU / 24.0
+			var rad = (h * 1.05 if i % 2 == 0 else h * 0.62) * (1.0 + 0.12 * sin(i * 2.7))
+			burst.append(Vector2(cx + cos(a2) * rad * 2.6, cy + sin(a2) * rad))
+		draw_colored_polygon(burst, Color(ray.r, ray.g, ray.b, 0.22))
 		draw_colored_polygon(shadow, Color(0, 0, 0, 0.30))
 		draw_colored_polygon(pts, fill)
 		# bristle streaks
@@ -117,13 +126,23 @@ class Brush extends Deco:
 			draw_line(Vector2(w * (0.06 + r.randf() * 0.1), y), Vector2(w * (0.7 + r.randf() * 0.25), y + r.randf() * 4 - 2), Color(1, 1, 1, 0.06), 2.0)
 		draw_polyline(top, Color(1, 1, 1, 0.12), 2.0)
 		if rays:
-			for k in range(3):
-				var a = (k - 1) * 0.5
-				var d = Vector2(cos(a), sin(a))
-				var o = Vector2(-h * 0.16, h * 0.5)
-				draw_line(o + d * h * 0.1 * Vector2(-1, 1) * 0.0 - d * h * 0.1, o - d * h * 0.38, ray, 4.0, true)
-				var o2 = Vector2(w + h * 0.16, h * 0.5)
-				draw_line(o2 + Vector2(-d.x, d.y) * h * 0.1, o2 + Vector2(-d.x, d.y) * h * 0.38, ray, 4.0, true)
+			# tapered motion strokes fanning off both ends, plus sparkle diamonds
+			for side in [-1.0, 1.0]:
+				var ox = 0.0 if side < 0 else w
+				for k in range(5):
+					var a = -0.9 + k * 0.45
+					if side < 0:
+						a = PI + 0.9 - k * 0.45
+					var d = Vector2(cos(a), sin(a))
+					var ln = h * (0.5 + 0.28 * ((k * 37) % 3) / 2.0)
+					var o = Vector2(ox + side * -h * 0.05, cy)
+					var tip = o + d * ln
+					draw_line(o + d * h * 0.18, tip, ray, 5.0 - k % 3, true)
+					draw_circle(tip, 2.0, ray)
+			for k in range(4):
+				var sp = Vector2(w * (0.12 + 0.25 * k), h * (0.02 if k % 2 == 0 else 0.9))
+				var s2 = 3.0 + (k % 2) * 2.0
+				draw_colored_polygon(PackedVector2Array([sp + Vector2(0, -s2), sp + Vector2(s2, 0), sp + Vector2(0, s2), sp + Vector2(-s2, 0)]), Color(1, 1, 1, 0.7))
 		var f = U.F_HEAD
 		U.ctext(self, f, text, Rect2(w * 0.04, 0, w * 0.92, h), fsize, tcol, Color(0.05, 0.03, 0.10, 0.85), 5, 2.0)
 
@@ -1253,11 +1272,56 @@ class ClockIcon extends Deco:
 	func _draw():
 		Icons.draw(self, "clock", size * 0.5, 11.0, Color(0.12, 0.30, 0.32))
 
+# cartoon teen portrait for the toss/lobby screens: cap in team color, big smile
+class Portrait extends Deco:
+	var skin = Color(0.85, 0.62, 0.45)
+	var hair = Color(0.16, 0.10, 0.08)
+	var cap = Color(0.13, 0.62, 0.60)
+	var shirt = Color(0.13, 0.62, 0.60)
+	func _draw():
+		var c = size * 0.5 + Vector2(0, -4)
+		var r = min(size.x, size.y) * 0.30
+		# shoulders
+		draw_arc(c + Vector2(0, r * 2.4), r * 1.5, PI + 0.6, TAU - 0.6, 20, shirt, r * 1.1, true)
+		# neck and face
+		draw_rect(Rect2(c.x - r * 0.3, c.y + r * 0.7, r * 0.6, r * 0.7), skin)
+		draw_circle(c, r, skin)
+		# ears
+		draw_circle(c + Vector2(-r, 0), r * 0.18, skin)
+		draw_circle(c + Vector2(r, 0), r * 0.18, skin)
+		# hair under cap
+		draw_arc(c, r * 1.0, PI * 0.95, TAU * 1.02, 24, hair, r * 0.34, true)
+		# cap: dome and brim
+		draw_arc(c + Vector2(0, -r * 0.06), r * 1.02, PI * 0.98, TAU * 1.0, 24, cap, r * 0.42, true)
+		draw_rect(Rect2(c.x - r * 0.85, c.y - r * 0.30, r * 1.7, r * 0.16), cap)
+		draw_circle(c + Vector2(0, -r * 1.05), r * 0.12, cap)
+		# eyes
+		draw_circle(c + Vector2(-r * 0.36, -r * 0.02), r * 0.13, Color(1, 1, 1))
+		draw_circle(c + Vector2(r * 0.36, -r * 0.02), r * 0.13, Color(1, 1, 1))
+		draw_circle(c + Vector2(-r * 0.34, 0), r * 0.06, Color(0.10, 0.08, 0.12))
+		draw_circle(c + Vector2(r * 0.38, 0), r * 0.06, Color(0.10, 0.08, 0.12))
+		# brows
+		draw_line(c + Vector2(-r * 0.5, -r * 0.3), c + Vector2(-r * 0.2, -r * 0.34), hair, r * 0.07, true)
+		draw_line(c + Vector2(r * 0.2, -r * 0.34), c + Vector2(r * 0.5, -r * 0.3), hair, r * 0.07, true)
+		# nose and big smile
+		draw_arc(c + Vector2(0, r * 0.16), r * 0.12, 0.3, PI - 0.3, 8, skin.darkened(0.25), r * 0.05, true)
+		draw_arc(c + Vector2(0, r * 0.28), r * 0.42, 0.4, PI - 0.4, 12, Color(0.35, 0.12, 0.12), r * 0.09, true)
+		draw_arc(c + Vector2(0, r * 0.30), r * 0.30, 0.7, PI - 0.7, 10, Color(1, 1, 1), r * 0.10, true)
+
 func build_toss():
 	var st = new_screen("toss", Color(0.30, 0.12, 0.30, 0.25))
 	toss_banner = header(st, "TOSS TIME", "lobby", false, 440)
 	mk_badge(st, "sun", Vector2(150, 100), Vector2(110, 128))
 	mk_badge(st, "kite", Vector2(594, 100), Vector2(110, 128))
+	var pt1 = Portrait.new()
+	pt1.cap = Color(0.96, 0.90, 0.78)
+	pt1.shirt = TEAL
+	mk(st, pt1, Vector2(66, 96), Vector2(84, 84))
+	var pt2 = Portrait.new()
+	pt2.skin = Color(0.72, 0.48, 0.34)
+	pt2.cap = PURPLE
+	pt2.shirt = PURPLE
+	mk(st, pt2, Vector2(704, 96), Vector2(84, 84))
 	mk_pill(st, "SUN CHASERS", Vector2(96, 242), Vector2(220, 36), TEAL_D, 18)
 	mk_pill(st, "MIDNIGHT KITES", Vector2(538, 242), Vector2(220, 36), PURPLE, 18)
 	toss_coin = Coin.new()
