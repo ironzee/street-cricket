@@ -159,6 +159,11 @@ var swipe_test = ""
 var swipe_test_done = false
 var nonstriker: Node3D
 var run_t = 0.0
+var decided_runs := -1
+var runs_started := false
+var run_elapsed := 0.0
+var run_twins := []
+var held_hb = null
 var run_shot_dir = ""
 var run_face_s = 180.0
 var run_face_n = 0.0
@@ -255,6 +260,9 @@ func _ready():
 		elif a.begins_with("--swipe-test="): swipe_test = a.get_slice("=", 1)
 		elif a.begins_with("--aim="): force_aim = a.get_slice("=", 1).to_int()
 		elif a.begins_with("--loft="): force_loft = a.get_slice("=", 1).to_int()
+	if OS.has_feature("web"):
+		if str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('bowledtest') || ''")) == "1": bowled_test = true
+		if str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('catchtest') || ''")) == "1": catch_test = true
 	if ResourceLoader.exists("res://fonts/Bungee-Regular.ttf"):
 		font = load("res://fonts/Bungee-Regular.ttf")
 	build_world()
@@ -544,7 +552,32 @@ func build_skyline():
 	batch_on = true
 	_skyline_side(-1.0)
 	_skyline_side(1.0)
+	_skyline_edges()
 	_flush_batches()  # bowler-end view looks the other way: same city behind the bowler
+
+func _skyline_edges():
+	# side streets: low and mid rises along both x edges so the dive/fielding cameras
+	# never see open sky past the side parapets
+	for sx in [-1.0, 1.0]:
+		for row in range(2):
+			var x = [30.0, 46.0][row] * sx
+			var z = -64.0
+			while z < 64.0:
+				var w = rng.randf_range(5.0, 10.0)
+				var dep = rng.randf_range(6.0, 10.0)
+				var h = [rng.randf_range(6.0, 16.0), rng.randf_range(10.0, 26.0)][row]
+				var kind = [0, 1, 4, 5][rng.randi() % 4]
+				var fm = facade_emit[kind][2]
+				_box_m(self, Vector3(dep, h, w), Vector3(x + sx * dep * 0.5, h / 2.0, z + w / 2.0), fm)
+				if rng.randf() < 0.5:
+					var w2 = w * rng.randf_range(0.5, 0.7)
+					var h2 = rng.randf_range(1.5, 3.5)
+					_box_m(self, Vector3(dep * 0.7, h2, w2), Vector3(x + sx * dep * 0.5, h + h2 / 2.0, z + w / 2.0), fm)
+				z += w + rng.randf_range(0.4, 1.8)
+	# city deck: a ground plane at roof level so there is no void below the skyline
+	var gm = mat(Color(0.62, 0.55, 0.48))
+	gm.roughness = 1.0
+	_box_m(self, Vector3(280, 0.2, 280), Vector3(0, -0.15, 0), gm)
 
 # ---- NYC-style skyline: textured brick/stone facades with window grids, cornices, setbacks,
 # water towers, fire escapes. Windows live in the texture (one emission map) so it stays light on phones.
@@ -1536,6 +1569,10 @@ func show_timing(text: String):
 
 func next_ball():
 	catcher = null
+	decided_runs = -1
+	runs_started = false
+	run_elapsed = 0.0
+	run_twins.clear()
 	restore_stumps()
 	if keeper_home != Vector3.ZERO and keeper:
 		keeper.position = keeper_home
@@ -1593,6 +1630,9 @@ func finish_practice():
 		get_tree().quit()
 
 func deliver():
+	if held_hb:
+		held_hb.visible = false
+		held_hb = null
 	use_swipe_ang = false
 	var line_r = rng.randf()
 	var x_t: float
@@ -1716,6 +1756,12 @@ func contact():
 	trail_on = true
 	state = HITBALL
 	shot_kind = pick_shot_kind()
+	if not edge_flag:
+		var pred = predict_shot_runs()
+		if pred >= 1:
+			decided_runs = pred
+			start_early_runs(pred)
+			print("  [early-run] %d run(s) decided at contact t=%.2f" % [pred, elapsed])
 	var label_txt: String
 	if q == 1.0:
 		label_txt = "PERFECT!  %dms" % int(err * 1000)
@@ -1797,9 +1843,103 @@ func end_ball(r: int, wicket: bool, note: String):
 	if r >= 1 and r <= 3 and not run_out:
 		show_callout(["", "1 RUN", "2 RUNS", "3 RUNS"][r] if not cur_noball else "NB +%d" % (r + 1), COL.teal)
 		sfx("cheer", -16.0, 1.3)
-		run_between_wickets(r)
+		if runs_started:
+			# the batters set off at contact; just finish the strike swap here
+			runs_started = false
+			run_twins.clear()
+			between_t = -max(0.5 * r - run_elapsed, 0.0)
+			if r % 2 == 1:
+				swap_strike()
+		else:
+			run_between_wickets(r)
 		if run_shot_dir != "" and r >= 2:
 			run_shots()
+
+# forward-simulate the shot from contact; returns the run count (0-3) when the ball
+# clearly stays in play and uncatchable, else -1 (boundary, catch risk, or lost)
+func predict_shot_runs() -> int:
+	var p = ball_pos
+	var v = ball_vel
+	var b = bounced
+	var dt = 0.016
+	var t = 0.0
+	for i in range(900):
+		v.y -= ph.gravity_for(dd, b, false) * dt
+		p += v * dt
+		t += dt
+		if not b:
+			for f in fielders:
+				var fdx = p.x - f.position.x
+				var fdz = p.z - f.position.z
+				if fdx * fdx + fdz * fdz < 2.6 and p.y < 2.6 and p.y > 0.3:
+					return -1  # catchable in flight
+		if p.y <= 0.16 and v.y < 0:
+			if not b:
+				# a fielder who can reach the landing spot in time makes it a catch risk
+				for f in fielders:
+					if Vector2(f.position.x - p.x, f.position.z - p.z).length() < FIELDER_SPEED * t + 1.0:
+						return -1
+			p.y = 0.16
+			v.y = -v.y * 0.5
+			v.x *= 0.86
+			v.z *= 0.86
+			b = true
+		if abs(p.x) > ROOF_HALF or abs(p.z) > ROOF_HALF:
+			return -1  # heading for the boundary
+		if b and v.length() < 1.6:
+			var dist = Vector2(p.x, p.z - Z_CONTACT).length()
+			return clamp(int(dist / 6.5), 0, 3)
+	return -1
+
+func start_early_runs(r: int):
+	runs_started = true
+	run_elapsed = 0.0
+	var z_near = 7.0
+	var z_far = -8.0
+	var ts = create_tween()
+	var tn = create_tween()
+	run_twins = [ts, tn]
+	var at_far_s = false
+	for i in range(r):
+		var dest_s = z_far if not at_far_s else z_near
+		var dest_n = z_near if not at_far_s else z_far
+		ts.tween_callback(func(): run_face_s = 180.0 if dest_s < batter.position.z else 0.0)
+		tn.tween_callback(func(): run_face_n = 180.0 if dest_n < nonstriker.position.z else 0.0)
+		ts.tween_property(batter, "position:z", dest_s, 0.5)
+		tn.tween_property(nonstriker, "position:z", dest_n, 0.5)
+		at_far_s = not at_far_s
+	run_t = 0.5 * r
+
+func cancel_early_runs():
+	if not runs_started:
+		return
+	for tw in run_twins:
+		if tw and tw.is_valid():
+			tw.kill()
+	run_twins.clear()
+	runs_started = false
+	run_t = 0.0
+	create_tween().tween_property(batter, "position:z", 7.0, 0.35)
+	create_tween().tween_property(nonstriker, "position:z", -8.0, 0.35)
+
+func hold_ball_with(f):
+	if f == null:
+		return
+	var hb = f.get_meta("model").get_meta("hand_ball") if f.has_meta("teen") else null
+	if hb:
+		hb.visible = true
+		held_hb = hb
+		ball.visible = false
+
+func hold_ball_nearest():
+	var best = null
+	var bd = 1e18
+	for f in fielders:
+		var dd2 = Vector2(f.position.x - ball_pos.x, f.position.z - ball_pos.z).length_squared()
+		if dd2 < bd:
+			bd = dd2
+			best = f
+	hold_ball_with(best)
 
 func run_between_wickets(r: int):
 	# both batters run r lengths of the pitch; odd runs swap strike
@@ -2054,7 +2194,7 @@ func _process(delta):
 			ball.visible = true
 			ball.position = ball.position.lerp(catch_hand, 0.25)
 		if catch_hold <= 0.0 and catch_hb != null:
-			catch_hb.visible = false
+			held_hb = catch_hb  # stays in the hand until the next delivery
 			catch_hb = null
 	var d = min(delta, 0.05) * (6.0 if fast else 1.0)
 	if state == PAUSED:
@@ -2063,6 +2203,8 @@ func _process(delta):
 		freeze_t -= delta
 		return
 	anim_t += d
+	if runs_started:
+		run_elapsed += d
 	for i in range(clouds.size()):
 		clouds[i].position.x += d * 0.35
 		if clouds[i].position.x > 70:
@@ -2231,6 +2373,7 @@ func step_ball(d: float):
 				end_ball(0, true, "bowled")
 			else:
 				end_ball(0, false, "dot (keeper)")
+				hold_ball_with(keeper)
 			return
 		if state == HITBALL and edge_flag and not keeper_rolled and ball_pos.z > 9.0 and not bounced:
 			keeper_rolled = true
@@ -2259,6 +2402,7 @@ func step_ball(d: float):
 					if catch_rolls[fid]:
 						freeze_t = 0.06
 						shake_t = 0.3
+						cancel_early_runs()
 						catch_cinematic(f)
 						show_callout("CAUGHT!", COL.red)
 						sfx("ooh", -6.0)
@@ -2266,7 +2410,9 @@ func step_ball(d: float):
 						return
 				if bounced and d2 < 1.0 and ball_vel.length() < 16.0:
 					var dist = Vector2(ball_pos.x, ball_pos.z - Z_CONTACT).length()
-					end_ball(clamp(int(dist / 6.0), 0, 3), false, "fielded")
+					var rr = decided_runs if decided_runs >= 0 else clamp(int(dist / 6.0), 0, 3)
+					hold_ball_with(f)
+					end_ball(rr, false, "fielded")
 					return
 			# boundary
 			if abs(ball_pos.x) > ROOF_HALF or abs(ball_pos.z) > ROOF_HALF:
@@ -2279,6 +2425,7 @@ func step_ball(d: float):
 					st_best_dist = max(st_best_dist, Vector2(ball_pos.x, ball_pos.z - Z_CONTACT).length())
 					pigeon_flutter()
 					spawn_confetti(Vector3(ball_pos.x, 4, ball_pos.z), 24)
+					cancel_early_runs()
 					end_ball(6, false, "SIX")
 				else:
 					freeze_t = 0.06
@@ -2287,14 +2434,18 @@ func step_ball(d: float):
 					sfx("cheer", -12.0, 1.15)
 					st_fours += 1
 					st_best_dist = max(st_best_dist, Vector2(ball_pos.x, ball_pos.z - Z_CONTACT).length())
+					cancel_early_runs()
 					end_ball(4, false, "FOUR")
 				return
 			# ball dies on the roof
 			if bounced and ball_vel.length() < 1.6:
 				var dist2 = Vector2(ball_pos.x, ball_pos.z - Z_CONTACT).length()
-				end_ball(clamp(int(dist2 / 6.5), 0, 3), false, "runs")
+				var rr2 = decided_runs if decided_runs >= 0 else clamp(int(dist2 / 6.5), 0, 3)
+				hold_ball_nearest()
+				end_ball(rr2, false, "runs")
 				return
 		if ball_pos.y < -2 or ball_pos.length() > 120:
+			cancel_early_runs()
 			end_ball(0, false, "lost ball")
 			return
 	ball.position = ball_pos
