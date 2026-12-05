@@ -208,6 +208,7 @@ func build_extra_fielders():
 		f.set_meta("home", EXTRA_SPOTS[i])
 		m.add_child(f)
 		f.look_at(Vector3(0, 0, 6), Vector3.UP)
+		f.rotate_y(PI)
 		f.scale *= SIZES[(i + 3) % SIZES.size()]
 		_tint(f, SKINS[(i * 3 + 2) % SKINS.size()], HAIRS[(i + 1) % HAIRS.size()], [0.1, -0.1][i % 2])
 		f.visible = false

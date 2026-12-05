@@ -282,6 +282,13 @@ static func build_anims() -> AnimationLibrary:
 		[0.5, {"spine": V(1.35), "head": V(-1.0), "shL": V(-2.7, 0, 0.1), "shR": V(-2.7, 0, -0.1), "elL": V(-0.1), "elR": V(-0.1), "hipL": V(0.9), "hipR": V(1.0), "knL": V(0.2), "knR": V(0.3), "y": -0.45, "z": 0.55}],
 	]
 	lib.add_animation("catch", _clip(ck, 0.5, false))
+	# dive catch: whole body horizontal, arms stretched out, hands together, legs trailing
+	var dk = [
+		[0.0, {"spine": V(0.25), "head": V(-0.2), "shL": V(-1.2, 0, 0.1), "shR": V(-1.2, 0, -0.1), "elL": V(-0.5), "elR": V(-0.5), "hipL": V(-0.7), "hipR": V(0.5), "knL": V(0.9), "knR": V(0.6), "y": -0.1}],
+		[0.18, {"hips": V(0.9), "spine": V(0.1), "head": V(-0.6), "shL": V(-2.2, 0, -0.05), "shR": V(-2.2, 0, 0.05), "elL": V(-0.1), "elR": V(-0.1), "hipL": V(0.3), "hipR": V(0.4), "knL": V(0.5), "knR": V(0.7), "y": 0.0, "z": 0.2}],
+		[0.40, {"hips": V(1.4), "spine": V(0.15), "head": V(-1.1), "shL": V(-2.9, 0, -0.08), "shR": V(-2.9, 0, 0.08), "elL": V(-0.05), "elR": V(-0.05), "hipL": V(0.1), "hipR": V(0.2), "knL": V(0.5), "knR": V(0.8), "y": -0.55, "z": 0.45}],
+	]
+	lib.add_animation("dive", _clip(dk, 0.4, false))
 	# keeper / fielder ready crouch
 	var rdk = []
 	for i in range(5):

@@ -25,6 +25,27 @@ func setup(main_node):
 	look = m.BAT_LOOK
 	fov = m.BAT_FOV
 
+var cine_t := 0.0
+var cine_pos := Vector3.ZERO
+var cine_look := Vector3.ZERO
+
+# closer low side cut on a diving catch, with a short slow-mo beat
+func catch_cut(fpos: Vector3, fwd: Vector3):
+	cine_t = 1.7
+	var side = Vector3(-fwd.z, 0, fwd.x)
+	if side.z < 0.0:
+		side = -side  # camera on the batting-camera side, so nobody blocks the dive
+	cine_pos = fpos + side * 4.6 + Vector3(0, 1.0, 0) - fwd * 0.8
+	cine_look = fpos + Vector3(0, 0.55, 0) + fwd * 0.3
+	if m.fast:
+		return
+	slow_token += 1
+	var tok = slow_token
+	Engine.time_scale = 0.3
+	await get_tree().create_timer(0.9, true, false, true).timeout
+	if tok == slow_token:
+		Engine.time_scale = 1.0
+
 func _damp(rate: float, dt: float) -> float:
 	return 1.0 - exp(-rate * dt)
 
@@ -38,6 +59,15 @@ func update(dt: float, shake: Vector3) -> bool:
 		pos = m.cam_base
 		look = m.BAT_LOOK
 		fov = m.BAT_FOV
+	if cine_t > 0.0:
+		cine_t -= dt / maxf(Engine.time_scale, 0.1)
+		pos = pos.lerp(cine_pos, _damp(6.0, dt))
+		look = look.lerp(cine_look, _damp(8.0, dt))
+		fov = lerp(fov, 46.0, _damp(5.0, dt))
+		m.cam.position = pos + shake
+		m.cam.fov = fov
+		m.cam.look_at(look, Vector3.UP)
+		return true
 	if not follow_on:
 		return false
 	var following = m.state == m.HITBALL or (m.state == m.BETWEEN and hold_t > 0.0)
@@ -86,6 +116,7 @@ func pickup():
 	hold_t = max(hold_t, 0.35)
 
 func reset():
+	cine_t = 0.0
 	slow_token += 1
 	Engine.time_scale = 1.0
 	hold_t = 0.0

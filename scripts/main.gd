@@ -233,6 +233,7 @@ func _ready():
 		elif a.begins_with("--ui="): ui_test = a.get_slice("=", 1)
 		elif a == "--quit-at-result": quit_at_result = true
 		elif a == "--banner": banner_test = true
+		elif a == "--catch-test": catch_test = true
 		elif a.begins_with("--tod="): tod_name = a.get_slice("=", 1)
 		elif a.begins_with("--bat-team="): bat_team = a.get_slice("=", 1)
 		elif a.begins_with("--field-team="): field_team = a.get_slice("=", 1)
@@ -441,6 +442,7 @@ func build_world():
 		f.position = p
 		add_child(f)
 		f.look_at(Vector3(0, 0, 6), Vector3.UP)
+		f.rotate_y(PI)
 		fielders.append(f)
 	if keeper.has_meta("chars"):
 		Chars.set_role(keeper, "keeper")
@@ -1267,9 +1269,62 @@ func update_score_hud():
 	hud_target.text = over_text(balls)
 	if flow: flow.update_target_hud()
 
+var catcher: Node3D = null
+var catch_test = false
+var catch_hand := Vector3.ZERO
+var catch_hold := 0.0
+
+# full-body horizontal dive, ball in both hands, dust, short slow-mo and a closer side camera
+func catch_cinematic(f: Node3D):
+	catcher = f
+	var fwd = Vector3(ball_vel.x, 0, ball_vel.z)
+	if fwd.length() < 0.1:
+		fwd = Vector3(0, 0, -1)
+	fwd = fwd.normalized()
+	f.rotation = Vector3(0, atan2(fwd.x, fwd.z), 0)
+	f.position = Vector3(ball_pos.x - fwd.x * 1.3, 0, ball_pos.z - fwd.z * 1.3)
+	Chars.play(f, "dive", 1.0)
+	var hand = Vector3(f.position.x + fwd.x * 2.4, 0.7, f.position.z + fwd.z * 2.4)
+	catch_hand = hand
+	catch_hold = 1.8
+	spawn_dust(Vector3(f.position.x + fwd.x * 0.8, 0.1, f.position.z + fwd.z * 0.8), fwd)
+	cam_rig.catch_cut(f.position + fwd * 0.8, fwd)
+	await get_tree().create_timer(1.5, true, false, true).timeout
+	if catcher == f:
+		Chars.play(f, "celebrate", 1.0)
+
+func spawn_dust(pos: Vector3, dir: Vector3):
+	var pt = CPUParticles3D.new()
+	pt.emitting = true
+	pt.one_shot = true
+	pt.amount = 22
+	pt.lifetime = 0.9
+	pt.explosiveness = 0.9
+	pt.direction = Vector3(-dir.x, 0.6, -dir.z)
+	pt.spread = 55.0
+	pt.initial_velocity_min = 1.0
+	pt.initial_velocity_max = 2.6
+	pt.gravity = Vector3(0, -1.2, 0)
+	pt.scale_amount_min = 0.7
+	pt.scale_amount_max = 1.6
+	var sm = SphereMesh.new()
+	sm.radius = 0.12
+	sm.height = 0.24
+	sm.radial_segments = 6
+	sm.rings = 3
+	var dm = StandardMaterial3D.new()
+	dm.albedo_color = Color(0.82, 0.68, 0.48, 0.7)
+	dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.material = dm
+	pt.mesh = sm
+	pt.position = pos
+	add_child(pt)
+	get_tree().create_timer(1.6, true, false, true).timeout.connect(func(): if is_instance_valid(pt): pt.queue_free())
+
 func _celebrate(who: Array):
 	for k in who:
-		if k and is_instance_valid(k):
+		if k and is_instance_valid(k) and k != catcher:
 			Chars.play(k, "celebrate", 1.0, randf() * 0.3)
 
 func show_callout(text: String, c: Color):
@@ -1314,6 +1369,7 @@ func show_timing(text: String):
 	tw.tween_property(hud_timing, "modulate:a", 0.0, 0.3)
 
 func next_ball():
+	catcher = null
 	ex.adapt_field()
 	for f in fielders:
 		Chars.play(f, "keeper_ready", 0.6, randf())
@@ -1769,6 +1825,13 @@ func _process(delta):
 		inject_swipe(sv[0].to_float(), sv[1].to_float())
 	if state == BETWEEN:
 		swipe_test_done = false
+	if catch_test and elapsed > 2.0:
+		catch_test = false
+		var cf = fielders[0]
+		ball_pos = cf.position + Vector3(2.0, 1.2, -1.0)
+		ball_vel = Vector3(-6, -1, 2)
+		catch_cinematic(cf)
+		show_callout("CAUGHT!", COL.red)
 	if banner_test and elapsed > 2.0:
 		banner_test = false
 		show_callout("SIX!", COL.gold)
@@ -1782,6 +1845,10 @@ func _process(delta):
 		if shot_i >= shot_times.size():
 			await get_tree().create_timer(0.4).timeout
 			get_tree().quit()
+	if catch_hold > 0.0:
+		catch_hold -= delta
+		ball.visible = true
+		ball.position = ball.position.lerp(catch_hand, 0.25)
 	var d = min(delta, 0.05) * (6.0 if fast else 1.0)
 	if state == PAUSED:
 		return
@@ -1833,7 +1900,7 @@ func _process(delta):
 			move_fielders(d)
 		BETWEEN:
 			between_t += d
-			if between_t >= (0.5 if fast else 1.1):
+			if between_t >= (0.5 if fast else 1.1) and catch_hold <= 0.0:
 				next_ball()
 		CHASE:
 			chase_t += d
@@ -1980,6 +2047,7 @@ func step_ball(d: float):
 					if catch_rolls[fid]:
 						freeze_t = 0.06
 						shake_t = 0.3
+						catch_cinematic(f)
 						show_callout("CAUGHT!", COL.red)
 						sfx("ooh", -6.0)
 						end_ball(0, true, "caught")
@@ -2069,6 +2137,7 @@ func reset_fielders():
 		if i < fielder_home.size():
 			fielders[i].position = fielder_home[i]
 			fielders[i].look_at(Vector3(0, 0, 6), Vector3.UP)
+			fielders[i].rotate_y(PI)
 
 func spawn_ghost(p: Vector3):
 	if ghosts.size() >= 24:
