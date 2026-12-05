@@ -120,6 +120,10 @@ var result_printed = false
 var pause_at = -1.0
 var pause_done = false
 var custom_shot_times := []
+var seed_arg = -1
+var bot_mode = ""
+var planned_err = 0.0
+var will_swing = true
 
 # gameplay-screens: match stats for the result screen
 var st_perfect = 0
@@ -140,9 +144,13 @@ func _ready():
 			for t in a.get_slice("=", 1).split(","):
 				custom_shot_times.append(t.to_float())
 		elif a.begins_with("--pause-at="): pause_at = a.get_slice("=", 1).to_float()
+		elif a.begins_with("--seed="): seed_arg = a.get_slice("=", 1).to_int()
+		elif a.begins_with("--bot="): bot_mode = a.get_slice("=", 1)
 	if ResourceLoader.exists("res://fonts/Bungee-Regular.ttf"):
 		font = load("res://fonts/Bungee-Regular.ttf")
 	build_world()
+	# keep the world-building seed fixed for stable visuals, then re-seed for gameplay
+	rng.seed = seed_arg if seed_arg >= 0 else randi()
 	build_hud()
 	if shot_dir != "":
 		shot_times = [1.2, 2.3, 5.2, 7.2, 9.2, 11.2]
@@ -790,6 +798,12 @@ func deliver():
 	ball_vel.z = (z_t - ball_pos.z) / T
 	ball_vel.y = (0.0 - ball_pos.y + 0.5 * GRAV * T * T) / T
 	stump_bound = abs(x_t) < 0.35
+	if bot_mode == "human":
+		planned_err = clamp(rng.randfn(0.0, 0.11), -0.38, 0.38)
+		will_swing = rng.randf() > 0.12
+		aim_idx = rng.randi_range(0, 4)
+		update_aim_hud()
+		loft = rng.randf() < 0.28
 	max_flight_h = 0.0
 	ball.visible = true
 	ball_live = true
@@ -858,27 +872,56 @@ func start_chase():
 
 func chase_step():
 	ai_balls += 1
-	var r = rng.randf()
+	var balls_left = TOTAL_BALLS - ai_balls
+	var runs_needed = target - ai_runs
+	# skill drops down the batting order
+	var skills = [1.0, 0.88, 0.72, 0.55]
+	var skill = skills[min(ai_wickets, skills.size() - 1)]
+	# aggression follows the required rate: consolidate when cruising, slog when behind
+	var rrr = float(max(runs_needed, 0)) / float(max(balls_left + 1, 1))
+	var aggr = clamp(0.30 + (rrr - 0.9) * 0.45, 0.15, 1.0)
+	if runs_needed <= 0:
+		aggr = 0.10
+	# outcome weights: more aggression buys boundaries at the cost of wickets
+	var weights = [
+		max(0.34 - 0.18 * aggr * skill, 0.06), # dot
+		0.28, # 1 run
+		0.09, # 2 runs
+		0.05 + 0.12 * aggr * skill, # FOUR
+		0.02 + 0.10 * aggr * skill, # SIX
+		0.07 + 0.13 * aggr * (1.25 - skill), # WICKET
+	]
+	var total = 0.0
+	for w in weights:
+		total += w
+	var r = rng.randf() * total
+	var pick = 0
+	var acc = 0.0
+	for i in range(weights.size()):
+		acc += weights[i]
+		if r <= acc:
+			pick = i
+			break
 	var note: String
-	if r < 0.34:
-		note = "dot"
-	elif r < 0.62:
-		ai_runs += 1
-		note = "1 run"
-	elif r < 0.72:
-		ai_runs += 2
-		note = "2 runs"
-	elif r < 0.84:
-		ai_runs += 4
-		note = "FOUR!"
-	elif r < 0.92:
-		ai_runs += 6
-		note = "SIX!"
-	else:
-		ai_wickets += 1
-		note = "WICKET!"
+	match pick:
+		0: note = "dot"
+		1:
+			ai_runs += 1
+			note = "1 run"
+		2:
+			ai_runs += 2
+			note = "2 runs"
+		3:
+			ai_runs += 4
+			note = "FOUR!"
+		4:
+			ai_runs += 6
+			note = "SIX!"
+		_:
+			ai_wickets += 1
+			note = "WICKET!"
 	chase_ticker.text = "MONSOON STRIKERS %d/%d  %s  (need %d off %d)" % [ai_runs, ai_wickets, over_text(ai_balls), max(0, target - ai_runs), TOTAL_BALLS - ai_balls]
-	print("[chase] %s -> %d/%d %s" % [note, ai_runs, ai_wickets, over_text(ai_balls)])
+	print("[chase] %s -> %d/%d %s (aggr=%.2f skill=%.2f)" % [note, ai_runs, ai_wickets, over_text(ai_balls), aggr, skill])
 	if ai_runs >= target or ai_balls >= TOTAL_BALLS or ai_wickets >= TOTAL_WICKETS:
 		finish_match()
 
@@ -971,7 +1014,10 @@ func _process(delta):
 				chase_t = 0.0
 				chase_step()
 	if auto_play and state == FLIGHT and ball_live and not resolved and swing_age > 0.45:
-		if ball_pos.z > Z_CONTACT - 1.6 and ball_vel.z > 0:
+		if bot_mode == "human":
+			if will_swing and ball_vel.z > 0 and ball_pos.z >= Z_CONTACT + planned_err * ball_vel.z - 0.02:
+				swing_age = 0.0
+		elif ball_pos.z > Z_CONTACT - 1.6 and ball_vel.z > 0:
 			aim_idx = rng.randi_range(0, 4)
 			update_aim_hud()
 			loft = rng.randf() < 0.30
