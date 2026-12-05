@@ -14,7 +14,7 @@ var slow_token = 0
 var follow_on = true
 
 # framing limits that keep the whole roof in view
-const POS_MIN = Vector3(-7.0, 4.8, 18.6)
+const POS_MIN = Vector3(-7.0, 4.64, 16.6)
 const POS_MAX = Vector3(7.0, 8.6, 23.0)
 const LOOK_LIM = 14.0
 const FOV_MAX_EXTRA = 12.0

@@ -62,7 +62,7 @@ var rng = RandomNumberGenerator.new()
 var font: Font = null
 
 var cam: Camera3D
-var cam_base := Vector3(-2.4, 4.8, 18.6)
+var cam_base := Vector3(-2.15, 4.64, 16.6)
 const BAT_FOV = 64.0
 const BAT_LOOK = Vector3(0.4, 3.0, -4.0)
 var batter: Node3D
@@ -512,25 +512,30 @@ func make_facade_tex(kind: int, emit: bool) -> ImageTexture:
 				if emit:
 					out = out if (inwin and lit and cx != 32 and cy != 33) else Color(0, 0, 0)
 			elif kind <= 3:
-				# glass curtain wall: 8 panes across x 4 floors, thin dark mullions, sky gradient in panes
+				# glass curtain wall: reflective panes with a sky gradient per floor, dark spandrel bands,
+				# thin mullions and a warm sun glint streak
 				var px = x % 32
 				var py = y % 64
 				var gx = int(x / 32)
 				var gy = int(y / 64)
-				var mull = px < 2 or py < 3
-				var lit = fract2(sin(float(gx * 11 + gy * 17 + kind * 31) * 12.9898) * 43758.5) > 0.7
-				var base = [Color(0.16, 0.52, 0.92), Color(0.08, 0.30, 0.60)][kind - 2]
-				var grad = 1.0 - float(py) / 64.0 * 0.35
-				var refl = 0.85 + 0.25 * fract2(sin(float(gx * 3 + int(y / 128)) * 7.7) * 99.1)
-				var c = base * grad * refl
+				var mull = px < 1
+				var spand = py < 4
+				var lit = fract2(sin(float(gx * 11 + gy * 17 + kind * 31) * 12.9898) * 43758.5) > 0.82
+				var top = [Color(0.80, 0.93, 1.0), Color(0.58, 0.80, 0.98)][kind - 2]
+				var bot = [Color(0.28, 0.52, 0.82), Color(0.18, 0.36, 0.64)][kind - 2]
+				var t = clamp(float(y % 256) / 256.0, 0.0, 1.0)
+				var c = top.lerp(bot, t)
+				c = c * (0.95 + 0.07 * fract2(sin(float(gx * 3 + gy * 5) * 7.7) * 99.1))
+				var d = fract2(float(x + y) / 96.0)
+				if d < 0.07:
+					c = c.lerp(Color(1.0, 0.93, 0.75), 0.55 * (1.0 - d / 0.07))
+				if spand:
+					c = Color(0.30, 0.38, 0.50)
 				if mull:
-					out = Color(0.10, 0.12, 0.15)
-				elif lit:
-					out = c * 1.3
-				else:
-					out = c
+					c = Color(0.20, 0.23, 0.28)
+				out = c
 				if emit:
-					out = Color(1.0, 0.84, 0.55) if (lit and not mull) else Color(0, 0, 0)
+					out = Color(1.0, 0.84, 0.55) if (lit and not mull and not spand) else Color(0, 0, 0)
 			elif kind == 4:
 				# concrete with continuous ribbon windows, one band per floor
 				var py = y % 64
@@ -540,7 +545,7 @@ func make_facade_tex(kind: int, emit: bool) -> ImageTexture:
 				var lit = fract2(sin(float(gx * 5 + gy * 19) * 12.9898) * 43758.5) > 0.6
 				var cell = (x % 16) < 1
 				if band:
-					out = Color(0.45, 0.42, 0.36) if (lit and not cell) else (Color(0.10, 0.14, 0.20) if not cell else Color(0.45, 0.45, 0.47))
+					out = Color(0.45, 0.42, 0.36) if (lit and not cell) else (Color(0.22, 0.32, 0.45) if not cell else Color(0.45, 0.45, 0.47))
 					if emit:
 						out = Color(1.0, 0.84, 0.55) if (lit and not cell) else Color(0, 0, 0)
 				else:
@@ -574,9 +579,11 @@ func build_facade_mats():
 			var m = StandardMaterial3D.new()
 			m.albedo_texture = al
 			m.albedo_color = tints[r]
-			m.roughness = 0.22 if (k == 2 or k == 3) else 0.9
+			m.roughness = 0.12 if (k == 2 or k == 3) else 0.9
 			m.metallic = 0.0
 			m.metallic_specular = 0.8
+			if r >= 2 and (k == 2 or k == 3 or k == 4):
+				m.disable_fog = true
 			m.uv1_triplanar = true
 			m.uv1_scale = Vector3(0.125, 0.125, 0.125)
 			m.emission_enabled = true
@@ -719,8 +726,13 @@ func _skyline_side(sgn: float):
 		while x < 110.0:
 			var w = rng.randf_range(4.5, 9.0)
 			var h = [rng.randf_range(16.0, 34.0) * 0.5, rng.randf_range(12.0, 28.0) * 0.5, rng.randf_range(8.0, 22.0) * 0.5, rng.randf_range(5.0, 14.0) * 0.6][row]
-			if row <= 1 and rng.randf() < 0.3:
-				h *= 1.5  # a few tall towers break the line
+			var vr = rng.randf()
+			if row <= 1:
+				if vr < 0.12: h *= 2.1
+				elif vr < 0.35: h *= 1.5
+				elif vr < 0.5: h *= 0.7
+			elif row == 2 and vr < 0.2:
+				h *= 1.6
 			_building(x, z, w, h, row, sgn)
 			x += w + rng.randf_range(0.3, 1.6)
 	if sgn < 0.0:
