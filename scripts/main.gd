@@ -1234,7 +1234,16 @@ func update_score_hud():
 	hud_target.text = over_text(balls)
 	if flow: flow.update_target_hud()
 
+func _celebrate(who: Array):
+	for k in who:
+		if k and is_instance_valid(k):
+			Chars.play(k, "celebrate", 1.0, randf() * 0.3)
+
 func show_callout(text: String, c: Color):
+	if text.begins_with("SIX") or text.begins_with("FOUR"):
+		_celebrate([batter, nonstriker])
+	elif text.begins_with("BOWLED") or text.begins_with("CAUGHT") or text.begins_with("RUN OUT") or text.begins_with("WICKET"):
+		_celebrate([bowler, keeper] + fielders)
 	if ui != null:
 		ui.show_banner(text, c)
 		return

@@ -104,10 +104,12 @@ static func build_mesh(kind: String) -> ArrayMesh:
 	sphere(g, V(0, 1.72, 0.095), V(0.075, 0.07, 0.04), 0, "head")  # soft cheeks and chin
 	sphere(g, V(0, 1.735, 0.122), V(0.018, 0.02, 0.02), 0, "head")  # nose
 	for sx in [-1.0, 1.0]:
-		sphere(g, V(0.04 * sx, 1.765, 0.107), V(0.013, 0.017, 0.009), 6, "head")  # eyes
-		tube(g, V(0.028 * sx, 1.800, 0.108), V(0.058 * sx, 1.808, 0.1), V(0.008, 0, 0.005), 1, "head", false)  # brows
+		sphere(g, V(0.042 * sx, 1.765, 0.100), V(0.024, 0.028, 0.014), 9, "head")  # eye whites
+		sphere(g, V(0.044 * sx, 1.763, 0.112), V(0.013, 0.017, 0.008), 6, "head")  # pupils
+		tube(g, V(0.022 * sx, 1.803, 0.105), V(0.066 * sx, 1.813, 0.096), V(0.011, 0, 0.007), 1, "head", false)  # brows
 		sphere(g, V(0.106 * sx, 1.745, 0.0), V(0.02, 0.03, 0.022), 0, "head")  # ears
-	sphere(g, V(0, 1.69, 0.108), V(0.028, 0.007, 0.01), 6, "head")  # smile
+	sphere(g, V(0, 1.69, 0.108), V(0.04, 0.011, 0.012), 6, "head")  # smile
+	sphere(g, V(0, 1.687, 0.112), V(0.026, 0.006, 0.006), 9, "head")  # teeth
 	# hair / cap
 	match kind:
 		"cap":
@@ -155,6 +157,11 @@ static func build_mesh(kind: String) -> ArrayMesh:
 		tube(g, kn, an, V(0.060, 0, 0.060), 4, "kn" + side)
 		sphere(g, V(0.10 * sx, 0.055, 0.055), V(0.056, 0.05, 0.125), 5, "kn" + side)
 		sphere(g, V(0.10 * sx, 0.018, 0.055), V(0.058, 0.014, 0.13), 3, "kn" + side)
+	var hb = BONES.find("head")
+	var pivot = Vector3(0, 1.58, 0)
+	for vi in range(g.v.size()):
+		if g.b[vi * 4] == hb:
+			g.v[vi] = pivot + (g.v[vi] - pivot) * Vector3(1.22, 1.2, 1.2)
 	var am = ArrayMesh.new()
 	var arr = []
 	arr.resize(Mesh.ARRAY_MAX)
