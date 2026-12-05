@@ -467,6 +467,7 @@ func build_skyline():
 # ---- NYC-style skyline: textured brick/stone facades with window grids, cornices, setbacks,
 # water towers, fire escapes. Windows live in the texture (one emission map) so it stays light on phones.
 var neon_nodes: Array = []
+var back_mats: Dictionary = {}
 var flick_t = 0.0
 var tod_glow = 0.5
 var facade_mats: Array = []   # [kind][row]
@@ -585,6 +586,15 @@ func _building(x: float, z: float, w: float, h: float, row: int, sgn: float):
 	var d = 4.0
 	var kind = rng.randi() % 5
 	var fm = facade_emit[kind][row]
+	if sgn > 0.0:
+		# the sun lights these faces head on, so use a darker copy to keep them out of blow-out
+		var key = "back_%d_%d" % [kind, row]
+		if not back_mats.has(key):
+			var bm2 = fm.duplicate()
+			bm2.albedo_color = fm.albedo_color * Color(0.50, 0.50, 0.55)
+			back_mats[key] = bm2
+			facade_mats.append(bm2)
+		fm = back_mats[key]
 	_box_m(self, Vector3(w, h, d), Vector3(x + w / 2.0, h / 2.0, z), fm)
 	var cx = x + w / 2.0
 	var stone = iron_mat if false else null
