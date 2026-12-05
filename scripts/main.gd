@@ -39,8 +39,9 @@ const HIT_WINDOW = 0.40
 var TOTAL_BALLS = 12
 var TOTAL_WICKETS = 3
 
-enum {TITLE, BOWL_RUNUP, BOWL_ARM, FLIGHT, HITBALL, BETWEEN, CHASE, RESULT, PAUSED, FLOWMENU}
+enum {TITLE, BOWL_RUNUP, BOWL_ARM, FLIGHT, HITBALL, BETWEEN, CHASE, RESULT, PAUSED, FLOWMENU, BOWLING}
 var flow: Node = null
+var bowl: Node = null
 var ex: Node = null
 var cur_wide = false
 var cur_noball = false
@@ -237,6 +238,9 @@ func _ready():
 	flow = load("res://scripts/flow.gd").new()
 	add_child(flow)
 	flow.setup(self)
+	bowl = load("res://scripts/bowling.gd").new()
+	add_child(bowl)
+	bowl.setup(self)
 	ex = load("res://scripts/extras.gd").new()
 	add_child(ex)
 	ex.setup(self)
@@ -1154,6 +1158,9 @@ func start_chase():
 	ai_runs = 0
 	ai_wickets = 0
 	ai_balls = 0
+	if bowl.interactive():
+		bowl.start(target, "chase")
+		return
 	state = CHASE
 	chase_t = 0.0
 	chase_ticker.visible = true

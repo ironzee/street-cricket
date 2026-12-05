@@ -316,11 +316,17 @@ func launch_match():
 	if user_bats_first:
 		m.begin_innings()
 		return
-	# AI bats first (simulated). The user bats second and chases its total.
+	# AI bats first. The user bowls it (interactive) or it is simulated (auto tests).
+	if m.bowl.interactive():
+		m.bowl.start(0, "first")
+		return
 	var res = sim_ai_innings()
-	ai_first_runs = res[0]
-	ai_first_wkts = res[1]
-	ai_first_balls = res[2]
+	after_user_bowled(res[0], res[1], res[2])
+
+func after_user_bowled(r, w, b):
+	ai_first_runs = r
+	ai_first_wkts = w
+	ai_first_balls = b
 	chasing = true
 	chase_target = ai_first_runs + 1
 	info_title.text = "MONSOON STRIKERS %d/%d" % [ai_first_runs, ai_first_wkts]
