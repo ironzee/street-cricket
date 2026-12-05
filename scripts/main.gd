@@ -261,6 +261,7 @@ func _ready():
 	ex.vary_fielders()
 	ui = load("res://scripts/ui_skin.gd").new()
 	ui.setup(self, ui_root)
+	_build_rotate_overlay()
 	ex.build_extra_fielders()
 	meta = load("res://scripts/meta.gd").new()
 	add_child(meta)
@@ -2123,3 +2124,33 @@ func build_rooftop_set():
 		add_box(AN, Vector3(1.0 + (6 - i) * 0.05, 0.08, 0.08), Vector3(0, 1.0 + i * 1.3, 0), Color(0.28, 0.28, 0.3))
 	add_box(AN, Vector3(0.1, 2.0, 0.1), Vector3(0, 9.0, 0), Color(0.28, 0.28, 0.3))
 	win_nodes.append(add_sphere(AN, 0.15, Vector3(0, 10.1, 0), Color(1.0, 0.2, 0.2), true))
+
+
+# portrait phones: the game is landscape-only, so ask to rotate instead of showing a cropped UI
+var rot_layer = null
+func _build_rotate_overlay():
+	rot_layer = CanvasLayer.new()
+	rot_layer.layer = 100
+	add_child(rot_layer)
+	var bg = ColorRect.new()
+	bg.color = Color(0.07, 0.10, 0.22, 1.0)
+	bg.mouse_filter = Control.MOUSE_FILTER_STOP
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rot_layer.add_child(bg)
+	var l = Label.new()
+	l.text = "ROTATE YOUR PHONE\nROOFTOP XI plays sideways"
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", 40)
+	l.add_theme_color_override("font_color", Color(1.0, 0.93, 0.78))
+	l.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.add_child(l)
+	rot_layer.visible = false
+	get_viewport().size_changed.connect(_check_rotate)
+	_check_rotate()
+
+func _check_rotate():
+	if rot_layer == null:
+		return
+	var sz = get_viewport().get_visible_rect().size
+	rot_layer.visible = sz.y > sz.x * 1.05

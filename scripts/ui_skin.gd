@@ -335,7 +335,37 @@ class Btn extends Control:
 			if U.tap_ok("btn", 250):
 				pressed.emit()
 			accept_event()
-
+	func _draw():
+		var w = size.x
+		var h = size.y
+		var bg = TEAL
+		var bd = Color(0.97, 0.84, 0.55)
+		var tc = CREAM
+		if kind == "orange":
+			bg = ORANGE
+		elif kind == "red":
+			bg = RED
+		elif kind == "cream":
+			bg = CREAM
+			bd = TEAL
+			tc = TEAL_D
+		elif kind == "teal_d":
+			bg = TEAL_D
+		if down:
+			bg = bg.darkened(0.2)
+		var r = int(h * 0.5)
+		draw_style_box(U.sbox(Color(0, 0, 0, 0.35), Color(0, 0, 0, 0), r, 0), Rect2(0, 4, w, h))
+		draw_style_box(U.sbox(bg, bd, r, 3), Rect2(0, 0, w, h))
+		draw_style_box(U.sbox(Color(1, 1, 1, 0.16), Color(0, 0, 0, 0), r, 0), Rect2(6, 4, w - 12, h * 0.42))
+		var ix = 0.0
+		var tw = U.F_HEAD.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize).x
+		if icon != "":
+			ix = fsize * 0.9
+		var startx = (w - (tw + ix)) * 0.5
+		if icon != "":
+			Icons.draw(self, icon, Vector2(startx + fsize * 0.45, h * 0.5), fsize * 0.62, tc)
+		var tcol = tc
+		U.ctext(self, U.F_HEAD, text, Rect2(startx + ix, 0, tw + 6, h), fsize, tcol, Color(0, 0, 0, 0.35) if kind != "cream" else Color(0, 0, 0, 0), 3 if kind != "cream" else 0)
 
 # round buttons: back, gear, pause
 class RoundBtn extends Btn:
@@ -1091,7 +1121,7 @@ func build_title():
 	tg.icon = "gear"
 	tg.pressed.connect(func(): m.meta.toggle_panel())
 	mk(st, tg, Vector2(796, 12), Vector2(44, 44))
-	var v = lab(st, "v0.2 preview build", 13, Color(1, 1, 1, 0.6))
+	var v = lab(st, "v0.3 build integration-4", 13, Color(1, 1, 1, 0.6))
 	v.position = Vector2(14, 446)
 	s.gui_input.connect(func(e):
 		if ((e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed)) and U.tap_ok("title_tap", 400):
