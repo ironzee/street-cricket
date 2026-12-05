@@ -1565,7 +1565,7 @@ var night_lights: Array = []
 
 const TODS = {
 	"day": {"top": Color(0.28, 0.55, 0.92), "hor": Color(0.80, 0.90, 1.0), "gh": Color(0.82, 0.86, 0.90), "gb": Color(0.45, 0.45, 0.48),
-		"sun_col": Color(1.0, 0.97, 0.9), "sun_e": 1.25, "amb": Color(0.78, 0.84, 0.95), "amb_e": 0.75, "fog": Color(0.80, 0.90, 1.0), "fog_d": 0.004,
+		"sun_col": Color(1.0, 0.97, 0.9), "sun_e": 0.7, "amb": Color(0.80, 0.84, 0.92), "amb_e": 0.45, "fog": Color(0.72, 0.84, 0.98), "fog_d": 0.003,
 		"disc": false, "disc_col": Color(1, 1, 0.9), "cloud": Color(1, 1, 1), "cloud_a": 0.85, "night": false, "sun_rot": Vector3(-50, 170, 0)},
 	"sunset": {"top": Color(0.36, 0.52, 0.64), "hor": Color(1.00, 0.74, 0.40), "gh": Color(0.80, 0.55, 0.34), "gb": Color(0.22, 0.12, 0.24),
 		"sun_col": Color(1.0, 0.86, 0.66), "sun_e": 0.85, "amb": Color(0.86, 0.74, 0.62), "amb_e": 0.42, "fog": Color(1.0, 0.74, 0.40), "fog_d": 0.006,
@@ -1619,16 +1619,16 @@ func build_planters():
 		var pos = Vector3(x + rng.randf_range(-0.6, 0.6), 0, -ROOF_HALF + 1.2)
 		add_cyl(self, 0.42, 0.65, pos + Vector3(0, 0.32, 0), Color(0.78, 0.40, 0.25))
 		add_sphere(self, 0.55, pos + Vector3(0, 1.0, 0), Color(0.25, 0.52, 0.28))
-		for j in range(5):
-			add_sphere(self, 0.12, pos + Vector3(rng.randf_range(-0.45, 0.45), 1.05 + rng.randf_range(-0.2, 0.45), rng.randf_range(-0.4, 0.4)), cols[(idx + j) % 4])
+		for j in range(7):
+			add_flower(pos + Vector3(rng.randf_range(-0.45, 0.45), 1.15 + rng.randf_range(-0.1, 0.5), rng.randf_range(-0.4, 0.4)), cols[(idx + j) % 4])
 		idx += 1
 	for z in [-6.0, 4.0, 11.0]:
 		for sx in [-1.0, 1.0]:
 			var pos2 = Vector3(sx * (ROOF_HALF - 1.0), 0, z)
 			add_cyl(self, 0.38, 0.6, pos2 + Vector3(0, 0.3, 0), Color(0.78, 0.40, 0.25))
 			add_sphere(self, 0.5, pos2 + Vector3(0, 0.95, 0), Color(0.25, 0.52, 0.28))
-			for j in range(4):
-				add_sphere(self, 0.11, pos2 + Vector3(rng.randf_range(-0.4, 0.4), 1.0 + rng.randf() * 0.4, rng.randf_range(-0.4, 0.4)), cols[(idx + j) % 4])
+			for j in range(5):
+				add_flower(pos2 + Vector3(rng.randf_range(-0.4, 0.4), 1.1 + rng.randf() * 0.4, rng.randf_range(-0.4, 0.4)), cols[(idx + j) % 4])
 			idx += 1
 
 func glow_mat(c: Color) -> StandardMaterial3D:
@@ -1638,20 +1638,25 @@ func glow_mat(c: Color) -> StandardMaterial3D:
 
 func build_night_props():
 	var glow = Color(1.0, 0.85, 0.5)
+	var lantern_cols = [Color(1.0, 0.85, 0.45), Color(1.0, 0.6, 0.35), Color(1.0, 0.92, 0.7)]
 	for i in range(34):
 		var t = float(i) / 33.0
 		var x = lerp(-19.0, 19.0, t)
 		var y = 3.6 - 0.5 * abs(sin(t * PI * 4.0)) * 1.8
-		var bulb = add_sphere(self, 0.09, Vector3(x, y, -ROOF_HALF + 0.6), glow, true)
-		bulb.material_override = glow_mat(glow)
+		var lc = lantern_cols[i % 3]
+		var bulb = add_sphere(self, 0.15, Vector3(x, y, -ROOF_HALF + 0.6), lc, true)
+		bulb.scale = Vector3(1, 1.4, 1)
+		bulb.material_override = glow_mat(lc)
 		night_nodes.append(bulb)
 	for sx in [-1.0, 1.0]:
 		for i in range(20):
 			var t2 = float(i) / 19.0
 			var z = lerp(-19.0, 14.0, t2)
 			var y2 = 3.5 - 0.45 * abs(sin(t2 * PI * 3.0))
-			var bulb2 = add_sphere(self, 0.09, Vector3(sx * (ROOF_HALF - 0.4), y2, z), glow, true)
-			bulb2.material_override = glow_mat(glow)
+			var lc2 = lantern_cols[i % 3]
+			var bulb2 = add_sphere(self, 0.15, Vector3(sx * (ROOF_HALF - 0.4), y2, z), lc2, true)
+			bulb2.scale = Vector3(1, 1.4, 1)
+			bulb2.material_override = glow_mat(lc2)
 			night_nodes.append(bulb2)
 	for fx in [-17.0, 17.0]:
 		var pole = add_cyl(self, 0.12, 6.0, Vector3(fx, 3.0, -17.0), Color(0.3, 0.3, 0.34))
@@ -1666,7 +1671,7 @@ func build_night_props():
 		ol.light_energy = 1.6
 		add_child(ol)
 		night_lights.append(ol)
-	moon_node = add_sphere(self, 3.2, Vector3(-16, 30, -85), Color(0.95, 0.96, 1.0), true)
+	moon_node = add_sphere(self, 6.5, Vector3(-18, 32, -85), Color(0.95, 0.96, 1.0), true)
 	moon_node.material_override = glow_mat(Color(0.95, 0.96, 1.0))
 	for i in range(70):
 		var st = add_sphere(self, 0.18, Vector3(rng.randf_range(-70, 70), rng.randf_range(24, 55), -90), Color(1, 1, 0.9), true)
@@ -1722,3 +1727,9 @@ func _apply_kit(k: Node3D, kit: Dictionary):
 	if k.has_meta("cap"):
 		var c: MeshInstance3D = k.get_meta("cap")
 		c.material_override = mat(kit["cap"])
+
+func add_flower(p: Vector3, c: Color):
+	var f = add_cyl(self, 0.16, 0.05, p, c)
+	f.rotation_degrees = Vector3(rng.randf_range(-25, 25), 0, rng.randf_range(-25, 25))
+	add_sphere(self, 0.06, p + Vector3(0, 0.04, 0), Color(0.98, 0.85, 0.25))
+	add_cyl(self, 0.02, 0.35, p + Vector3(0, -0.18, 0), Color(0.25, 0.5, 0.25))
