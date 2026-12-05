@@ -2407,7 +2407,7 @@ func make_surface_tex(kind: String) -> ImageTexture:
 	return t
 
 func apply_surfaces(tod: String):
-	var brick = tod == "sunset" or tod == "dusk" or tod == "golden"
+	var brick = tod == "dusk"
 	if brick:
 		var rm = roof_mat
 		rm.albedo_texture = make_surface_tex("brick")
