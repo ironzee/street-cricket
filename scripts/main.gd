@@ -114,6 +114,7 @@ var fast = false
 var quit_at_result = false
 var shot_dir = ""
 var banner_test = false
+var pose_test = ""
 var shot_times := []
 var shot_i = 0
 var result_printed = false
@@ -125,8 +126,8 @@ var force_aim = -1
 var shot_contact_dir = ""
 var force_loft = -1
 # gameplay-screens: shot types, fielder AI
-const SHOT_NAMES = ["CUT", "COVER DRIVE", "STRAIGHT DRIVE", "ON DRIVE", "PULL"]
-const LOFT_NAMES = ["UPPER CUT", "LOFTED COVER", "LOFTED DRIVE", "LOFTED ON", "HOOK"]
+const SHOT_NAMES = ["PULL", "ON DRIVE", "STRAIGHT DRIVE", "COVER DRIVE", "CUT"]
+const LOFT_NAMES = ["HOOK", "LOFTED ON", "LOFTED DRIVE", "LOFTED COVER", "UPPER CUT"]
 const SWING_Y = [15.0, 65.0, 105.0, 140.0, 175.0]
 const SWING_Z = [55.0, -5.0, -10.0, 5.0, 60.0]
 var sw_y_end = 105.0
@@ -178,6 +179,7 @@ func _ready():
 		elif a == "--fast": fast = true
 		elif a == "--quit-at-result": quit_at_result = true
 		elif a == "--banner": banner_test = true
+		elif a.begins_with("--pose="): pose_test = a.get_slice("=", 1)
 		elif a.begins_with("--shots="): shot_dir = a.get_slice("=", 1)
 		elif a.begins_with("--shot-times="):
 			for t in a.get_slice("=", 1).split(","):
@@ -349,11 +351,17 @@ func build_skyline():
 	for row in range(2):
 		var z = -46.0 if row == 0 else -34.0
 		var col = COL.skyline_far if row == 0 else COL.skyline_near
+		var tints = [Color(0.55, 0.64, 0.60), Color(0.74, 0.60, 0.46), Color(0.50, 0.62, 0.64), Color(0.80, 0.70, 0.55), Color(0.62, 0.52, 0.48)]
 		var x = -70.0
 		while x < 70.0:
 			var w = rng.randf_range(4.0, 9.0)
 			var h = rng.randf_range(8.0, 22.0) if row == 0 else rng.randf_range(5.0, 14.0)
-			add_box(self, Vector3(w, h, 4), Vector3(x + w / 2.0, h / 2.0, z), col)
+			var bcol = tints[rng.randi() % tints.size()].darkened(0.0 if row == 1 else 0.12)
+			add_box(self, Vector3(w, h, 4), Vector3(x + w / 2.0, h / 2.0, z), bcol)
+			if rng.randf() < 0.45:
+				add_cyl(self, 0.9, 1.4, Vector3(x + w * 0.3, h + 0.7, z), Color(0.35, 0.42, 0.42))
+			if rng.randf() < 0.3:
+				add_box(self, Vector3(0.12, 3.0, 0.12), Vector3(x + w * 0.7, h + 1.5, z), Color(0.25, 0.28, 0.30))
 			if row == 1:
 				var nw = rng.randi_range(0, 4)
 				for i in range(nw):
@@ -507,6 +515,12 @@ func build_kid(shirt: Color, cap: bool) -> Node3D:
 	add_box(k, Vector3(0.11, 0.42, 0.11), Vector3(-0.36, 0.88, 0), COL.skin)
 	add_box(k, Vector3(0.11, 0.42, 0.11), Vector3(0.36, 0.88, 0), COL.skin)
 	add_sphere(k, 0.21, Vector3(0, 1.42, 0), COL.skin)
+	for ex in [-0.075, 0.075]:
+		add_sphere(k, 0.028, Vector3(ex, 1.45, 0.185), Color(0.08, 0.05, 0.05))
+	add_box(k, Vector3(0.09, 0.02, 0.02), Vector3(0, 1.36, 0.2), Color(0.45, 0.2, 0.18))
+	if not cap:
+		var hair = add_sphere(k, 0.225, Vector3(0, 1.50, -0.02), Color(0.10, 0.07, 0.06))
+		hair.scale = Vector3(1, 0.7, 1)
 	if cap:
 		var c = add_sphere(k, 0.22, Vector3(0, 1.50, 0), Color(0.12, 0.17, 0.30))
 		c.scale = Vector3(1, 0.55, 1)
@@ -872,6 +886,7 @@ func _on_swing():
 	if state == FLIGHT and swing_age > 0.45:
 		swing_age = 0.0
 		sfx("whoosh", -10.0, rng.randf_range(0.95, 1.05))
+		shot_kind = pick_shot_kind()
 
 func quality_of(err: float) -> float:
 	var a = abs(err)
@@ -898,6 +913,7 @@ func contact():
 	bounced = false
 	trail_on = true
 	state = HITBALL
+	shot_kind = pick_shot_kind()
 	var label_txt: String
 	if q == 1.0:
 		label_txt = "PERFECT!  %dms" % int(err * 1000)
@@ -1012,6 +1028,11 @@ func finish_match():
 
 func _process(delta):
 	elapsed += delta
+	if pose_test != "" and state == TITLE and elapsed > 0.4:
+		start_match()
+	if pose_test != "" and elapsed > 1.0 and swing_age >= 1.0 and elapsed < 1.2:
+		shot_kind = pose_test
+		swing_age = 0.0
 	if banner_test and elapsed > 2.0:
 		banner_test = false
 		show_callout("SIX!", COL.gold)
@@ -1040,22 +1061,7 @@ func _process(delta):
 		cloths[i].rotation_degrees.x = sin(anim_t * 1.8 + i * 1.3) * 9.0
 	if batter:
 		batter.position.y = 0.03 + 0.03 * sin(anim_t * 2.2)
-	if swing_age < 1.0:
-		if swing_age == 0.0:
-			sw_y_end = SWING_Y[aim_idx]
-			sw_z_end = SWING_Z[aim_idx] - (50.0 if loft else 0.0)
-			sw_x_end = -35.0 if loft else 0.0
-			sw_yaw = (aim_idx - 2) * 9.0
-		swing_age += d
-		var st = clamp(swing_age / 0.26, 0.0, 1.0)
-		var follow = clamp((swing_age - 0.26) / 0.5, 0.0, 1.0)
-		bat_pivot.rotation_degrees.y = lerp(-55.0, sw_y_end, st)
-		bat_pivot.rotation_degrees.z = lerp(30.0, sw_z_end, st)
-		bat_pivot.rotation_degrees.x = lerp(0.0, sw_x_end, st) * (1.0 - follow)
-		batter.rotation_degrees.y = 180.0 + sw_yaw * st * (1.0 - follow)
-	else:
-		bat_pivot.rotation_degrees = Vector3(0, -55 + 6.0 * sin(anim_t * 1.7), 30)
-		batter.rotation_degrees.y = 180.0
+	update_batter_pose(d)
 	if shake_t > 0:
 		shake_t -= delta
 		cam.position = cam_base + Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), 0) * 0.12 * shake_t
@@ -1102,6 +1108,8 @@ func _process(delta):
 			loft = rng.randf() < 0.30
 			swing_age = 0.0
 			sfx("whoosh", -10.0)
+			shot_kind = pick_shot_kind()
+		shot_kind = pick_shot_kind()
 	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
 		loft = true
 		if not btn_loft.button_pressed:
@@ -1120,6 +1128,46 @@ func _process(delta):
 		if cf.position.y < 0:
 			cf.queue_free()
 			confetti.remove_at(i)
+
+# ---- SHOT POSES (visuals section). Hook for gameplay: set shot_kind before/at contact.
+# Valid kinds: "drive", "pull", "cut", "loft", "defend". contact() picks a default from aim/loft
+# via pick_shot_kind(); the gameplay branch may override pick_shot_kind() or assign shot_kind directly.
+var shot_kind = "drive"
+const SHOT_POSES = {
+	"drive": {"y": 105.0, "z": -10.0, "body_yaw": -15.0, "lean": 4.0, "hop": 0.0, "dur": 0.26},
+	"pull": {"y": 160.0, "z": -80.0, "body_yaw": 40.0, "lean": 8.0, "hop": 0.0, "dur": 0.22},
+	"cut": {"y": 30.0, "z": -65.0, "body_yaw": -30.0, "lean": -8.0, "hop": 0.0, "dur": 0.2},
+	"loft": {"y": 25.0, "z": 125.0, "body_yaw": -20.0, "lean": -14.0, "hop": 0.12, "dur": 0.3},
+	"defend": {"y": 20.0, "z": 12.0, "body_yaw": -5.0, "lean": 10.0, "hop": 0.0, "dur": 0.18},
+}
+
+func pick_shot_kind() -> String:
+	if loft:
+		return "loft"
+	if aim_idx == 0:
+		return "pull"
+	if aim_idx == 4:
+		return "cut"
+	return "drive"
+
+func update_batter_pose(d: float):
+	if swing_age >= 1.0:
+		bat_pivot.rotation_degrees = Vector3(0, -55 + 6.0 * sin(anim_t * 1.7), 30)
+		if batter:
+			batter.rotation_degrees = Vector3(0, 180, 0)
+		return
+	swing_age += d
+	var p = SHOT_POSES.get(shot_kind, SHOT_POSES["drive"])
+	var st = clamp(swing_age / p["dur"], 0.0, 1.0)
+	st = st * st * (3.0 - 2.0 * st)
+	var back = clamp((swing_age - 0.55) / 0.45, 0.0, 1.0)
+	var k = st * (1.0 - back)
+	bat_pivot.rotation_degrees.y = lerp(-55.0, p["y"], k)
+	bat_pivot.rotation_degrees.z = lerp(30.0, p["z"], k)
+	if batter:
+		batter.rotation_degrees.y = 180.0 + p["body_yaw"] * k
+		batter.rotation_degrees.x = p["lean"] * k
+		batter.position.y = 0.03 + p["hop"] * sin(k * PI)
 
 func step_ball(d: float):
 	if not ball_live:
