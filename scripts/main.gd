@@ -36,10 +36,14 @@ const ROOF_HALF = 20.0
 const PARAPET_H = 1.0
 const GRAV = 18.0
 const HIT_WINDOW = 0.40
-const TOTAL_BALLS = 12
-const TOTAL_WICKETS = 3
+var TOTAL_BALLS = 12
+var TOTAL_WICKETS = 3
 
-enum {TITLE, BOWL_RUNUP, BOWL_ARM, FLIGHT, HITBALL, BETWEEN, CHASE, RESULT, PAUSED}
+enum {TITLE, BOWL_RUNUP, BOWL_ARM, FLIGHT, HITBALL, BETWEEN, CHASE, RESULT, PAUSED, FLOWMENU}
+var flow: Node = null
+var bowl_first_test = false
+var practice_test = false
+var ui_test = ""
 var state = TITLE
 var prev_state = TITLE
 
@@ -193,6 +197,9 @@ func _ready():
 	for a in args:
 		if a == "--auto": auto_play = true
 		elif a == "--fast": fast = true
+		elif a == "--bowl-first": bowl_first_test = true
+		elif a == "--practice": practice_test = true
+		elif a.begins_with("--ui="): ui_test = a.get_slice("=", 1)
 		elif a == "--quit-at-result": quit_at_result = true
 		elif a == "--banner": banner_test = true
 		elif a.begins_with("--pose="): pose_test = a.get_slice("=", 1)
@@ -214,6 +221,9 @@ func _ready():
 	# keep the world-building seed fixed for stable visuals, then re-seed for gameplay
 	rng.seed = seed_arg if seed_arg >= 0 else randi()
 	build_hud()
+	flow = load("res://scripts/flow.gd").new()
+	add_child(flow)
+	flow.setup(self)
 	for i in range(8):
 		var ap = AudioStreamPlayer.new()
 		add_child(ap)
@@ -222,6 +232,12 @@ func _ready():
 		shot_times = [1.2, 2.3, 5.2, 7.2, 9.2, 11.2]
 		if custom_shot_times.size() > 0:
 			shot_times = custom_shot_times
+	if ui_test == "setup": flow.open_setup()
+	elif ui_test == "toss": flow.open_toss()
+	elif ui_test == "info":
+		flow.force_defaults(false)
+		flow.launch_match()
+	elif ui_test == "practice": start_match_practice_ui()
 	if auto_play:
 		start_match()
 
@@ -772,7 +788,8 @@ func build_hud():
 		pause_panel.visible = false
 		state = prev_state
 		sfx("tap", -10.0)
-		start_match()
+		flow.hide_hud()
+		flow.open_setup()
 	)
 	pv.add_child(prst)
 	swipe_line = Line2D.new()
@@ -783,7 +800,22 @@ func build_hud():
 	swipe_line.visible = false
 	root.add_child(swipe_line)
 
+func start_match_practice_ui():
+	practice_test = true
+	start_match()
+
 func start_match():
+	# test/auto entry: skips the setup and toss screens
+	title_panel.visible = false
+	if practice_test:
+		flow.mode = "practice"
+		flow.begin_practice()
+		return
+	flow.force_defaults(not bowl_first_test)
+	flow.launch_match()
+
+# ---- FLOW SECTION hooks: one innings of the user's batting starts here ----
+func begin_innings():
 	title_panel.visible = false
 	result_panel.visible = false
 	runs = 0
@@ -797,15 +829,18 @@ func start_match():
 	st_best_dist = 0.0
 	chase_ticker.visible = false
 	update_score_hud()
+	flow.update_target_hud()
 	state = BETWEEN
 	between_t = 0.0
 	print("[match] start")
 
 func _on_rematch():
-	start_match()
+	result_panel.visible = false
+	flow.hide_hud()
+	flow.open_setup()
 
 func _on_pause():
-	if state == TITLE or state == RESULT:
+	if state == TITLE or state == RESULT or state == FLOWMENU:
 		return
 	if state == PAUSED:
 		state = prev_state
@@ -823,6 +858,7 @@ func over_text(b: int) -> String:
 func update_score_hud():
 	hud_score.text = "%d/%d" % [runs, wickets]
 	hud_target.text = over_text(balls)
+	if flow: flow.update_target_hud()
 
 func show_callout(text: String, c: Color):
 	hud_callout.text = text
@@ -868,11 +904,35 @@ func next_ball():
 	swing_age = 99.0
 	bowler.position = Vector3(0, 0, -13.5)
 	arm_pivot.rotation = Vector3.ZERO
-	if balls >= TOTAL_BALLS or wickets >= TOTAL_WICKETS:
-		start_chase()
+	if flow.innings_done():
+		innings_end()
 		return
+	flow.on_ball_start(balls)
 	state = BOWL_RUNUP
 	runup_t = 0.0
+
+func innings_end():
+	flow.hide_hud()
+	if flow.mode == "practice":
+		finish_practice()
+	elif flow.chasing:
+		finish_match()
+	else:
+		start_chase()
+
+func finish_practice():
+	state = RESULT
+	result_title.text = "PRACTICE DONE"
+	result_title.add_theme_color_override("font_color", COL.gold)
+	result_lines.text = "%d runs off %d shots\nBest shot: %s" % [runs, flow.PRACTICE_BALLS, "-" if flow.prac_best == 0 else str(flow.prac_best)]
+	result_stats.text = "SIXES %d   FOURS %d   PERFECT %d" % [st_sixes, st_fours, st_perfect]
+	result_panel.visible = true
+	sfx("cheer", -8.0)
+	print("[result] PRACTICE runs=%d best=%d" % [runs, flow.prac_best])
+	if quit_at_result and not result_printed:
+		result_printed = true
+		await get_tree().create_timer(0.5).timeout
+		get_tree().quit()
 
 func deliver():
 	use_swipe_ang = false
@@ -970,6 +1030,7 @@ func end_ball(r: int, wicket: bool, note: String):
 		wickets += 1
 	print("  -> %s (+%d, wk=%s) score %d/%d %s" % [note, r, str(wicket), runs, wickets, over_text(balls)])
 	update_score_hud()
+	flow.on_ball_end(r, wicket)
 	state = BETWEEN
 	between_t = 0.0
 	if r >= 1 and r <= 3:
@@ -1085,6 +1146,9 @@ func chase_step():
 func finish_match():
 	state = RESULT
 	chase_ticker.visible = false
+	if flow.chasing:
+		finish_user_chase()
+		return
 	var win = ai_runs < target
 	result_title.text = "VICTORY!" if win else "SO CLOSE!"
 	result_title.add_theme_color_override("font_color", COL.gold if win else COL.rust)
@@ -1093,6 +1157,28 @@ func finish_match():
 	result_panel.visible = true
 	sfx("cheer", -4.0) if win else sfx("ooh", -8.0)
 	print("[result] %s you=%d/%d ai=%d/%d" % ["WIN" if win else "LOSS", runs, wickets, ai_runs, ai_wickets])
+	if win:
+		spawn_confetti(Vector3(0, 6, 0), 40)
+	if quit_at_result and not result_printed:
+		result_printed = true
+		await get_tree().create_timer(0.5).timeout
+		get_tree().quit()
+
+func finish_user_chase():
+	var win = runs >= flow.chase_target
+	if win:
+		result_title.text = "VICTORY!"
+		var left_b = TOTAL_BALLS - balls
+		var left_w = TOTAL_WICKETS - wickets
+		result_lines.text = "Sun Chasers %d/%d (%s)\nMonsoon Strikers %d/%d (%s)\nWon with %d ball%s and %d wicket%s to spare" % [runs, wickets, over_text(balls), flow.ai_first_runs, flow.ai_first_wkts, over_text(flow.ai_first_balls), left_b, "" if left_b == 1 else "s", left_w, "" if left_w == 1 else "s"]
+	else:
+		result_title.text = "SO CLOSE!"
+		result_lines.text = "Sun Chasers %d/%d (%s)\nMonsoon Strikers %d/%d (%s)\nLost by %d run%s" % [runs, wickets, over_text(balls), flow.ai_first_runs, flow.ai_first_wkts, over_text(flow.ai_first_balls), flow.chase_target - 1 - runs, "" if flow.chase_target - 1 - runs == 1 else "s"]
+	result_title.add_theme_color_override("font_color", COL.gold if win else COL.rust)
+	result_stats.text = "SIXES %d   FOURS %d   PERFECT %d   BEST HIT %dm" % [st_sixes, st_fours, st_perfect, int(st_best_dist)]
+	result_panel.visible = true
+	sfx("cheer", -4.0) if win else sfx("ooh", -8.0)
+	print("[result] %s (chasing %d) you=%d/%d" % ["WIN" if win else "LOSS", flow.chase_target, runs, wickets])
 	if win:
 		spawn_confetti(Vector3(0, 6, 0), 40)
 	if quit_at_result and not result_printed:
@@ -1433,7 +1519,7 @@ func update_aim_hud():
 func _unhandled_input(event):
 	if state == TITLE:
 		if (event is InputEventMouseButton and event.pressed) or (event is InputEventScreenTouch and event.pressed) or (event is InputEventKey and event.pressed):
-			start_match()
+			flow.open_setup()
 		return
 	if event is InputEventKey and event.pressed:
 		match event.keycode:

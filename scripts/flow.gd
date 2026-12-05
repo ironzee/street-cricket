@@ -1,0 +1,430 @@
+extends Node
+# FLOW SECTION (gameplay-flow branch): match setup (overs/wickets), toss, bat/bowl choice,
+# first-innings AI score + target chase, and the practice tutorial. All UI lives on its own
+# CanvasLayer so the UI-fidelity branch can restyle it without touching main.gd.
+
+var m                        # main script (scripts/main.gd)
+var layer: CanvasLayer
+var root: Control
+var panel_setup: Control
+var panel_toss: Control
+var panel_info: Control
+var lbl_overs: Label
+var lbl_wkts: Label
+var toss_title: Label
+var toss_sub: Label
+var coin: Label
+var toss_row: HBoxContainer
+var call_row: HBoxContainer
+var cont_btn: Button
+var info_title: Label
+var info_body: Label
+var target_lbl: Label
+var tip_lbl: Label
+var prac_lbl: Label
+
+const OVERS_CHOICES = [1, 2, 3, 5]
+var overs_i = 1
+var wkts = 3
+var mode = "match"            # "match" or "practice"
+var user_won_toss = false
+var user_bats_first = true
+var chasing = false           # user is chasing an AI score
+var chase_target = 0
+var ai_first_runs = 0
+var ai_first_wkts = 0
+var ai_first_balls = 0
+var prac_best = 0
+var prac_shots = 0
+const PRACTICE_BALLS = 5
+
+func setup(main_node):
+	m = main_node
+	layer = CanvasLayer.new()
+	layer.layer = 5
+	add_child(layer)
+	root = Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(root)
+	_build_setup()
+	_build_toss()
+	_build_info()
+	target_lbl = _lbl("", 17, m.COL.cream, root)
+	target_lbl.position = Vector2(187, 54)
+	target_lbl.size = Vector2(480, 26)
+	target_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	target_lbl.visible = false
+	tip_lbl = _lbl("", 17, Color(0.15, 0.08, 0.20), root)
+	tip_lbl.position = Vector2(207, 118)
+	tip_lbl.size = Vector2(440, 44)
+	tip_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tip_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	tip_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0))
+	var tsb = StyleBoxFlat.new()
+	tsb.bg_color = Color(0.98, 0.94, 0.84, 0.95)
+	tsb.set_corner_radius_all(12)
+	tsb.border_color = Color(0.13, 0.62, 0.60)
+	tsb.set_border_width_all(3)
+	tip_lbl.add_theme_stylebox_override("normal", tsb)
+	tip_lbl.visible = false
+	prac_lbl = _lbl("", 15, m.COL.cream, root)
+	prac_lbl.position = Vector2(700, 62)
+	prac_lbl.size = Vector2(140, 50)
+	prac_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	prac_lbl.visible = false
+
+# ---------- small UI helpers ----------
+func _lbl(text, size, color, parent) -> Label:
+	return m.label(text, size, color, parent)
+
+func _box(parent, w, h, y) -> PanelContainer:
+	var p = PanelContainer.new()
+	var sb = StyleBoxFlat.new()
+	sb.bg_color = Color(0.14, 0.08, 0.20, 0.88)
+	sb.set_corner_radius_all(16)
+	sb.border_color = Color(0.97, 0.92, 0.80, 0.7)
+	sb.set_border_width_all(3)
+	sb.content_margin_left = 18
+	sb.content_margin_right = 18
+	sb.content_margin_top = 10
+	sb.content_margin_bottom = 10
+	p.add_theme_stylebox_override("panel", sb)
+	p.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	p.position = Vector2(-w / 2.0, y)
+	p.custom_minimum_size = Vector2(w, h)
+	parent.add_child(p)
+	return p
+
+func _btn(parent, text, size, w, h, cb, col = Color(0.13, 0.62, 0.60)) -> Button:
+	var b = Button.new()
+	b.text = text
+	if m.font: b.add_theme_font_override("font", m.font)
+	b.add_theme_font_size_override("font_size", size)
+	b.add_theme_color_override("font_color", Color.WHITE)
+	b.custom_minimum_size = Vector2(w, h)
+	var sb = StyleBoxFlat.new()
+	sb.bg_color = col
+	sb.set_corner_radius_all(12)
+	sb.border_color = Color(0.97, 0.92, 0.80)
+	sb.set_border_width_all(3)
+	b.add_theme_stylebox_override("normal", sb)
+	var sbh = sb.duplicate()
+	sbh.bg_color = col.lightened(0.15)
+	b.add_theme_stylebox_override("hover", sbh)
+	b.add_theme_stylebox_override("pressed", sbh)
+	b.pressed.connect(cb)
+	parent.add_child(b)
+	return b
+
+func _vbox(parent) -> VBoxContainer:
+	var v = VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 10)
+	parent.add_child(v)
+	return v
+
+func _center(l: Label) -> Label:
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return l
+
+# ---------- setup screen ----------
+func _build_setup():
+	panel_setup = Control.new()
+	panel_setup.set_anchors_preset(Control.PRESET_FULL_RECT)
+	panel_setup.visible = false
+	root.add_child(panel_setup)
+	var dim = ColorRect.new()
+	dim.color = Color(0.14, 0.08, 0.20, 0.55)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	panel_setup.add_child(dim)
+	var bx = _box(panel_setup, 440, 380, 40)
+	var v = _vbox(bx)
+	_center(_lbl("MATCH SETUP", 34, m.COL.gold, v))
+	var r1 = HBoxContainer.new()
+	r1.alignment = BoxContainer.ALIGNMENT_CENTER
+	r1.add_theme_constant_override("separation", 14)
+	v.add_child(r1)
+	_btn(r1, "-", 24, 48, 44, func(): _step_overs(-1), m.COL.rust)
+	lbl_overs = _lbl("", 24, m.COL.cream, r1)
+	lbl_overs.custom_minimum_size = Vector2(190, 0)
+	lbl_overs.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_btn(r1, "+", 24, 48, 44, func(): _step_overs(1))
+	var r2 = HBoxContainer.new()
+	r2.alignment = BoxContainer.ALIGNMENT_CENTER
+	r2.add_theme_constant_override("separation", 14)
+	v.add_child(r2)
+	_btn(r2, "-", 24, 48, 44, func(): _step_wkts(-1), m.COL.rust)
+	lbl_wkts = _lbl("", 24, m.COL.cream, r2)
+	lbl_wkts.custom_minimum_size = Vector2(190, 0)
+	lbl_wkts.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_btn(r2, "+", 24, 48, 44, func(): _step_wkts(1))
+	_btn(v, "PLAY MATCH", 26, 260, 54, _on_play_match, Color(0.85, 0.50, 0.12))
+	_btn(v, "PRACTICE", 20, 260, 44, _on_practice)
+	_refresh_setup()
+
+func _step_overs(d):
+	overs_i = clamp(overs_i + d, 0, OVERS_CHOICES.size() - 1)
+	_refresh_setup()
+	m.sfx("tap", -12.0)
+
+func _step_wkts(d):
+	wkts = clamp(wkts + d, 1, 5)
+	_refresh_setup()
+	m.sfx("tap", -12.0)
+
+func _refresh_setup():
+	var o = OVERS_CHOICES[overs_i]
+	lbl_overs.text = "%d OVER%s" % [o, "" if o == 1 else "S"]
+	lbl_wkts.text = "%d WICKET%s" % [wkts, "" if wkts == 1 else "S"]
+
+func open_setup():
+	m.title_panel.visible = false
+	m.state = m.FLOWMENU
+	panel_setup.visible = true
+	panel_toss.visible = false
+	panel_info.visible = false
+	print("[flow] setup screen")
+
+func _on_practice():
+	mode = "practice"
+	panel_setup.visible = false
+	m.sfx("tap", -10.0)
+	begin_practice()
+
+func _on_play_match():
+	mode = "match"
+	m.sfx("tap", -10.0)
+	panel_setup.visible = false
+	open_toss()
+
+# ---------- toss ----------
+func _build_toss():
+	panel_toss = Control.new()
+	panel_toss.set_anchors_preset(Control.PRESET_FULL_RECT)
+	panel_toss.visible = false
+	root.add_child(panel_toss)
+	var dim = ColorRect.new()
+	dim.color = Color(0.14, 0.08, 0.20, 0.45)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	panel_toss.add_child(dim)
+	var bx = _box(panel_toss, 520, 380, 30)
+	var v = _vbox(bx)
+	toss_title = _center(_lbl("TOSS TIME", 38, m.COL.gold, v))
+	toss_sub = _center(_lbl("Sun Chasers vs Monsoon Strikers. Call it!", 17, m.COL.cream, v))
+	coin = _center(_lbl("(  )", 64, m.COL.gold, v))
+	coin.pivot_offset = Vector2(40, 40)
+	call_row = HBoxContainer.new()
+	call_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	call_row.add_theme_constant_override("separation", 16)
+	v.add_child(call_row)
+	_btn(call_row, "HEADS", 24, 170, 54, func(): _flip(true))
+	_btn(call_row, "TAILS", 24, 170, 54, func(): _flip(false), m.COL.plum)
+	toss_row = HBoxContainer.new()
+	toss_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	toss_row.add_theme_constant_override("separation", 16)
+	toss_row.visible = false
+	v.add_child(toss_row)
+	_btn(toss_row, "BAT FIRST", 22, 190, 54, func(): _choose(true))
+	_btn(toss_row, "BOWL FIRST", 22, 190, 54, func(): _choose(false), m.COL.plum)
+	cont_btn = _btn(v, "CONTINUE", 22, 220, 50, func(): _choose(user_bats_first), Color(0.85, 0.50, 0.12))
+	cont_btn.visible = false
+
+func open_toss():
+	panel_toss.visible = true
+	call_row.visible = true
+	toss_row.visible = false
+	cont_btn.visible = false
+	toss_title.text = "TOSS TIME"
+	toss_sub.text = "Sun Chasers vs Monsoon Strikers. Call it!"
+	coin.text = "(  )"
+	coin.scale = Vector2.ONE
+	m.state = m.FLOWMENU
+	print("[flow] toss screen")
+
+func _flip(call_heads: bool):
+	call_row.visible = false
+	m.sfx("tap", -10.0)
+	toss_sub.text = "You called %s..." % ("HEADS" if call_heads else "TAILS")
+	var heads = m.rng.randf() < 0.5
+	var tw = create_tween()
+	for i in range(6):
+		tw.tween_property(coin, "scale:x", -1.0, 0.11)
+		tw.tween_property(coin, "scale:x", 1.0, 0.11)
+	tw.tween_callback(func():
+		coin.scale = Vector2.ONE
+		coin.text = "HEADS" if heads else "TAILS"
+		user_won_toss = (heads == call_heads)
+		m.sfx("cheer" if user_won_toss else "ooh", -10.0)
+		if user_won_toss:
+			toss_title.text = "YOU WON THE TOSS"
+			toss_sub.text = "Pick your innings"
+			toss_row.visible = true
+		else:
+			var ai_bats = m.rng.randf() < 0.5
+			user_bats_first = not ai_bats
+			toss_title.text = "MONSOON STRIKERS WON"
+			toss_sub.text = "They chose to %s first, so you %s first." % ["bat" if ai_bats else "bowl", "bowl" if ai_bats else "bat"]
+			cont_btn.visible = true
+		print("[flow] toss: heads=%s called=%s user_won=%s" % [heads, call_heads, user_won_toss]))
+
+func _choose(bat_first: bool):
+	user_bats_first = bat_first
+	panel_toss.visible = false
+	m.sfx("tap", -10.0)
+	print("[flow] user bats first: %s" % bat_first)
+	launch_match()
+
+func force_defaults(bat_first := true):
+	# used by the --auto test path and rematch-less starts
+	mode = "match"
+	user_bats_first = bat_first
+
+# ---------- info card ----------
+func _build_info():
+	panel_info = Control.new()
+	panel_info.set_anchors_preset(Control.PRESET_FULL_RECT)
+	panel_info.visible = false
+	root.add_child(panel_info)
+	var dim = ColorRect.new()
+	dim.color = Color(0.14, 0.08, 0.20, 0.45)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	panel_info.add_child(dim)
+	var bx = _box(panel_info, 480, 260, 80)
+	var v = _vbox(bx)
+	info_title = _center(_lbl("", 30, m.COL.gold, v))
+	info_body = _center(_lbl("", 20, m.COL.cream, v))
+	_btn(v, "START BATTING", 24, 240, 52, _on_info_go, Color(0.85, 0.50, 0.12))
+
+func _on_info_go():
+	panel_info.visible = false
+	m.sfx("tap", -10.0)
+	m.begin_innings()
+
+# ---------- match launch ----------
+func _apply_limits():
+	m.TOTAL_BALLS = OVERS_CHOICES[overs_i] * 6
+	m.TOTAL_WICKETS = wkts
+
+func launch_match():
+	_apply_limits()
+	chasing = false
+	chase_target = 0
+	target_lbl.visible = false
+	prac_lbl.visible = false
+	tip_lbl.visible = false
+	if user_bats_first:
+		m.begin_innings()
+		return
+	# AI bats first (simulated). The user bats second and chases its total.
+	var res = sim_ai_innings()
+	ai_first_runs = res[0]
+	ai_first_wkts = res[1]
+	ai_first_balls = res[2]
+	chasing = true
+	chase_target = ai_first_runs + 1
+	info_title.text = "MONSOON STRIKERS %d/%d" % [ai_first_runs, ai_first_wkts]
+	info_body.text = "(%s)\nTARGET %d to win off %d balls" % [m.over_text(ai_first_balls), chase_target, m.TOTAL_BALLS]
+	if m.auto_play:
+		_on_info_go()
+		return
+	panel_info.visible = true
+	m.state = m.FLOWMENU
+	print("[flow] AI first innings %d/%d off %d, target %d" % [ai_first_runs, ai_first_wkts, ai_first_balls, chase_target])
+
+# simulated AI innings, standard ball-by-ball weights with steady aggression
+func sim_ai_innings() -> Array:
+	var r = 0
+	var w = 0
+	var b = 0
+	var skills = [1.0, 0.88, 0.72, 0.55, 0.45]
+	while b < m.TOTAL_BALLS and w < m.TOTAL_WICKETS:
+		b += 1
+		var skill = skills[min(w, skills.size() - 1)]
+		var aggr = clamp(0.35 + 0.04 * (b - 1) / max(1.0, m.TOTAL_BALLS / 6.0), 0.2, 0.85)
+		var wt = [
+			max(0.34 - 0.18 * aggr * skill, 0.06),
+			0.28,
+			0.09,
+			0.05 + 0.12 * aggr * skill,
+			0.02 + 0.10 * aggr * skill,
+			0.07 + 0.13 * aggr * (1.25 - skill),
+		]
+		var tot = 0.0
+		for x in wt:
+			tot += x
+		var roll = m.rng.randf() * tot
+		var acc = 0.0
+		var pick = 0
+		for i in range(wt.size()):
+			acc += wt[i]
+			if roll <= acc:
+				pick = i
+				break
+		match pick:
+			1: r += 1
+			2: r += 2
+			3: r += 4
+			4: r += 6
+			5: w += 1
+	return [r, w, b]
+
+# ---------- during the user's innings ----------
+func update_target_hud():
+	if mode == "practice":
+		target_lbl.visible = false
+		return
+	if chasing:
+		var need = max(0, chase_target - m.runs)
+		var left = m.TOTAL_BALLS - m.balls
+		target_lbl.text = "TARGET %d   NEED %d OFF %d" % [chase_target, need, left]
+		target_lbl.visible = true
+	else:
+		target_lbl.visible = false
+
+func innings_done() -> bool:
+	# called from main.next_ball to decide whether the user's innings is over
+	if mode == "practice":
+		return m.balls >= PRACTICE_BALLS
+	if chasing and m.runs >= chase_target:
+		return true
+	return m.balls >= m.TOTAL_BALLS or m.wickets >= m.TOTAL_WICKETS
+
+# ---------- practice tutorial ----------
+func begin_practice():
+	chasing = false
+	prac_best = 0
+	prac_shots = 0
+	m.TOTAL_BALLS = PRACTICE_BALLS
+	m.TOTAL_WICKETS = 99
+	prac_lbl.visible = true
+	_update_prac()
+	m.begin_innings()
+
+func tip_for_ball(b: int) -> String:
+	if b <= 1: return "STEP 1 OF 3: tap SWING when the marker reaches green"
+	if b <= 3: return "STEP 2 OF 3: swipe left or right to place the shot"
+	return "STEP 3 OF 3: swipe long to loft it for a SIX"
+
+func on_ball_start(b: int):
+	if mode == "practice":
+		tip_lbl.text = tip_for_ball(b)
+		tip_lbl.visible = true
+		_update_prac()
+	else:
+		tip_lbl.visible = false
+
+func on_ball_end(r: int, wicket: bool):
+	if mode != "practice":
+		return
+	prac_shots += 1
+	prac_best = max(prac_best, r)
+	_update_prac()
+
+func _update_prac():
+	prac_lbl.text = "PRACTICE\nSHOTS %d/%d  BEST %s" % [prac_shots, PRACTICE_BALLS, "-" if prac_best == 0 else str(prac_best)]
+
+func hide_hud():
+	target_lbl.visible = false
+	tip_lbl.visible = false
+	prac_lbl.visible = false
