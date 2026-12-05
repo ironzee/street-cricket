@@ -759,11 +759,27 @@ func make_roof_texture() -> ImageTexture:
 			var r = COL.roof.r * g
 			var gg = COL.roof.g * g
 			var b = COL.roof.b * g
-			var p = fract2(sin((x / 18) * 7.7 + (y / 18) * 3.1) * 24634.63)
-			if p > 0.82:
-				r *= 0.88
-				gg *= 0.88
-				b *= 0.88
+			# worn concrete: soft blotches, slab seams, hairline cracks, stains
+			var bl = 0.5 + 0.25 * sin(wx * 0.37 + sin(wz * 0.23) * 2.0) + 0.25 * sin(wz * 0.51 - wx * 0.19 + 1.3)
+			var tone = 0.88 + 0.16 * bl
+			r *= tone
+			gg *= tone
+			b *= tone
+			var seam = abs(fmod(wx + 22.0, 5.5) - 2.75) > 2.68 or abs(fmod(wz + 22.0, 5.5) - 2.75) > 2.68
+			if seam:
+				r *= 0.80
+				gg *= 0.80
+				b *= 0.80
+			var cr = abs(sin(wx * 1.1 + sin(wz * 0.8 + 1.0) * 2.4 + wz * 0.35))
+			if cr < 0.035 and bl > 0.35:
+				r *= 0.62
+				gg *= 0.62
+				b *= 0.64
+			var st = sin(wx * 0.8 + 2.0) * sin(wz * 0.6 - 1.0)
+			if st > 0.8:
+				r *= 0.86
+				gg *= 0.84
+				b *= 0.82
 			# worn concrete pitch strip between the two stump ends, lighter than the brick floor
 			if abs(wx) < 1.55 and wz > -8.4 and wz < 8.8:
 				var edge = clamp((1.55 - abs(wx)) / 0.35, 0.0, 1.0)
@@ -807,6 +823,23 @@ func build_roof():
 	parapet_nodes.append(add_box(self, Vector3(43, PARAPET_H, 1), Vector3(0, PARAPET_H / 2.0, ROOF_HALF + 0.5), COL.parapet))
 	parapet_nodes.append(add_box(self, Vector3(1, PARAPET_H, 43), Vector3(-ROOF_HALF - 0.5, PARAPET_H / 2.0, 0), COL.parapet))
 	parapet_nodes.append(add_box(self, Vector3(1, PARAPET_H, 43), Vector3(ROOF_HALF + 0.5, PARAPET_H / 2.0, 0), COL.parapet))
+	# lighter cap strip on top of each wall
+	var capc = Color(0.80, 0.76, 0.70)
+	add_box(self, Vector3(44, 0.12, 1.25), Vector3(0, PARAPET_H + 0.06, -ROOF_HALF - 0.5), capc)
+	add_box(self, Vector3(44, 0.12, 1.25), Vector3(0, PARAPET_H + 0.06, ROOF_HALF + 0.5), capc)
+	add_box(self, Vector3(1.25, 0.12, 44), Vector3(-ROOF_HALF - 0.5, PARAPET_H + 0.06, 0), capc)
+	add_box(self, Vector3(1.25, 0.12, 44), Vector3(ROOF_HALF + 0.5, PARAPET_H + 0.06, 0), capc)
+	# big leafy plants in terracotta pots at the back wall corners and mid
+	for px in [-17.5, -9.0, 9.5, 17.5]:
+		var pp = Vector3(px, 0, -ROOF_HALF + 1.3)
+		add_cyl(self, 0.55, 0.9, pp + Vector3(0, 0.45, 0), Color(0.72, 0.38, 0.24))
+		add_cyl(self, 0.60, 0.12, pp + Vector3(0, 0.92, 0), Color(0.66, 0.34, 0.22))
+		for j in range(9):
+			var a = j * 0.7 + px
+			var lp = pp + Vector3(cos(a) * 0.45, 1.3 + (j % 3) * 0.32, sin(a) * 0.4)
+			var lf = add_sphere(self, 0.42, lp, Color(0.20 + 0.08 * (j % 3), 0.46 + 0.06 * (j % 2), 0.22), true)
+			lf.scale = Vector3(1.0, 1.5, 0.55)
+			lf.rotation = Vector3(0, a, 0.5 * cos(a))
 
 func build_stumps(base: Vector3):
 	for dx in [-0.18, 0.0, 0.18]:
