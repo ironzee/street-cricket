@@ -47,7 +47,7 @@ var rng = RandomNumberGenerator.new()
 var font: Font = null
 
 var cam: Camera3D
-var cam_base := Vector3(0, 7.2, 15.5)
+var cam_base := Vector3(-2.2, 3.4, 11.5)
 var batter: Node3D
 var bat_pivot: Node3D
 var bowler: Node3D
@@ -219,9 +219,9 @@ func build_world():
 	build_props()
 	cam = Camera3D.new()
 	cam.position = cam_base
-	cam.fov = 55
+	cam.fov = 62
 	add_child(cam)
-	cam.look_at(Vector3(0, 0.6, -4), Vector3.UP)
+	cam.look_at(Vector3(0.4, 1.2, -4), Vector3.UP)
 	build_stumps(Vector3(0, 0, Z_STUMPS))
 	build_stumps(Vector3(0, 0, -8.6))
 	batter = build_kid(COL.teal, true)
@@ -454,7 +454,7 @@ func build_hud():
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(root)
 	var sp = pill(root)
-	sp.position = Vector2(100, 10)
+	sp.position = Vector2(12, 10)
 	var vb = VBoxContainer.new()
 	sp.add_child(vb)
 	hud_score = label("SUN CHASERS  0/0", 26, COL.cream, vb)
@@ -465,19 +465,20 @@ func build_hud():
 	pb.text = "II"
 	if font: pb.add_theme_font_override("font", font)
 	pb.add_theme_font_size_override("font_size", 20)
-	pb.position = Vector2(424, 12)
+	pb.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	pb.position = Vector2(-60, 12)
 	pb.size = Vector2(44, 40)
 	pb.pressed.connect(_on_pause)
 	root.add_child(pb)
 	hud_callout = label("", 52, COL.gold, root)
 	hud_callout.set_anchors_preset(Control.PRESET_CENTER)
-	hud_callout.position = Vector2(-240, -140)
+	hud_callout.position = Vector2(-240, -150)
 	hud_callout.size = Vector2(480, 80)
 	hud_callout.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hud_callout.modulate.a = 0.0
 	hud_timing = label("", 20, COL.cream, root)
 	hud_timing.set_anchors_preset(Control.PRESET_CENTER)
-	hud_timing.position = Vector2(-240, -60)
+	hud_timing.position = Vector2(-240, -80)
 	hud_timing.size = Vector2(480, 40)
 	hud_timing.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hud_timing.modulate.a = 0.0
@@ -489,7 +490,7 @@ func build_hud():
 	chase_ticker.visible = false
 	var aim_box = HBoxContainer.new()
 	aim_box.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	aim_box.position = Vector2(-120, -64)
+	aim_box.position = Vector2(-120, -40)
 	aim_box.add_theme_constant_override("separation", 14)
 	root.add_child(aim_box)
 	for t in ["<<", "<", "^", ">", ">>"]:
@@ -501,7 +502,7 @@ func build_hud():
 	if font: sb2.add_theme_font_override("font", font)
 	sb2.add_theme_font_size_override("font_size", 22)
 	sb2.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	sb2.position = Vector2(-150, -130)
+	sb2.position = Vector2(-150, -110)
 	sb2.size = Vector2(130, 76)
 	sb2.pressed.connect(_on_swing)
 	root.add_child(sb2)
@@ -510,7 +511,7 @@ func build_hud():
 	if font: btn_loft.add_theme_font_override("font", font)
 	btn_loft.add_theme_font_size_override("font_size", 18)
 	btn_loft.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	btn_loft.position = Vector2(20, -120)
+	btn_loft.position = Vector2(20, -100)
 	btn_loft.size = Vector2(100, 60)
 	btn_loft.toggle_mode = true
 	btn_loft.toggled.connect(func(on): loft = on)
@@ -538,8 +539,8 @@ func build_hud():
 	rsb.bg_color = Color(0.14, 0.08, 0.20, 0.85)
 	result_panel.add_theme_stylebox_override("panel", rsb)
 	result_panel.set_anchors_preset(Control.PRESET_CENTER)
-	result_panel.position = Vector2(-190, -180)
-	result_panel.size = Vector2(380, 360)
+	result_panel.position = Vector2(-190, -170)
+	result_panel.size = Vector2(380, 340)
 	result_panel.visible = false
 	root.add_child(result_panel)
 	var rv = VBoxContainer.new()
@@ -562,7 +563,7 @@ func build_hud():
 	psb.bg_color = Color(0.14, 0.08, 0.20, 0.85)
 	pause_panel.add_theme_stylebox_override("panel", psb)
 	pause_panel.set_anchors_preset(Control.PRESET_CENTER)
-	pause_panel.position = Vector2(-150, -120)
+	pause_panel.position = Vector2(-150, -110)
 	pause_panel.size = Vector2(300, 240)
 	pause_panel.visible = false
 	root.add_child(pause_panel)
