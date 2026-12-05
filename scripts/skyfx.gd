@@ -82,13 +82,13 @@ func _build_birds():
 		b.add_child(l)
 		var s = rng.randf_range(0.9, 1.7)
 		b.scale = Vector3(s, s, s)
-		b.position = Vector3(rng.randf_range(-40, 40), rng.randf_range(30, 54), rng.randf_range(-100, -90))
+		b.position = Vector3(rng.randf_range(-40, 40), rng.randf_range(22, 40), rng.randf_range(-100, -90))
 		add_child(b)
 		birds.append({"n": b, "r": r, "l": l, "ph": rng.randf() * 6.28, "sp": rng.randf_range(2.0, 3.6), "fl": rng.randf_range(5.0, 8.0)})
 
 func _build_kites():
 	var cols = [Color(0.95, 0.30, 0.35), Color(0.98, 0.80, 0.25), Color(0.30, 0.75, 0.85), Color(0.55, 0.35, 0.80)]
-	var pos = [Vector3(-34, 41, -96), Vector3(22, 47, -98), Vector3(44, 36, -94), Vector3(-8, 52, -99)]
+	var pos = [Vector3(-34, 30, -96), Vector3(22, 38, -98), Vector3(44, 26, -94), Vector3(-8, 42, -99)]
 	for i in range(4):
 		var k = Node3D.new()
 		var body = MeshInstance3D.new()

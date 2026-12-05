@@ -64,7 +64,7 @@ var font: Font = null
 var cam: Camera3D
 var cam_base := Vector3(-2.4, 4.8, 18.6)
 const BAT_FOV = 64.0
-const BAT_LOOK = Vector3(0.4, 1.0, -4.0)
+const BAT_LOOK = Vector3(0.4, 3.0, -4.0)
 var batter: Node3D
 var bat_pivot: Node3D
 var bowler: Node3D
@@ -468,7 +468,7 @@ func build_skyline():
 		var x = -110.0
 		while x < 110.0:
 			var w = rng.randf_range(4.0, 9.0)
-			var h = [rng.randf_range(16.0, 34.0), rng.randf_range(12.0, 28.0), rng.randf_range(8.0, 22.0), rng.randf_range(5.0, 14.0)][row]
+			var h = [rng.randf_range(16.0, 34.0) * 0.5, rng.randf_range(12.0, 28.0) * 0.5, rng.randf_range(8.0, 22.0) * 0.5, rng.randf_range(5.0, 14.0) * 0.6][row]  # lower skyline: the sky reads big
 			var bcol = tints[rng.randi() % tints.size()].darkened([0.35, 0.24, 0.12, 0.0][row])
 			add_box(self, Vector3(w, h, 4), Vector3(x + w / 2.0, h / 2.0, z), bcol)
 			if rng.randf() < 0.45:
@@ -483,7 +483,7 @@ func build_skyline():
 				win_nodes.append(wb)
 			x += w + rng.randf_range(0.5, 2.5)
 	for sx in [-30.0, 30.0]:
-		var h = rng.randf_range(7.0, 10.0)
+		var h = rng.randf_range(5.0, 7.0)
 		add_box(self, Vector3(8, h, 10), Vector3(sx, h / 2.0, -10), COL.skyline_near)
 
 func fract2(f: float) -> float:
