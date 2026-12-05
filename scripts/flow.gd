@@ -307,6 +307,7 @@ func _apply_limits():
 	m.TOTAL_WICKETS = wkts
 
 func launch_match():
+	super_over = false
 	_apply_limits()
 	chasing = false
 	chase_target = 0
@@ -346,8 +347,11 @@ func sim_ai_innings() -> Array:
 	var skills = [1.0, 0.88, 0.72, 0.55, 0.45]
 	while b < m.TOTAL_BALLS and w < m.TOTAL_WICKETS:
 		b += 1
-		var skill = skills[min(w, skills.size() - 1)]
-		var aggr = clamp(0.35 + 0.04 * (b - 1) / max(1.0, m.TOTAL_BALLS / 6.0), 0.2, 0.85)
+		var skill = skills[min(w, skills.size() - 1)] * m.ex.ai_mult()
+		# smarter: steady start, pushes harder in the last third and when wickets are in hand
+		var late = 0.25 if b > m.TOTAL_BALLS * 2 / 3 else 0.0
+		var hand = 0.10 * float(m.TOTAL_WICKETS - w) / float(max(m.TOTAL_WICKETS, 1))
+		var aggr = clamp(0.30 + late + hand, 0.2, 0.9)
 		var wt = [
 			max(0.34 - 0.18 * aggr * skill, 0.06),
 			0.28,
@@ -398,6 +402,7 @@ func innings_done() -> bool:
 
 # ---------- practice tutorial ----------
 func begin_practice():
+	super_over = false
 	chasing = false
 	prac_best = 0
 	prac_shots = 0
@@ -443,3 +448,18 @@ func set_free_hit(on: bool):
 		fh_lbl.size = Vector2(480, 26)
 		fh_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	fh_lbl.visible = on
+
+# ---------- super over (tied scores) ----------
+var super_over = false
+
+func start_super_over():
+	super_over = true
+	chasing = false
+	m.state = m.FLOWMENU
+	m.TOTAL_BALLS = 6
+	m.TOTAL_WICKETS = 2
+	m.show_callout("TIE! SUPER OVER", m.COL.gold)
+	m.sfx("whistle", -6.0)
+	print("[flow] scores tied, super over (6 balls, 2 wickets)")
+	await get_tree().create_timer(0.3 if m.fast else 2.2).timeout
+	m.begin_innings()

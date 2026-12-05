@@ -3,6 +3,7 @@ extends Node
 # Hooks live in main.gd (end_ball, _ready). Visual-only here, no scoring logic.
 
 var m
+const U = preload("res://scripts/ui_util.gd")
 const SKINS = [Color(0.78, 0.55, 0.38), Color(0.62, 0.42, 0.28), Color(0.88, 0.68, 0.50), Color(0.50, 0.33, 0.22), Color(0.72, 0.50, 0.34), Color(0.93, 0.74, 0.58)]
 const HAIRS = [Color(0.10, 0.07, 0.06), Color(0.25, 0.14, 0.08), Color(0.05, 0.04, 0.04), Color(0.35, 0.22, 0.10)]
 const SIZES = [1.0, 0.9, 1.08, 0.95, 1.04, 0.88]
@@ -66,3 +67,355 @@ func react(kind: String):
 		"run":
 			m.sfx("clap", -16.0, 1.2)
 	print("[extras] reaction %s" % kind)
+
+# ---------- difficulty ----------
+const DIFFS = ["EASY", "NORMAL", "HARD"]
+const WINDOW_MULT = [1.35, 1.0, 0.8]      # timing window scale
+const CATCH_MULT = [0.7, 1.0, 1.2]        # fielders hold more catches on hard
+const PACE_MULT = [1.12, 1.0, 0.9]        # delivery flight time scale (smaller = faster)
+var diff_i = 1
+var diff_btn: Button
+
+func window_mult() -> float:
+	return WINDOW_MULT[diff_i]
+
+func add_difficulty_button(parent: Control):
+	diff_btn = Button.new()
+	if m.font: diff_btn.add_theme_font_override("font", m.font)
+	diff_btn.add_theme_font_size_override("font_size", 18)
+	diff_btn.add_theme_color_override("font_color", Color.WHITE)
+	diff_btn.position = Vector2(327, 430)
+	diff_btn.size = Vector2(200, 40)
+	var sb = StyleBoxFlat.new()
+	sb.bg_color = Color(0.38, 0.22, 0.45)
+	sb.set_corner_radius_all(10)
+	sb.border_color = Color(0.97, 0.92, 0.80)
+	sb.set_border_width_all(2)
+	diff_btn.add_theme_stylebox_override("normal", sb)
+	diff_btn.add_theme_stylebox_override("hover", sb)
+	diff_btn.add_theme_stylebox_override("pressed", sb)
+	diff_btn.pressed.connect(cycle_difficulty)
+	parent.add_child(diff_btn)
+	_refresh_diff()
+
+func cycle_difficulty():
+	diff_i = (diff_i + 1) % DIFFS.size()
+	_refresh_diff()
+	m.sfx("tap", -12.0)
+
+func _refresh_diff():
+	if diff_btn:
+		diff_btn.text = "LEVEL: " + DIFFS[diff_i]
+
+func set_difficulty(name: String):
+	var i = DIFFS.find(name.to_upper())
+	if i >= 0:
+		diff_i = i
+		_refresh_diff()
+
+func catch_prob(base: float, ball_speed: float) -> float:
+	# faster hits are harder to hold
+	return clamp(base * CATCH_MULT[diff_i] - 0.004 * max(ball_speed - 14.0, 0.0), 0.15, 0.97)
+
+func on_drop():
+	m.show_callout("DROPPED!", m.COL.gold)
+	m.sfx("ooh", -8.0)
+	print("[extras] catch dropped")
+
+# ---------- pitch variety ----------
+var pending_turn = 0.0
+
+func pick_delivery() -> Dictionary:
+	# practice stays plain. Hard difficulty mixes in more variation.
+	if m.flow.mode == "practice":
+		return {"name": "", "pace": PACE_MULT[1], "turn": 0.0}
+	var r = m.rng.randf()
+	var spin_p = [0.10, 0.18, 0.26][diff_i]
+	var seam_p = [0.08, 0.14, 0.20][diff_i]
+	var pace_p = [0.10, 0.14, 0.18][diff_i]
+	var d = {"name": "", "pace": PACE_MULT[diff_i], "turn": 0.0}
+	var sgn = 1.0 if m.rng.randf() < 0.5 else -1.0
+	if r < spin_p:
+		d.name = "SPIN"
+		d.pace = PACE_MULT[diff_i] * 1.18
+		d.turn = sgn * m.rng.randf_range(2.0, 3.6)
+	elif r < spin_p + seam_p:
+		d.name = "SEAM"
+		d.turn = sgn * m.rng.randf_range(0.9, 1.7)
+	elif r < spin_p + seam_p + pace_p:
+		d.name = "FAST"
+		d.pace = PACE_MULT[diff_i] * 0.82
+	pending_turn = d.turn
+	if d.name != "":
+		m.show_timing(d.name + " BALL")
+	return d
+
+func apply_bounce_turn():
+	if pending_turn != 0.0:
+		m.ball_vel.x += pending_turn
+		pending_turn = 0.0
+
+# ---------- scorecard ----------
+var c_balls = 0
+var c_dots = 0
+var c_runs_bat = 0
+var c_extras = 0
+var c_wides = 0
+var c_nb = 0
+var c_boundary_runs = 0
+
+func reset_card():
+	c_balls = 0
+	c_dots = 0
+	c_runs_bat = 0
+	c_extras = 0
+	c_wides = 0
+	c_nb = 0
+	c_boundary_runs = 0
+	pending_turn = 0.0
+
+func record(r: int, legal: bool, extra: int, wicket: bool, wide: bool, noball: bool):
+	c_runs_bat += r
+	c_extras += extra
+	if wide: c_wides += 1
+	if noball: c_nb += 1
+	if legal or noball:
+		# batter faces legal balls and no-balls, not wides
+		c_balls += 1
+		if r == 0 and not wicket:
+			c_dots += 1
+	if r == 4 or r == 6:
+		c_boundary_runs += r
+
+func scorecard_text() -> String:
+	var sr = 0.0
+	if c_balls > 0:
+		sr = 100.0 * c_runs_bat / c_balls
+	return "BALLS %d   DOTS %d   STRIKE RATE %d\nBOUNDARY RUNS %d   EXTRAS %d (W%d NB%d)\nLEVEL: %s" % [c_balls, c_dots, int(sr), c_boundary_runs, c_extras, c_wides, c_nb, DIFFS[diff_i]]
+
+# ---------- fielding positions + smarter field (adapts to where the user hits) ----------
+const EXTRA_SPOTS = [Vector3(-16, 0, -6), Vector3(16, 0, -7), Vector3(-9.5, 0, 9.0), Vector3(10, 0, 8.5)]
+const FIELD_N = [0, 2, 4]               # extra fielders by difficulty
+var base_f: Array = []
+var extra_f: Array = []
+var hit_hist: Array = []                # recent hit angles (radians, 0 = straight, + = right)
+
+func build_extra_fielders():
+	base_f = m.fielders.duplicate()
+	for i in range(EXTRA_SPOTS.size()):
+		var f = m.build_kid(m.COL.rust if i % 2 == 0 else m.COL.blue, i % 2 == 1)
+		f.position = EXTRA_SPOTS[i]
+		f.set_meta("home", EXTRA_SPOTS[i])
+		m.add_child(f)
+		f.look_at(Vector3(0, 0, 6), Vector3.UP)
+		f.scale *= SIZES[(i + 3) % SIZES.size()]
+		_tint(f, SKINS[(i * 3 + 2) % SKINS.size()], HAIRS[(i + 1) % HAIRS.size()], [0.1, -0.1][i % 2])
+		f.visible = false
+		extra_f.append(f)
+
+func apply_field():
+	# called at the start of every innings: choose how many fielders by level
+	var n = FIELD_N[diff_i]
+	var active = base_f.duplicate()
+	for i in range(extra_f.size()):
+		var on = i < n
+		extra_f[i].visible = on
+		if on:
+			active.append(extra_f[i])
+			extra_f[i].set_meta("home", EXTRA_SPOTS[i])
+	m.fielders = active
+	m.fielder_home.clear()
+	for f in active:
+		m.fielder_home.append(f.get_meta("home") if f.has_meta("home") else f.position)
+	hit_hist.clear()
+	print("[extras] field set: %d fielders (%s)" % [active.size(), DIFFS[diff_i]])
+
+func adapt_field():
+	# smarter opponent: once the user favors a side, extra fielders slide toward it (hard/normal only)
+	if diff_i == 0 or hit_hist.size() < 2:
+		return
+	var avg = 0.0
+	for a in hit_hist:
+		avg += a
+	avg /= hit_hist.size()
+	var side = clamp(avg / 0.9, -1.0, 1.0)
+	var changed = false
+	for i in range(extra_f.size()):
+		var f = extra_f[i]
+		if not f.visible:
+			continue
+		var base_pos: Vector3 = EXTRA_SPOTS[i]
+		# pull toward the favored side, capped inside the roof
+		var nx = clamp(base_pos.x + side * 14.0 * (1.0 if i < 2 else 0.5) * (1.0 if base_pos.x * side > 0 else 0.0) + side * 4.0, -17.0, 17.0)
+		f.set_meta("home", Vector3(nx, 0, base_pos.z))
+		changed = true
+	if changed:
+		m.fielder_home.clear()
+		for f in m.fielders:
+			m.fielder_home.append(f.get_meta("home") if f.has_meta("home") else f.position)
+		print("[extras] field adapts toward side %.2f" % side)
+
+# ---------- wagon wheel + over summary ----------
+var shots: Array = []        # {a: angle, d: dist 0..1, r: runs, w: wicket}
+var over_tokens: Array = []  # one array of strings per over
+var cur_over: Array = []
+var legal_in_over = 0
+var sum_layer: CanvasLayer
+var wheel: Control
+var over_label: Label
+var wheel_title: Label
+var over_panel: Panel
+
+func reset_summary():
+	shots.clear()
+	over_tokens.clear()
+	cur_over = []
+	legal_in_over = 0
+	hit_hist.clear()
+	hide_summary()
+
+func record_ball_token(r: int, legal: bool, wicket: bool, wide: bool, noball: bool):
+	var tok = "."
+	if wicket: tok = "W"
+	elif wide: tok = "Wd"
+	elif noball: tok = "Nb" + (str(r) if r > 0 else "")
+	elif r > 0: tok = str(r)
+	cur_over.append(tok)
+	if legal:
+		legal_in_over += 1
+		if legal_in_over >= 6:
+			over_tokens.append(cur_over)
+			cur_over = []
+			legal_in_over = 0
+
+func record_shot(r: int, wicket: bool, pos: Vector3):
+	var dx = pos.x
+	var dz = pos.z - m.Z_CONTACT
+	var ang = atan2(dx, -dz)
+	var dist = clamp(Vector2(dx, dz).length() / 20.0, 0.1, 1.0)
+	if r >= 4:
+		dist = 1.0
+	shots.append({"a": ang, "d": dist, "r": r, "w": wicket})
+	if r > 0:
+		hit_hist.append(ang)
+		if hit_hist.size() > 4:
+			hit_hist.pop_front()
+
+func _all_overs() -> Array:
+	var a = over_tokens.duplicate()
+	if cur_over.size() > 0:
+		a.append(cur_over)
+	return a
+
+func show_summary():
+	U.load_fonts()
+	if sum_layer == null:
+		sum_layer = CanvasLayer.new()
+		sum_layer.layer = 8
+		add_child(sum_layer)
+		var sum_root = Control.new()
+		sum_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+		sum_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sum_layer.add_child(sum_root)
+		wheel = Control.new()
+		wheel.position = Vector2(8, 150)
+		wheel.size = Vector2(205, 220)
+		wheel.draw.connect(_draw_wheel)
+		wheel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sum_root.add_child(wheel)
+		wheel_title = Label.new()
+		wheel_title.text = "WAGON WHEEL"
+		wheel_title.add_theme_font_override("font", U.F_HEAD)
+		wheel_title.add_theme_font_size_override("font_size", 13)
+		wheel_title.add_theme_color_override("font_color", Color(0.99, 0.94, 0.82))
+		wheel_title.position = Vector2(0, 5)
+		wheel_title.size = Vector2(205, 20)
+		wheel_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		wheel.add_child(wheel_title)
+		over_panel = Panel.new()
+		over_panel.add_theme_stylebox_override("panel", U.sbox(Color(0.98, 0.93, 0.82), Color(0.10, 0.42, 0.42), 16, 4))
+		over_panel.position = Vector2(640, 120)
+		over_panel.size = Vector2(206, 240)
+		over_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sum_root.add_child(over_panel)
+		var oh = Panel.new()
+		oh.add_theme_stylebox_override("panel", U.sbox(Color(0.10, 0.42, 0.42), Color(0.10, 0.42, 0.42), 12, 0))
+		oh.position = Vector2(0, 0)
+		oh.size = Vector2(206, 28)
+		oh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		over_panel.add_child(oh)
+		var ot = Label.new()
+		ot.text = "OVER BY OVER"
+		ot.add_theme_font_override("font", U.F_HEAD)
+		ot.add_theme_font_size_override("font_size", 13)
+		ot.add_theme_color_override("font_color", Color(0.99, 0.94, 0.82))
+		ot.size = Vector2(206, 28)
+		ot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		ot.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		oh.add_child(ot)
+		over_label = Label.new()
+		over_label.add_theme_font_override("font", U.F_BODY)
+		over_label.add_theme_font_size_override("font_size", 15)
+		over_label.add_theme_color_override("font_color", Color(0.09, 0.16, 0.20))
+		over_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		over_label.position = Vector2(654, 150)
+		over_label.size = Vector2(180, 204)
+		sum_root.add_child(over_label)
+	var txt = ""
+	var i = 1
+	for ov in _all_overs():
+		var tot = 0
+		var line = ""
+		for t in ov:
+			line += t + " "
+			if t == "Wd":
+				tot += 1
+			elif t.is_valid_int():
+				tot += t.to_int()
+			elif t.begins_with("Nb"):
+				tot += 1 + (t.substr(2).to_int() if t.length() > 2 else 0)
+		txt += "OV %d (%d)\n%s\n\n" % [i, tot, line.strip_edges()]
+		i += 1
+	over_label.text = txt
+	wheel.visible = true
+	over_label.visible = true
+	over_panel.visible = true
+	wheel.queue_redraw()
+
+func hide_summary():
+	if wheel:
+		wheel.visible = false
+		over_label.visible = false
+		over_panel.visible = false
+
+func _draw_wheel():
+	var c = Vector2(102, 124)
+	var rad = 80.0
+	wheel.draw_style_box(U.sbox(Color(0.98, 0.93, 0.82), Color(0.10, 0.42, 0.42), 16, 4), Rect2(0, 0, 205, 220))
+	wheel.draw_style_box(U.sbox(Color(0.10, 0.42, 0.42), Color(0.10, 0.42, 0.42), 12, 0), Rect2(4, 4, 197, 24))
+	wheel.draw_circle(c, rad, Color(0.22, 0.58, 0.32))
+	wheel.draw_circle(c, rad * 0.55, Color(0.28, 0.65, 0.36))
+	wheel.draw_arc(c, rad * 0.55, 0, TAU, 40, Color(1, 1, 1, 0.35), 1.5)
+	wheel.draw_arc(c, rad, 0, TAU, 48, Color(0.99, 0.94, 0.82), 3.0)
+	wheel.draw_rect(Rect2(c + Vector2(-5, -16), Vector2(10, 32)), Color(0.87, 0.76, 0.55))
+	for s in shots:
+		var dir = Vector2(sin(s.a), -cos(s.a))
+		var col = Color(0.85, 0.2, 0.15) if s.w else (Color(1.0, 0.85, 0.2) if s.r == 6 else (Color(0.3, 0.95, 0.9) if s.r == 4 else (Color(1, 1, 1, 0.9) if s.r > 0 else Color(1, 1, 1, 0.35))))
+		wheel.draw_line(c, c + dir * rad * s.d, col, 3.5 if s.r >= 4 else 2.0, true)
+		if s.w:
+			wheel.draw_circle(c + dir * rad * s.d, 4.0, col)
+
+# ---------- AI scaling ----------
+const AI_MULT = [0.8, 1.0, 1.22]       # batting skill of the computer innings by level
+func ai_mult() -> float:
+	return AI_MULT[diff_i]
+
+# ---------- run-out chance on risky runs ----------
+func run_out_roll(r: int, note: String) -> bool:
+	if r < 2 or not (note == "fielded" or note == "runs"):
+		return false
+	var p = (0.08 if r == 2 else 0.22) * [0.6, 1.0, 1.4][diff_i]
+	var hit = m.rng.randf() < p or m.force_extra == "runout"
+	if hit:
+		print("[extras] run out on %d" % r)
+	return hit
