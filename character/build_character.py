@@ -14,7 +14,9 @@ def mat(name, rgb, rough=0.7):
     b.inputs['Roughness'].default_value = rough
     return m
 
-SKIN   = mat('skin', (0.87, 0.60, 0.42))
+SKIN   = mat('skin', (0.55, 0.34, 0.22))          # warm medium brown (sheet default)
+SKIN_L = mat('skin_light', (0.76, 0.52, 0.36))
+SKIN_D = mat('skin_deep', (0.38, 0.24, 0.15))
 TEAM1  = mat('team_primary', (0.05, 0.35, 0.42))    # teal torso (Sun Chasers)
 TEAM2  = mat('team_secondary', (0.93, 0.89, 0.78))  # cream sleeves
 PANTS  = mat('pants', (0.10, 0.12, 0.25))           # navy
@@ -50,6 +52,38 @@ def add_capsule(p1, p2, r, m, seg=12, name='part'):
     bpy.context.view_layer.objects.active = bpy.context.scene.objects.get(o.name)
     return o
 
+
+def add_limb(pts, radii, mat_ids, materials, seg=12, name='limb'):
+    """Smooth tube along pts with per-segment material ids."""
+    pts=[Vector(p) for p in pts]
+    verts=[]; faces=[]; midx=[]; rings=[]
+    n=len(pts)
+    for i in range(n):
+        p=pts[i]
+        if i==0: d=(pts[1]-p).normalized()
+        elif i==n-1: d=(p-pts[i-1]).normalized()
+        else: d=(pts[i+1]-pts[i-1]).normalized()
+        a=Vector((0,0,1)) if abs(d.z)<0.9 else Vector((1,0,0))
+        u=d.cross(a).normalized(); v=d.cross(u)
+        ring=[]
+        for j in range(seg):
+            ang=2*math.pi*j/seg
+            off=(u*math.cos(ang)+v*math.sin(ang))*radii[i]
+            verts.append(tuple(p+off)); ring.append(len(verts)-1)
+        rings.append(ring)
+    for i in range(n-1):
+        for j in range(seg):
+            faces.append((rings[i][j],rings[i][(j+1)%seg],rings[i+1][(j+1)%seg],rings[i+1][j]))
+            midx.append(mat_ids[i])
+    faces.append(tuple(reversed(rings[0]))); midx.append(mat_ids[0])
+    faces.append(tuple(rings[-1])); midx.append(mat_ids[-1])
+    me=bpy.data.meshes.new(name); me.from_pydata(verts,[],faces); me.update()
+    o=bpy.data.objects.new(name,me); bpy.context.scene.collection.objects.link(o)
+    for m in materials: o.data.materials.append(m)
+    for poly,mi in zip(o.data.polygons,midx): poly.material_index=mi
+    for p in o.data.polygons: p.use_smooth=True
+    return o
+
 def add_box(loc, scale, m, bevel=0.02, name='part'):
     bpy.ops.mesh.primitive_cube_add(location=loc)
     o = bpy.context.active_object; o.name = name
@@ -81,15 +115,21 @@ for sx in (1,-1):
 parts.append(add_capsule((0,0,0.55),(0,0,0.63),0.055, SKIN, 12, 'neck'))
 parts.append(add_sphere((0,0,0.47),(0.175,0.125,0.155), TEAM1, 18, 12, 'torso'))
 parts.append(add_sphere((0,0,0.335),(0.155,0.115,0.095), PANTS, 16, 10, 'hips'))
-# arms: cream raglan upper sleeve, skin forearm
+# arms: smooth tube, raglan sleeve (team2) to mid upper arm, skin below
+def lerp(a,b,t): return tuple(x+(y-x)*t for x,y in zip(a,b))
 for sx in (1,-1):
-    parts.append(add_capsule((0.165*sx,0,0.555),(0.265*sx,-0.005,0.435),0.048, TEAM2, 12, 'sleeve'))
-    parts.append(add_capsule((0.265*sx,-0.005,0.435),(0.30*sx,-0.01,0.33),0.038, SKIN, 12, 'forearm'))
-    parts.append(add_sphere((0.305*sx,-0.01,0.31),(0.045,0.04,0.05), SKIN, 12, 8, 'hand'))
-# legs + shoes
+    sh=(0.165*sx,0,0.555); el=(0.265*sx,-0.005,0.435); wr=(0.30*sx,-0.01,0.33)
+    pts=[sh, lerp(sh,el,0.5), lerp(sh,el,0.85), el, lerp(el,wr,0.55), wr]
+    rad=[0.055,0.052,0.047,0.042,0.037,0.033]
+    mid=[0,0,1,1,1]  # 0=team2 sleeve, 1=skin
+    parts.append(add_limb(pts,rad,mid,[TEAM2,SKIN],12,'arm'))
+    parts.append(add_sphere((0.305*sx,-0.01,0.31),(0.045,0.04,0.05), SKIN, 14, 10, 'hand'))
+# legs: smooth tube (pants) + shoes
 for sx in (1,-1):
-    parts.append(add_capsule((0.085*sx,0,0.30),(0.095*sx,0.005,0.16),0.065, PANTS, 12, 'thigh'))
-    parts.append(add_capsule((0.095*sx,0.005,0.16),(0.10*sx,0,0.075),0.048, PANTS, 12, 'shin'))
+    hip=(0.085*sx,0,0.305); kn=(0.095*sx,0.005,0.16); an=(0.10*sx,0,0.075)
+    pts=[hip, lerp(hip,kn,0.5), kn, lerp(kn,an,0.6), an]
+    rad=[0.070,0.062,0.054,0.047,0.042]
+    parts.append(add_limb(pts,rad,[0,0,0,0],[PANTS],12,'leg'))
     parts.append(add_box((0.10*sx,-0.05,0.035),(0.055,0.095,0.035), SHOES, 0.02, 'shoe'))
     parts.append(add_box((0.10*sx,-0.05,0.012),(0.058,0.10,0.012), TEAM2, 0.008, 'sole'))
 
@@ -219,6 +259,16 @@ def chest_logo(name='chest_logo'):
     o = bpy.context.active_object; o.name = name
     return o
 
+sw = []
+for i,m in enumerate((SKIN,SKIN_L,SKIN_D)):
+    sw.append(add_sphere((0.15*i,0.30,-0.05),(0.04,0.04,0.04), m, 10, 8, 'swatch'))
+bpy.ops.object.select_all(action='DESELECT')
+for o in sw: o.select_set(True)
+bpy.context.view_layer.objects.active = sw[0]
+bpy.ops.object.join()
+swatches = bpy.context.active_object; swatches.name='skin_swatches'
+swatches.hide_set(True); swatches.hide_render=True
+
 hm = hair_mop(); hb = hair_braid(); hh = hair_headband(); hw = hair_wavy(); hc = hair_cap(); gl2 = glasses(); logo = chest_logo()
 for o in (hb,hh,hw,hc,gl2):
     o.hide_render = True; o.hide_set(True)
@@ -322,7 +372,7 @@ bat.parent = arm; bat.parent_type='BONE'; bat.parent_bone='bat'
 bat.matrix_parent_inverse = Matrix.Identity(4)
 bat.matrix_basis = Matrix.Identity(4)
 
-for nm,on in (('hair_mop',True),('hair_braid',False),('hair_headband',False),('hair_wavy',False),('hair_cap',False),('glasses',False),('keeper_gloves',False),('bat',True)):
+for nm,on in (('hair_mop',True),('hair_braid',False),('hair_headband',False),('hair_wavy',False),('hair_cap',False),('glasses',False),('keeper_gloves',False),('bat',True),('skin_swatches',False)):
     o=bpy.data.objects[nm]; o.hide_set(not on); o.hide_render=not on
 
 # ---------- lights + camera ----------
