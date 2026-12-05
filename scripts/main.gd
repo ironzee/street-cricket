@@ -276,11 +276,17 @@ func build_skyline():
 	for row in range(2):
 		var z = -46.0 if row == 0 else -34.0
 		var col = COL.skyline_far if row == 0 else COL.skyline_near
+		var tints = [Color(0.55, 0.64, 0.60), Color(0.74, 0.60, 0.46), Color(0.50, 0.62, 0.64), Color(0.80, 0.70, 0.55), Color(0.62, 0.52, 0.48)]
 		var x = -70.0
 		while x < 70.0:
 			var w = rng.randf_range(4.0, 9.0)
 			var h = rng.randf_range(8.0, 22.0) if row == 0 else rng.randf_range(5.0, 14.0)
-			add_box(self, Vector3(w, h, 4), Vector3(x + w / 2.0, h / 2.0, z), col)
+			var bcol = tints[rng.randi() % tints.size()].darkened(0.0 if row == 1 else 0.12)
+			add_box(self, Vector3(w, h, 4), Vector3(x + w / 2.0, h / 2.0, z), bcol)
+			if rng.randf() < 0.45:
+				add_cyl(self, 0.9, 1.4, Vector3(x + w * 0.3, h + 0.7, z), Color(0.35, 0.42, 0.42))
+			if rng.randf() < 0.3:
+				add_box(self, Vector3(0.12, 3.0, 0.12), Vector3(x + w * 0.7, h + 1.5, z), Color(0.25, 0.28, 0.30))
 			if row == 1:
 				var nw = rng.randi_range(0, 4)
 				for i in range(nw):
@@ -434,6 +440,12 @@ func build_kid(shirt: Color, cap: bool) -> Node3D:
 	add_box(k, Vector3(0.11, 0.42, 0.11), Vector3(-0.36, 0.88, 0), COL.skin)
 	add_box(k, Vector3(0.11, 0.42, 0.11), Vector3(0.36, 0.88, 0), COL.skin)
 	add_sphere(k, 0.21, Vector3(0, 1.42, 0), COL.skin)
+	for ex in [-0.075, 0.075]:
+		add_sphere(k, 0.028, Vector3(ex, 1.45, 0.185), Color(0.08, 0.05, 0.05))
+	add_box(k, Vector3(0.09, 0.02, 0.02), Vector3(0, 1.36, 0.2), Color(0.45, 0.2, 0.18))
+	if not cap:
+		var hair = add_sphere(k, 0.225, Vector3(0, 1.50, -0.02), Color(0.10, 0.07, 0.06))
+		hair.scale = Vector3(1, 0.7, 1)
 	if cap:
 		var c = add_sphere(k, 0.22, Vector3(0, 1.50, 0), Color(0.12, 0.17, 0.30))
 		c.scale = Vector3(1, 0.55, 1)
