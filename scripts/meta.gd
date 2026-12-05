@@ -4,6 +4,7 @@ extends Node
 # Saves to user:// (on the web export that is the browser's own persistent storage).
 
 var m
+const U = preload("res://scripts/ui_util.gd")
 const PATH = "user://rooftopxi.cfg"
 var cfg := ConfigFile.new()
 var sfx_vol = 1.0
@@ -42,6 +43,7 @@ const ACH = {
 
 func setup(main_node):
 	m = main_node
+	U.load_fonts()
 	load_all()
 	layer = CanvasLayer.new()
 	layer.layer = 9
@@ -64,8 +66,9 @@ func setup(main_node):
 
 func _process(_d):
 	if gear:
-		gear.visible = m.state == m.TITLE or m.state == m.FLOWMENU or m.state == m.PAUSED or m.state == m.RESULT
-		if not gear.visible and panel.visible:
+		gear.visible = false  # the UI skin has its own gear buttons that call toggle_panel()
+		var menu_ok = m.state == m.TITLE or m.state == m.FLOWMENU or m.state == m.PAUSED or m.state == m.RESULT
+		if not menu_ok and panel.visible:
 			panel.visible = false
 
 # ---------- persistence ----------
@@ -109,18 +112,25 @@ func play_bat(q: float):
 
 # ---------- settings UI ----------
 func _style(b: Button, col: Color):
-	var sb = StyleBoxFlat.new()
-	sb.bg_color = col
-	sb.set_corner_radius_all(10)
-	sb.border_color = Color(0.97, 0.92, 0.80)
-	sb.set_border_width_all(2)
+	var sb = U.sbox(col, Color(0.97, 0.84, 0.55), 18, 3)
+	var sbh = U.sbox(col.lightened(0.12), Color(0.97, 0.84, 0.55), 18, 3)
 	b.add_theme_stylebox_override("normal", sb)
-	b.add_theme_stylebox_override("hover", sb)
-	b.add_theme_stylebox_override("pressed", sb)
-	b.add_theme_color_override("font_color", Color.WHITE)
-	if m.font: b.add_theme_font_override("font", m.font)
+	b.add_theme_stylebox_override("hover", sbh)
+	b.add_theme_stylebox_override("pressed", sbh)
+	b.add_theme_color_override("font_color", Color(0.99, 0.94, 0.82))
+	b.add_theme_font_override("font", U.F_HEAD)
 
-func _btn(parent, text, size, pos, sz, cb, col = Color(0.13, 0.62, 0.60)) -> Button:
+func _lab(text: String, size: int, col: Color, parent: Node, head := false) -> Label:
+	var l = Label.new()
+	l.text = text
+	l.add_theme_font_override("font", U.F_HEAD if head else U.F_BODY)
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(l)
+	return l
+
+func _btn(parent, text, size, pos, sz, cb, col = Color(0.10, 0.42, 0.42)) -> Button:
 	var b = Button.new()
 	b.text = text
 	b.add_theme_font_size_override("font_size", size)
@@ -146,25 +156,25 @@ func _build_panel():
 	panel.add_child(dim)
 	var box = Panel.new()
 	var sb = StyleBoxFlat.new()
-	sb.bg_color = Color(0.14, 0.08, 0.20, 0.96)
-	sb.set_corner_radius_all(16)
-	sb.border_color = Color(0.97, 0.92, 0.80, 0.8)
-	sb.set_border_width_all(3)
+	sb.bg_color = Color(0.98, 0.93, 0.82)
+	sb.set_corner_radius_all(20)
+	sb.border_color = Color(0.10, 0.42, 0.42)
+	sb.set_border_width_all(5)
 	box.add_theme_stylebox_override("panel", sb)
 	box.position = Vector2(207, 40)
 	box.size = Vector2(440, 400)
 	panel.add_child(box)
-	var t = m.label("SETTINGS", 30, m.COL.gold, box)
+	var t = _lab("SETTINGS", 30, Color(0.06, 0.27, 0.29), box, true)
 	t.position = Vector2(0, 8)
 	t.size = Vector2(440, 40)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var row = 62.0
 	var items = [["SOUND", "sfx"], ["MUSIC", "music"]]
 	for it in items:
-		var nm = m.label(it[0], 18, m.COL.cream, box)
+		var nm = _lab(it[0], 20, Color(0.09, 0.16, 0.20), box)
 		nm.position = Vector2(26, row + 6)
-		_btn(box, "-", 22, Vector2(190, row), Vector2(44, 40), func(): _vol(it[1], -0.1), m.COL.rust)
-		var lb = m.label("", 20, m.COL.cream, box)
+		_btn(box, "-", 22, Vector2(190, row), Vector2(44, 40), func(): _vol(it[1], -0.1), Color(0.82, 0.20, 0.12))
+		var lb = _lab("", 22, Color(0.06, 0.27, 0.29), box)
 		lb.position = Vector2(240, row + 6)
 		lb.size = Vector2(80, 30)
 		lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -172,13 +182,13 @@ func _build_panel():
 		if it[1] == "sfx": lbl_sfx = lb
 		else: lbl_music = lb
 		row += 52
-	var lv = _btn(box, "", 18, Vector2(130, row), Vector2(180, 40), func(): _cycle_level(), Color(0.38, 0.22, 0.45))
+	var lv = _btn(box, "", 18, Vector2(130, row), Vector2(180, 40), func(): _cycle_level(), Color(0.31, 0.16, 0.42))
 	lv.name = "lvbtn"
-	lbl_stats = m.label("", 14, m.COL.teal, box)
+	lbl_stats = _lab("", 15, Color(0.06, 0.27, 0.29), box)
 	lbl_stats.position = Vector2(20, row + 50)
 	lbl_stats.size = Vector2(400, 150)
 	lbl_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_btn(box, "CLOSE", 20, Vector2(150, 346), Vector2(140, 40), toggle_panel, Color(0.85, 0.50, 0.12))
+	_btn(box, "CLOSE", 20, Vector2(150, 346), Vector2(140, 40), toggle_panel, Color(0.95, 0.48, 0.09))
 
 func toggle_panel():
 	m.sfx("tap", -12.0)
@@ -212,17 +222,12 @@ func refresh_panel():
 
 # ---------- toasts ----------
 func _build_toast():
-	toast = m.label("", 18, Color(0.14, 0.08, 0.20), root)
-	toast.position = Vector2(277, -60)
-	toast.size = Vector2(300, 40)
+	toast = _lab("", 17, Color(0.25, 0.13, 0.02), root, true)
+	toast.position = Vector2(12, -60)
+	toast.size = Vector2(290, 38)
 	toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	toast.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0))
-	var sb = StyleBoxFlat.new()
-	sb.bg_color = Color(0.98, 0.78, 0.30)
-	sb.set_corner_radius_all(20)
-	sb.border_color = Color(0.97, 0.92, 0.80)
-	sb.set_border_width_all(3)
+	var sb = U.sbox(Color(0.99, 0.80, 0.28), Color(0.99, 0.94, 0.82), 19, 3)
 	toast.add_theme_stylebox_override("normal", sb)
 
 func show_toast(text: String):
@@ -238,7 +243,7 @@ func _next_toast():
 	toast_busy = true
 	toast.text = toast_q.pop_front()
 	var tw = create_tween()
-	tw.tween_property(toast, "position:y", 100.0, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(toast, "position:y", 62.0, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_interval(1.8)
 	tw.tween_property(toast, "position:y", -60.0, 0.25)
 	tw.tween_callback(_next_toast)

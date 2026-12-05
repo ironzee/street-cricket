@@ -820,6 +820,7 @@ func header(st: Control, title_text: String, back_to: String, gear := false, bw 
 	if gear:
 		var g = RoundBtn.new()
 		g.icon = "gear"
+		g.pressed.connect(func(): m.meta.toggle_panel())
 		mk(st, g, Vector2(796, 12), Vector2(44, 44))
 	return br
 
@@ -1124,6 +1125,10 @@ func build_title():
 		m.flow._on_practice())
 	art_btn = mk_btn(st, "BACKDROP: ART" if use_art else "BACKDROP: 3D", "teal_d", "", Vector2(690, 430), Vector2(150, 30), 12)
 	art_btn.pressed.connect(func(): set_art(not use_art))
+	var tg = RoundBtn.new()
+	tg.icon = "gear"
+	tg.pressed.connect(func(): m.meta.toggle_panel())
+	mk(st, tg, Vector2(796, 12), Vector2(44, 44))
 	var v = lab(st, "v0.2 preview build", 13, Color(1, 1, 1, 0.6))
 	v.position = Vector2(14, 446)
 	s.gui_input.connect(func(e):
@@ -1383,6 +1388,10 @@ func build_result_pause():
 	m.result_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var rm = mk_btn(st, "REMATCH", "orange", "bat", Vector2(297, 340), Vector2(260, 60), 24)
 	rm.pressed.connect(func(): m._on_rematch())
+	var rg = RoundBtn.new()
+	rg.icon = "gear"
+	rg.pressed.connect(func(): m.meta.toggle_panel())
+	mk(st, rg, Vector2(560, 84), Vector2(36, 36))
 	m.result_panel = rs
 	result_brush = rb
 	# pause
@@ -1420,6 +1429,10 @@ func build_result_pause():
 		m.sfx("tap", -10.0)
 		m.flow.hide_hud()
 		m.flow.open_setup())
+	var pg = RoundBtn.new()
+	pg.icon = "gear"
+	pg.pressed.connect(func(): m.meta.toggle_panel())
+	mk(st2, pg, Vector2(528, 100), Vector2(36, 36))
 	m.pause_panel = ps
 
 var result_brush: Brush

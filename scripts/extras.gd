@@ -3,6 +3,7 @@ extends Node
 # Hooks live in main.gd (end_ball, _ready). Visual-only here, no scoring logic.
 
 var m
+const U = preload("res://scripts/ui_util.gd")
 const SKINS = [Color(0.78, 0.55, 0.38), Color(0.62, 0.42, 0.28), Color(0.88, 0.68, 0.50), Color(0.50, 0.33, 0.22), Color(0.72, 0.50, 0.34), Color(0.93, 0.74, 0.58)]
 const HAIRS = [Color(0.10, 0.07, 0.06), Color(0.25, 0.14, 0.08), Color(0.05, 0.04, 0.04), Color(0.35, 0.22, 0.10)]
 const SIZES = [1.0, 0.9, 1.08, 0.95, 1.04, 0.88]
@@ -263,6 +264,7 @@ var sum_layer: CanvasLayer
 var wheel: Control
 var over_label: Label
 var wheel_title: Label
+var over_panel: Panel
 
 func reset_summary():
 	shots.clear()
@@ -306,6 +308,7 @@ func _all_overs() -> Array:
 	return a
 
 func show_summary():
+	U.load_fonts()
 	if sum_layer == null:
 		sum_layer = CanvasLayer.new()
 		sum_layer.layer = 8
@@ -320,11 +323,29 @@ func show_summary():
 		wheel.draw.connect(_draw_wheel)
 		wheel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		sum_root.add_child(wheel)
-		wheel_title = m.label("WAGON WHEEL", 13, m.COL.cream, wheel)
-		wheel_title.position = Vector2(30, 0)
-		over_label = m.label("", 13, m.COL.cream, sum_root)
-		over_label.position = Vector2(638, 120)
-		over_label.size = Vector2(212, 240)
+		wheel_title = Label.new()
+		wheel_title.text = "WAGON WHEEL"
+		wheel_title.add_theme_font_override("font", U.F_HEAD)
+		wheel_title.add_theme_font_size_override("font_size", 13)
+		wheel_title.add_theme_color_override("font_color", Color(0.99, 0.94, 0.82))
+		wheel_title.position = Vector2(0, 5)
+		wheel_title.size = Vector2(205, 20)
+		wheel_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		wheel.add_child(wheel_title)
+		over_panel = Panel.new()
+		over_panel.add_theme_stylebox_override("panel", U.sbox(Color(0.98, 0.93, 0.82), Color(0.10, 0.42, 0.42), 16, 4))
+		over_panel.position = Vector2(640, 120)
+		over_panel.size = Vector2(206, 240)
+		over_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sum_root.add_child(over_panel)
+		over_label = Label.new()
+		over_label.add_theme_font_override("font", U.F_BODY)
+		over_label.add_theme_font_size_override("font_size", 15)
+		over_label.add_theme_color_override("font_color", Color(0.09, 0.16, 0.20))
+		over_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		over_label.position = Vector2(654, 128)
+		over_label.size = Vector2(180, 224)
+		sum_root.add_child(over_label)
 	var txt = "OVER BY OVER\n"
 	var i = 1
 	for ov in _all_overs():
@@ -343,23 +364,29 @@ func show_summary():
 	over_label.text = txt
 	wheel.visible = true
 	over_label.visible = true
+	over_panel.visible = true
 	wheel.queue_redraw()
 
 func hide_summary():
 	if wheel:
 		wheel.visible = false
 		over_label.visible = false
+		over_panel.visible = false
 
 func _draw_wheel():
-	var c = Vector2(102, 118)
-	var rad = 82.0
-	wheel.draw_circle(c, rad, Color(0.14, 0.45, 0.30, 0.55))
-	wheel.draw_arc(c, rad, 0, TAU, 48, Color(0.97, 0.92, 0.80, 0.8), 2.0)
-	wheel.draw_rect(Rect2(c + Vector2(-3, -14), Vector2(6, 28)), Color(0.87, 0.76, 0.55))
+	var c = Vector2(102, 124)
+	var rad = 80.0
+	wheel.draw_style_box(U.sbox(Color(0.98, 0.93, 0.82), Color(0.10, 0.42, 0.42), 16, 4), Rect2(0, 0, 205, 220))
+	wheel.draw_style_box(U.sbox(Color(0.10, 0.42, 0.42), Color(0.10, 0.42, 0.42), 12, 0), Rect2(4, 4, 197, 24))
+	wheel.draw_circle(c, rad, Color(0.22, 0.58, 0.32))
+	wheel.draw_circle(c, rad * 0.55, Color(0.28, 0.65, 0.36))
+	wheel.draw_arc(c, rad * 0.55, 0, TAU, 40, Color(1, 1, 1, 0.35), 1.5)
+	wheel.draw_arc(c, rad, 0, TAU, 48, Color(0.99, 0.94, 0.82), 3.0)
+	wheel.draw_rect(Rect2(c + Vector2(-5, -16), Vector2(10, 32)), Color(0.87, 0.76, 0.55))
 	for s in shots:
 		var dir = Vector2(sin(s.a), -cos(s.a))
-		var col = Color(0.85, 0.25, 0.22) if s.w else (m.COL.gold if s.r == 6 else (Color(0.3, 0.9, 0.85) if s.r == 4 else (Color(0.95, 0.95, 0.95, 0.85) if s.r > 0 else Color(1, 1, 1, 0.3))))
-		wheel.draw_line(c, c + dir * rad * s.d, col, 3.0 if s.r >= 4 else 2.0)
+		var col = Color(0.85, 0.2, 0.15) if s.w else (Color(1.0, 0.85, 0.2) if s.r == 6 else (Color(0.3, 0.95, 0.9) if s.r == 4 else (Color(1, 1, 1, 0.9) if s.r > 0 else Color(1, 1, 1, 0.35))))
+		wheel.draw_line(c, c + dir * rad * s.d, col, 3.5 if s.r >= 4 else 2.0, true)
 		if s.w:
 			wheel.draw_circle(c + dir * rad * s.d, 4.0, col)
 
