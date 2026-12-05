@@ -71,9 +71,9 @@ def run_key(thL,shL,thR,shR,hL,hR,bob):
         mats={'hand_ik.L':T(hL),'hand_ik.R':T(hR),
               'elbow_pole.L':T(POLE_L_R),'elbow_pole.R':T(POLE_R_R)})
 mk=[]
-mk.append((1,  run_key(-40,55, 25,20, (0.30,-0.22,0.33),(-0.30,0.18,0.42), -0.01)))
+mk.append((1,  run_key(-40,55, 25,20, (0.30,0.16,0.40),(-0.28,-0.24,0.36), -0.01)))
 mk.append((7,  run_key(-5,25, -5,40,  (0.30,-0.05,0.38),(-0.30,-0.02,0.38), 0.01)))
-mk.append((13, run_key(25,20, -40,55,  (0.30,0.18,0.42),(-0.30,-0.22,0.33), -0.01)))
+mk.append((13, run_key(25,20, -40,55,  (0.30,-0.24,0.36),(-0.28,0.16,0.40), -0.01)))
 mk.append((19, run_key(-5,40, -5,25,  (0.30,-0.02,0.38),(-0.30,-0.05,0.38), 0.01)))
 mk.append((24, run_key(-40,55, 25,20,  (0.30,-0.22,0.33),(-0.30,0.18,0.42), -0.01)))
 make_action('run', mk)
@@ -89,9 +89,9 @@ def bowl_key(handR,hips,thL,thR):
 S=(-0.22,0,0.50)
 mk=[]
 mk.append((1,  bowl_key((S[0],S[1]+0.20,S[2]-0.20), 10,-20,10)))
-mk.append((9,  bowl_key((S[0],S[1]+0.05,S[2]+0.28),  0,-30,12)))
-mk.append((15, bowl_key((S[0],S[1]-0.20,S[2]+0.22), -12,-38,15)))
-mk.append((22, bowl_key((S[0],S[1]-0.25,S[2]-0.10), -18,-30,12)))
+mk.append((9,  bowl_key((S[0],S[1]+0.10,S[2]+0.30),  0,-30,12)))
+mk.append((15, bowl_key((S[0],S[1]-0.12,S[2]+0.34), -12,-38,15)))
+mk.append((22, bowl_key((S[0],S[1]-0.26,S[2]+0.02), -18,-30,12)))
 mk.append((36, bowl_key((S[0],S[1]+0.20,S[2]-0.20), 10,-20,10)))
 make_action('bowl', mk)
 
@@ -111,6 +111,22 @@ mk.append((8,  catch_key((0.10,-0.18,0.72),(-0.10,-0.18,0.72),  0.03,-5,8,0,-25)
 mk.append((13, catch_key((0.04,-0.15,0.92),(-0.04,-0.15,0.92),  0.02,-5,8,0,-30)))
 mk.append((24, catch_key((0.24,-0.28,0.33),(-0.24,-0.28,0.33), -0.10,-45,58,-13,-12)))
 make_action('catch', mk)
+
+
+# ---------------- keeper_ready (32f loop) ----------------
+def kr_key(hY,hipsY,sway):
+    return dict(
+        eulers={'hips':(rad(12),0,rad(sway)),'chest':(rad(8),0,0),'head':(rad(-14),0,0),
+                'thigh.L':(rad(-38),0,0),'shin.L':(rad(48),0,0),'foot.L':(rad(-10),0,0),
+                'thigh.R':(rad(-38),0,0),'shin.R':(rad(48),0,0),'foot.R':(rad(-10),0,0)},
+        locs={'hips':(0,hipsY,0)},
+        mats={'hand_ik.L':T((0.26,-0.26,hY)),'hand_ik.R':T((-0.26,-0.26,hY)),
+              'elbow_pole.L':T((0.58,0.15,0.35)),'elbow_pole.R':T((-0.58,0.15,0.35))})
+mk=[]
+mk.append((1,  kr_key(0.36,-0.08,-3)))
+mk.append((16, kr_key(0.38,-0.09,3)))
+mk.append((32, kr_key(0.36,-0.08,-3)))
+make_action('keeper_ready', mk)
 
 # ---------------- idle (48f loop) ----------------
 def idle_key(chest,head,bob,hY):

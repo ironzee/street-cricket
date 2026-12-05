@@ -124,6 +124,7 @@ for sx in (1,-1):
     mid=[0,0,1,1,1]  # 0=team2 sleeve, 1=skin
     parts.append(add_limb(pts,rad,mid,[TEAM2,SKIN],12,'arm'))
     parts.append(add_sphere((0.305*sx,-0.01,0.31),(0.045,0.04,0.05), SKIN, 14, 10, 'hand'))
+    parts.append(add_sphere((0.278*sx,-0.028,0.325),(0.017,0.015,0.024), SKIN, 10, 8, 'thumb'))
 # legs: smooth tube (pants) + shoes
 for sx in (1,-1):
     hip=(0.085*sx,0,0.305); kn=(0.095*sx,0.005,0.16); an=(0.10*sx,0,0.075)
