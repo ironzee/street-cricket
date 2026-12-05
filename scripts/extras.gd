@@ -338,15 +338,30 @@ func show_summary():
 		over_panel.size = Vector2(206, 240)
 		over_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		sum_root.add_child(over_panel)
+		var oh = Panel.new()
+		oh.add_theme_stylebox_override("panel", U.sbox(Color(0.10, 0.42, 0.42), Color(0.10, 0.42, 0.42), 12, 0))
+		oh.position = Vector2(0, 0)
+		oh.size = Vector2(206, 28)
+		oh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		over_panel.add_child(oh)
+		var ot = Label.new()
+		ot.text = "OVER BY OVER"
+		ot.add_theme_font_override("font", U.F_HEAD)
+		ot.add_theme_font_size_override("font_size", 13)
+		ot.add_theme_color_override("font_color", Color(0.99, 0.94, 0.82))
+		ot.size = Vector2(206, 28)
+		ot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		ot.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		oh.add_child(ot)
 		over_label = Label.new()
 		over_label.add_theme_font_override("font", U.F_BODY)
 		over_label.add_theme_font_size_override("font_size", 15)
 		over_label.add_theme_color_override("font_color", Color(0.09, 0.16, 0.20))
 		over_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		over_label.position = Vector2(654, 128)
-		over_label.size = Vector2(180, 224)
+		over_label.position = Vector2(654, 150)
+		over_label.size = Vector2(180, 204)
 		sum_root.add_child(over_label)
-	var txt = "OVER BY OVER\n"
+	var txt = ""
 	var i = 1
 	for ov in _all_overs():
 		var tot = 0
@@ -359,7 +374,7 @@ func show_summary():
 				tot += t.to_int()
 			elif t.begins_with("Nb"):
 				tot += 1 + (t.substr(2).to_int() if t.length() > 2 else 0)
-		txt += "\nOV %d (%d)\n%s\n" % [i, tot, line.strip_edges()]
+		txt += "OV %d (%d)\n%s\n\n" % [i, tot, line.strip_edges()]
 		i += 1
 	over_label.text = txt
 	wheel.visible = true
