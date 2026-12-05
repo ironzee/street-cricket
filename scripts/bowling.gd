@@ -15,6 +15,7 @@ var r_runs = 0
 var r_wkts = 0
 var r_balls = 0
 var bot = false
+var last_press_ms = -1000
 var bot_dir = 0.3
 var bot_pow = 0.8
 var bot_timer = 0.0
@@ -42,13 +43,14 @@ func setup(main):
 	for a in OS.get_cmdline_user_args():
 		if a == "--bowl-auto": bot = true
 		elif a.begins_with("--bowl-shots="): shots_dir = a.get_slice("=", 1)
-	if m.ui != null:
-		m.ui.bowl_released.connect(bowl_release)
+	# m.ui is created after this node, so the RELEASE signal is connected in start()
 
 func interactive() -> bool:
 	return (not m.auto_play) or bot
 
 func start(tgt: int, k: String):
+	if not m.ui.bowl_released.is_connected(bowl_release):
+		m.ui.bowl_released.connect(bowl_release)
 	kind = k
 	target = tgt
 	r_runs = 0
@@ -102,6 +104,11 @@ func _unhandled_input(e):
 func bowl_release():
 	if not active or m.state != m.BOWLING:
 		return
+	# touch + emulated mouse both fire for one tap: ignore a second press within 0.25s
+	var now = Time.get_ticks_msec()
+	if now - last_press_ms < 250:
+		return
+	last_press_ms = now
 	if phase == "dir":
 		locked_dir = dir_v
 		phase = "power"
