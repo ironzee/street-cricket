@@ -1,0 +1,1312 @@
+extends Control
+# Rooftop XI UI skin (branch ui-mockup). Everything visual in the menus and HUD lives here,
+# so gameplay edits in main.gd do not collide with it. main.gd only calls setup() and show_banner().
+# Layout is drawn for an 854x480 stage that is centered; corner controls anchor to the screen corners.
+
+const TEAL_D = Color(0.06, 0.27, 0.29)
+const TEAL = Color(0.10, 0.42, 0.42)
+const TEAL_L = Color(0.20, 0.58, 0.55)
+const CREAM = Color(0.99, 0.94, 0.82)
+const CREAM_D = Color(0.92, 0.84, 0.66)
+const GOLD = Color(0.97, 0.74, 0.22)
+const ORANGE = Color(0.95, 0.48, 0.09)
+const RED = Color(0.82, 0.20, 0.12)
+const PURPLE = Color(0.31, 0.16, 0.42)
+const PURPLE_L = Color(0.45, 0.28, 0.58)
+const GREEN = Color(0.16, 0.66, 0.30)
+const INK = Color(0.09, 0.16, 0.20)
+
+const U = preload("res://scripts/ui_util.gd")
+
+# ------------------------------------------------------------------ icons
+class Icons:
+	static func draw(ci: CanvasItem, kind: String, c: Vector2, s: float, col: Color):
+		match kind:
+			"bat":
+				ci.draw_set_transform(c, -0.75, Vector2.ONE)
+				ci.draw_rect(Rect2(-s * 0.12, -s * 0.95, s * 0.24, s * 0.55), col)  # handle
+				ci.draw_rect(Rect2(-s * 0.34, -s * 0.42, s * 0.68, s * 1.5), col)  # blade
+				ci.draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+			"ball":
+				ci.draw_circle(c, s * 0.8, col)
+				ci.draw_arc(c + Vector2(-s * 0.9, 0), s * 0.8, -0.8, 0.8, 12, Color(0.1, 0.2, 0.2, 0.55), s * 0.09)
+				ci.draw_arc(c + Vector2(s * 0.9, 0), s * 0.8, PI - 0.8, PI + 0.8, 12, Color(0.1, 0.2, 0.2, 0.55), s * 0.09)
+			"check":
+				ci.draw_polyline(PackedVector2Array([c + Vector2(-s * 0.7, 0.0), c + Vector2(-s * 0.2, s * 0.5), c + Vector2(s * 0.8, -s * 0.55)]), col, s * 0.32, true)
+			"x":
+				ci.draw_line(c + Vector2(-s * 0.6, -s * 0.6), c + Vector2(s * 0.6, s * 0.6), col, s * 0.32, true)
+				ci.draw_line(c + Vector2(s * 0.6, -s * 0.6), c + Vector2(-s * 0.6, s * 0.6), col, s * 0.32, true)
+			"people":
+				for i in range(3):
+					var dx = (i - 1) * s * 0.75
+					var sc = 1.0 if i == 1 else 0.82
+					ci.draw_circle(c + Vector2(dx, -s * 0.35 * sc), s * 0.28 * sc, col)
+					ci.draw_circle(c + Vector2(dx, s * 0.5 * sc), s * 0.42 * sc, col)
+			"person":
+				ci.draw_circle(c + Vector2(0, -s * 0.38), s * 0.3, col)
+				ci.draw_circle(c + Vector2(0, s * 0.55), s * 0.5, col)
+			"clock":
+				ci.draw_arc(c, s * 0.8, 0, TAU, 28, col, s * 0.18, true)
+				ci.draw_line(c, c + Vector2(0, -s * 0.5), col, s * 0.16, true)
+				ci.draw_line(c, c + Vector2(s * 0.36, s * 0.1), col, s * 0.16, true)
+			"gear":
+				ci.draw_circle(c, s * 0.55, col)
+				for i in range(8):
+					var a = i * TAU / 8.0
+					ci.draw_line(c + Vector2(cos(a), sin(a)) * s * 0.5, c + Vector2(cos(a), sin(a)) * s * 0.9, col, s * 0.3)
+				ci.draw_circle(c, s * 0.22, TEAL_D)
+			"back":
+				ci.draw_polyline(PackedVector2Array([c + Vector2(s * 0.7, 0), c + Vector2(-s * 0.7, 0), c + Vector2(-s * 0.1, -s * 0.6)]), col, s * 0.3, true)
+				ci.draw_line(c + Vector2(-s * 0.7, 0), c + Vector2(-s * 0.1, s * 0.6), col, s * 0.3, true)
+			"pause":
+				ci.draw_rect(Rect2(c.x - s * 0.5, c.y - s * 0.6, s * 0.32, s * 1.2), col)
+				ci.draw_rect(Rect2(c.x + s * 0.18, c.y - s * 0.6, s * 0.32, s * 1.2), col)
+			"crown":
+				ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-s, s * 0.6), c + Vector2(-s, -s * 0.4), c + Vector2(-s * 0.5, s * 0.1), c + Vector2(0, -s * 0.7), c + Vector2(s * 0.5, s * 0.1), c + Vector2(s, -s * 0.4), c + Vector2(s, s * 0.6)]), col)
+			"hand":
+				ci.draw_circle(c + Vector2(0, s * 0.4), s * 0.55, col)
+				ci.draw_rect(Rect2(c.x - s * 0.16, c.y - s * 0.9, s * 0.32, s * 1.3), col)
+				ci.draw_rect(Rect2(c.x - s * 0.16, c.y - s * 0.9, s * 0.32, s * 1.3), Color(0.2, 0.2, 0.2, 0.0))
+				for i in range(3):
+					ci.draw_circle(c + Vector2(s * (0.2 + i * 0.22), s * 0.0), s * 0.12, col)
+
+# ------------------------------------------------------------------ decorative base
+class Deco extends Control:
+	func _init():
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+# brush stroke banner with sparkle ticks
+class Brush extends Deco:
+	var text = ""
+	var fill = Color(0.31, 0.16, 0.42)
+	var tcol = Color(0.99, 0.94, 0.82)
+	var ray = Color(0.97, 0.74, 0.22)
+	var fsize = 34
+	var rays = true
+	var seed_v = 7
+	func _draw():
+		var w = size.x
+		var h = size.y
+		var r = RandomNumberGenerator.new()
+		r.seed = seed_v
+		var top = PackedVector2Array()
+		var bot = PackedVector2Array()
+		var n = 16
+		for i in range(n + 1):
+			var x = w * (0.02 + 0.96 * i / float(n))
+			var edge = 0.0
+			if i < 2 or i > n - 2:
+				edge = h * 0.12
+			top.append(Vector2(x, h * 0.06 + edge + r.randf() * h * 0.08))
+			bot.append(Vector2(x, h * 0.94 - edge - r.randf() * h * 0.08))
+		var pts = PackedVector2Array()
+		pts.append(Vector2(0, h * 0.5))
+		for p in top:
+			pts.append(p)
+		pts.append(Vector2(w, h * 0.46))
+		for i in range(bot.size() - 1, -1, -1):
+			pts.append(bot[i])
+		var shadow = PackedVector2Array()
+		for p in pts:
+			shadow.append(p + Vector2(0, 4))
+		draw_colored_polygon(shadow, Color(0, 0, 0, 0.30))
+		draw_colored_polygon(pts, fill)
+		# bristle streaks
+		for i in range(7):
+			var y = h * (0.2 + 0.1 * i)
+			draw_line(Vector2(w * (0.06 + r.randf() * 0.1), y), Vector2(w * (0.7 + r.randf() * 0.25), y + r.randf() * 4 - 2), Color(1, 1, 1, 0.06), 2.0)
+		draw_polyline(top, Color(1, 1, 1, 0.12), 2.0)
+		if rays:
+			for k in range(3):
+				var a = (k - 1) * 0.5
+				var d = Vector2(cos(a), sin(a))
+				var o = Vector2(-h * 0.16, h * 0.5)
+				draw_line(o + d * h * 0.1 * Vector2(-1, 1) * 0.0 - d * h * 0.1, o - d * h * 0.38, ray, 4.0, true)
+				var o2 = Vector2(w + h * 0.16, h * 0.5)
+				draw_line(o2 + Vector2(-d.x, d.y) * h * 0.1, o2 + Vector2(-d.x, d.y) * h * 0.38, ray, 4.0, true)
+		var f = U.F_HEAD
+		U.ctext(self, f, text, Rect2(w * 0.04, 0, w * 0.92, h), fsize, tcol, Color(0.05, 0.03, 0.10, 0.85), 5, 2.0)
+
+# ribbon wordmark "ROOFTOP XI"
+class Tab extends Deco:
+	var text = "ROOFTOP XI"
+	func _draw():
+		var w = size.x
+		var h = size.y
+		var sk = h * 0.18
+		var pts = PackedVector2Array([Vector2(sk, 0), Vector2(w, 0), Vector2(w - sk, h), Vector2(0, h)])
+		draw_colored_polygon(PackedVector2Array([Vector2(sk, 3), Vector2(w, 3), Vector2(w - sk, h + 3), Vector2(0, h + 3)]), Color(0, 0, 0, 0.3))
+		draw_colored_polygon(pts, TEAL_D)
+		draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), CREAM, 2.5, true)
+		U.ctext(self, U.F_HEAD, text, Rect2(sk * 0.5, 0, w - sk, h), int(h * 0.58), CREAM, Color(0.02, 0.1, 0.12), 3)
+
+# shield team badge
+class Badge extends Deco:
+	var kind = "sun"
+	func _pt(u: Vector2, sc: float) -> Vector2:
+		return Vector2(size.x * (0.5 + (u.x - 0.5) * sc), size.y * (0.5 + (u.y - 0.5) * sc))
+	func _shape(sc: float) -> PackedVector2Array:
+		var base = [Vector2(0.5, 0.03), Vector2(0.72, 0.07), Vector2(0.93, 0.11), Vector2(0.95, 0.4), Vector2(0.90, 0.62), Vector2(0.75, 0.80), Vector2(0.5, 0.99), Vector2(0.25, 0.80), Vector2(0.10, 0.62), Vector2(0.05, 0.4), Vector2(0.07, 0.11), Vector2(0.28, 0.07)]
+		var out = PackedVector2Array()
+		for u in base:
+			out.append(_pt(u, sc))
+		return out
+	func _draw():
+		var w = size.x
+		var h = size.y
+		draw_colored_polygon(_shape(1.04), Color(0, 0, 0, 0.35))
+		draw_colored_polygon(_shape(1.0), Color(0.05, 0.22, 0.24))
+		draw_colored_polygon(_shape(0.93), GOLD)
+		draw_colored_polygon(_shape(0.80), Color(0.99, 0.88, 0.5))
+		var inner = Color(0.12, 0.5, 0.5)
+		if kind == "six": inner = Color(0.42, 0.22, 0.52)
+		elif kind == "mon": inner = Color(0.10, 0.18, 0.45)
+		elif kind == "kite": inner = Color(0.34, 0.18, 0.46)
+		draw_colored_polygon(_shape(0.74), inner)
+		var c = Vector2(w * 0.5, h * 0.48)
+		if kind == "sun":
+			draw_circle(Vector2(w * 0.5, h * 0.5), w * 0.2, GOLD)
+			for i in range(9):
+				var a = PI + i * PI / 8.0
+				draw_line(Vector2(w * 0.5, h * 0.5) + Vector2(cos(a), sin(a)) * w * 0.25, Vector2(w * 0.5, h * 0.5) + Vector2(cos(a), sin(a)) * w * 0.33, GOLD, 2.5)
+			draw_rect(Rect2(w * 0.22, h * 0.5, w * 0.56, h * 0.2), inner)
+			draw_line(Vector2(w * 0.25, h * 0.55), Vector2(w * 0.75, h * 0.55), CREAM, 2.0)
+			draw_line(Vector2(w * 0.3, h * 0.63), Vector2(w * 0.7, h * 0.63), CREAM, 2.0)
+		elif kind == "six":
+			draw_circle(c + Vector2(0, h * 0.06), w * 0.2, Color(1.0, 0.55, 0.2))
+			draw_rect(Rect2(w * 0.22, h * 0.52, w * 0.56, h * 0.16), inner)
+			draw_line(Vector2(w * 0.25, h * 0.58), Vector2(w * 0.75, h * 0.58), Color(1.0, 0.7, 0.5), 2.0)
+		elif kind == "mon":
+			var b = PackedVector2Array([Vector2(0.56, 0.18), Vector2(0.34, 0.54), Vector2(0.48, 0.54), Vector2(0.40, 0.80), Vector2(0.68, 0.42), Vector2(0.54, 0.42), Vector2(0.62, 0.18)])
+			var pp = PackedVector2Array()
+			for u in b:
+				pp.append(Vector2(u.x * w, u.y * h))
+			draw_colored_polygon(pp, Color(1.0, 0.84, 0.2))
+		elif kind == "kite":
+			var d = PackedVector2Array([c + Vector2(0, -h * 0.26), c + Vector2(w * 0.2, 0), c + Vector2(0, h * 0.2), c + Vector2(-w * 0.2, 0)])
+			draw_colored_polygon(d, Color(0.66, 0.9, 0.8))
+			draw_line(d[0], d[2], PURPLE, 2.0)
+			draw_line(d[1], d[3], PURPLE, 2.0)
+			draw_polyline(PackedVector2Array([c + Vector2(0, h * 0.2), c + Vector2(w * 0.1, h * 0.3), c + Vector2(-w * 0.05, h * 0.38)]), Color(0.66, 0.9, 0.8), 2.0)
+
+# cartoon kid avatar card
+class Avatar extends Deco:
+	var skin = Color(0.78, 0.55, 0.38)
+	var hair = Color(0.10, 0.07, 0.06)
+	var shirt = Color(0.12, 0.48, 0.46)
+	var style = "curly"
+	var bgc = Color(0.62, 0.80, 0.92)
+	var empty = false
+	func _draw():
+		var w = size.x
+		var h = size.y
+		var bg = sbox_local(bgc if not empty else Color(0.75, 0.76, 0.80))
+		draw_style_box(bg, Rect2(0, 0, w, h))
+		if empty:
+			Icons.draw(self, "person", Vector2(w * 0.5, h * 0.48), w * 0.34, Color(0.28, 0.30, 0.36))
+			return
+		# shoulders
+		var cx = w * 0.5
+		draw_colored_polygon(PackedVector2Array([Vector2(w * 0.08, h), Vector2(w * 0.14, h * 0.78), Vector2(w * 0.36, h * 0.70), Vector2(w * 0.64, h * 0.70), Vector2(w * 0.86, h * 0.78), Vector2(w * 0.92, h)]), shirt)
+		draw_colored_polygon(PackedVector2Array([Vector2(w * 0.40, h * 0.70), Vector2(cx, h * 0.84), Vector2(w * 0.60, h * 0.70)]), CREAM)
+		draw_rect(Rect2(w * 0.43, h * 0.58, w * 0.14, h * 0.14), skin.darkened(0.1))
+		var hc = Vector2(cx, h * 0.42)
+		var hr = w * 0.27
+		if style == "braid":
+			draw_circle(hc + Vector2(-hr * 0.9, hr * 0.7), hr * 0.3, hair)
+			draw_circle(hc + Vector2(-hr * 0.95, hr * 1.15), hr * 0.26, hair)
+		if style == "curly":
+			for i in range(7):
+				var a = PI + i * PI / 6.0
+				draw_circle(hc + Vector2(cos(a), sin(a)) * hr * 0.88, hr * 0.38, hair)
+		draw_circle(hc, hr, skin)
+		if style == "curly":
+			draw_circle(hc + Vector2(0, -hr * 0.55), hr * 0.5, hair)
+			draw_circle(hc + Vector2(-hr * 0.6, -hr * 0.35), hr * 0.35, hair)
+			draw_circle(hc + Vector2(hr * 0.6, -hr * 0.35), hr * 0.35, hair)
+		elif style == "braid":
+			draw_circle(hc + Vector2(0, -hr * 0.45), hr * 0.78, hair)
+			draw_circle(hc + Vector2(0, -hr * 0.05), hr * 0.72, skin)
+		elif style == "cap":
+			draw_circle(hc + Vector2(0, -hr * 0.3), hr * 1.0, shirt.darkened(0.2))
+			draw_circle(hc + Vector2(0, hr * 0.02), hr * 0.84, skin)
+			draw_rect(Rect2(hc.x - hr * 1.0, hc.y - hr * 0.35, hr * 2.0, hr * 0.22), shirt.darkened(0.2))
+		elif style == "long":
+			draw_circle(hc + Vector2(-hr * 0.82, hr * 0.5), hr * 0.38, hair)
+			draw_circle(hc + Vector2(hr * 0.82, hr * 0.5), hr * 0.38, hair)
+			draw_circle(hc + Vector2(0, -hr * 0.4), hr * 0.85, hair)
+			draw_circle(hc + Vector2(0, 0), hr * 0.8, skin)
+		elif style == "glasses":
+			draw_circle(hc + Vector2(0, -hr * 0.5), hr * 0.55, hair)
+			draw_circle(hc + Vector2(-hr * 0.6, -hr * 0.3), hr * 0.3, hair)
+			draw_circle(hc + Vector2(hr * 0.6, -hr * 0.3), hr * 0.3, hair)
+		var ex = hr * 0.38
+		for sx in [-1, 1]:
+			var e = hc + Vector2(sx * ex, hr * 0.05)
+			draw_circle(e, hr * 0.17, Color(0.1, 0.07, 0.06))
+			draw_circle(e + Vector2(-hr * 0.04, -hr * 0.05), hr * 0.05, Color.WHITE)
+			draw_circle(hc + Vector2(sx * hr * 0.62, hr * 0.38), hr * 0.14, Color(0.95, 0.5, 0.4, 0.35))
+		if style == "glasses":
+			for sx in [-1, 1]:
+				draw_arc(hc + Vector2(sx * ex, hr * 0.05), hr * 0.27, 0, TAU, 16, Color(0.08, 0.06, 0.06), 2.0)
+			draw_line(hc + Vector2(-ex * 0.3, hr * 0.05), hc + Vector2(ex * 0.3, hr * 0.05), Color(0.08, 0.06, 0.06), 2.0)
+		draw_arc(hc + Vector2(0, hr * 0.22), hr * 0.32, 0.25, PI - 0.25, 10, Color(0.45, 0.15, 0.12), 2.5, true)
+	func sbox_local(c: Color) -> StyleBoxFlat:
+		var s = StyleBoxFlat.new()
+		s.bg_color = c
+		s.set_corner_radius_all(10)
+		s.border_color = Color(1, 1, 1, 0.55)
+		s.set_border_width_all(2)
+		return s
+
+# night rooftop preview card
+class Venue extends Deco:
+	func _draw():
+		var w = size.x
+		var h = size.y
+		var s = StyleBoxFlat.new()
+		s.bg_color = Color(0.07, 0.11, 0.30)
+		s.set_corner_radius_all(10)
+		s.border_color = CREAM
+		s.set_border_width_all(3)
+		draw_style_box(s, Rect2(0, 0, w, h))
+		draw_rect(Rect2(4, h * 0.60, w - 8, h * 0.36), Color(0.38, 0.38, 0.46))
+		draw_rect(Rect2(4, h * 0.50, w - 8, h * 0.10), Color(0.2, 0.22, 0.38))
+		draw_circle(Vector2(w * 0.5, h * 0.22), w * 0.1, Color(0.92, 0.94, 1.0))
+		for i in range(5):
+			draw_circle(Vector2(w * (0.12 + i * 0.19), h * 0.40 + sin(i * 1.7) * 2), 2.2, Color(1.0, 0.85, 0.4))
+		for sx in [0.14, 0.86]:
+			draw_rect(Rect2(w * sx - 9, h * 0.24, 18, 12), Color(1.0, 0.95, 0.7))
+			draw_line(Vector2(w * sx, h * 0.34), Vector2(w * sx, h * 0.55), Color(0.5, 0.5, 0.55), 2.0)
+		for i in range(3):
+			draw_rect(Rect2(w * 0.5 - 7 + i * 6, h * 0.55, 2.5, 18), Color(0.95, 0.85, 0.6))
+		draw_colored_polygon(PackedVector2Array([Vector2(w * 0.35, h * 0.96), Vector2(w * 0.65, h * 0.96), Vector2(w * 0.55, h * 0.64), Vector2(w * 0.45, h * 0.64)]), Color(0.6, 0.6, 0.64, 0.55))
+
+# general button
+class Btn extends Control:
+	signal pressed
+	var text = ""
+	var kind = "teal"
+	var icon = ""
+	var fsize = 24
+	var down = false
+	var _t0 = 0
+	func _init():
+		mouse_filter = Control.MOUSE_FILTER_STOP
+	func _gui_input(e):
+		var pr = false
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+			pr = e.pressed
+			if not e.pressed and down:
+				down = false
+				queue_redraw()
+				if Time.get_ticks_msec() - _t0 > 120:
+					pressed.emit()
+				accept_event()
+				return
+		elif e is InputEventScreenTouch:
+			pr = e.pressed
+			if not e.pressed and down:
+				down = false
+				queue_redraw()
+				if Time.get_ticks_msec() - _t0 > 120:
+					pressed.emit()
+				accept_event()
+				return
+		else:
+			return
+		if pr:
+			down = true
+			_t0 = Time.get_ticks_msec() - 0
+			# debounce double events from touch + emulated mouse
+			queue_redraw()
+			accept_event()
+	func _draw():
+		var w = size.x
+		var h = size.y
+		var bg = TEAL
+		var bd = Color(0.97, 0.84, 0.55)
+		var tc = CREAM
+		if kind == "orange":
+			bg = ORANGE
+		elif kind == "red":
+			bg = RED
+		elif kind == "cream":
+			bg = CREAM
+			bd = TEAL
+			tc = TEAL_D
+		elif kind == "teal_d":
+			bg = TEAL_D
+		if down:
+			bg = bg.darkened(0.2)
+		var r = int(h * 0.5)
+		draw_style_box(U.sbox(Color(0, 0, 0, 0.35), Color(0, 0, 0, 0), r, 0), Rect2(0, 4, w, h))
+		draw_style_box(U.sbox(bg, bd, r, 3), Rect2(0, 0, w, h))
+		draw_style_box(U.sbox(Color(1, 1, 1, 0.16), Color(0, 0, 0, 0), r, 0), Rect2(6, 4, w - 12, h * 0.42))
+		var ix = 0.0
+		var tw = U.F_HEAD.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize).x
+		if icon != "":
+			ix = fsize * 0.9
+		var startx = (w - (tw + ix)) * 0.5
+		if icon != "":
+			Icons.draw(self, icon, Vector2(startx + fsize * 0.45, h * 0.5), fsize * 0.62, tc)
+		var tcol = tc
+		U.ctext(self, U.F_HEAD, text, Rect2(startx + ix, 0, tw + 6, h), fsize, tcol, Color(0, 0, 0, 0.35) if kind != "cream" else Color(0, 0, 0, 0), 3 if kind != "cream" else 0)
+
+# round buttons: back, gear, pause
+class RoundBtn extends Btn:
+	func _draw():
+		var c = size * 0.5
+		var r = min(size.x, size.y) * 0.5 - 2
+		draw_circle(c + Vector2(0, 3), r, Color(0, 0, 0, 0.35))
+		draw_circle(c, r, TEAL_D if not down else TEAL)
+		draw_arc(c, r - 1, 0, TAU, 32, Color(0.97, 0.84, 0.55), 3.0, true)
+		Icons.draw(self, icon, c, r * 0.5, CREAM)
+
+# analog stick
+class Stick extends Control:
+	var main_node = null
+	var pid = -99
+	var vec = Vector2.ZERO
+	var _last_touch = -9999
+	func _init():
+		mouse_filter = Control.MOUSE_FILTER_STOP
+	func _process(_d):
+		if pid == -99 and vec.length() > 0.001:
+			vec = vec.move_toward(Vector2.ZERO, 0.25)
+			queue_redraw()
+	func _upd(pos: Vector2):
+		var R = size.x * 0.5
+		var v = (pos - size * 0.5) / (R * 0.8)
+		if v.length() > 1.0:
+			v = v.normalized()
+		vec = v
+		queue_redraw()
+		if main_node != null:
+			main_node.stick_aim(v)
+	func _gui_input(e):
+		if e is InputEventScreenTouch:
+			_last_touch = Time.get_ticks_msec()
+			if e.pressed and pid == -99:
+				pid = e.index
+				_upd(e.position)
+				accept_event()
+			elif not e.pressed and e.index == pid:
+				pid = -99
+				accept_event()
+		elif e is InputEventScreenDrag:
+			_last_touch = Time.get_ticks_msec()
+			if e.index == pid:
+				_upd(e.position)
+				accept_event()
+		elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+			if Time.get_ticks_msec() - _last_touch < 400:
+				return
+			if e.pressed:
+				pid = -1
+				_upd(e.position)
+			elif pid == -1:
+				pid = -99
+			accept_event()
+		elif e is InputEventMouseMotion and pid == -1:
+			if Time.get_ticks_msec() - _last_touch < 400:
+				return
+			_upd(e.position)
+			accept_event()
+	func _draw():
+		var c = size * 0.5
+		var R = size.x * 0.5 - 2
+		draw_circle(c + Vector2(0, 3), R, Color(0, 0, 0, 0.25))
+		draw_circle(c, R, Color(0.48, 0.52, 0.56, 0.62))
+		draw_arc(c, R, 0, TAU, 40, Color(0.88, 0.90, 0.92, 0.85), 3.0, true)
+		draw_circle(c, R * 0.92, Color(0.58, 0.62, 0.66, 0.35))
+		for i in range(4):
+			var a = i * PI * 0.5
+			var d = Vector2(cos(a), sin(a))
+			var p = d.rotated(PI * 0.5)
+			var tip = c + d * R * 0.84
+			draw_colored_polygon(PackedVector2Array([tip, tip - d * R * 0.2 + p * R * 0.14, tip - d * R * 0.2 - p * R * 0.14]), Color(0.92, 0.94, 0.96, 0.85))
+		draw_circle(c + vec * R * 0.36, R * 0.38, Color(0.80, 0.83, 0.86, 0.96))
+		draw_arc(c + vec * R * 0.36, R * 0.38, 0, TAU, 32, Color(0.35, 0.38, 0.42, 0.8), 2.0, true)
+
+# bat hit button (round teal, cream ring, white bat)
+class BatBtn extends Control:
+	var main_node = null
+	var glow = false
+	var down = false
+	var _last = -9999
+	var _t = 0.0
+	func _init():
+		mouse_filter = Control.MOUSE_FILTER_STOP
+	func _process(d):
+		if glow:
+			_t += d
+			queue_redraw()
+	func _fire():
+		var n = Time.get_ticks_msec()
+		if n - _last < 140:
+			return
+		_last = n
+		if main_node != null:
+			main_node.bat_swing()
+	func _gui_input(e):
+		var press = null
+		if e is InputEventScreenTouch:
+			press = e.pressed
+		elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+			press = e.pressed
+		if press == null:
+			return
+		down = press
+		if press:
+			_fire()
+		queue_redraw()
+		accept_event()
+	func _draw():
+		var c = size * 0.5
+		var R = size.x * 0.5 - 4
+		if glow:
+			var pulse = 0.5 + 0.5 * sin(_t * 5.0)
+			draw_circle(c, R + 12 + pulse * 6, Color(1.0, 0.8, 0.2, 0.25))
+			draw_arc(c, R + 8, 0, TAU, 40, Color(1.0, 0.85, 0.3, 0.9), 4.0, true)
+		draw_circle(c + Vector2(0, 4), R, Color(0, 0, 0, 0.35))
+		draw_circle(c, R, TEAL if not down else TEAL_D)
+		draw_arc(c, R - 2, 0, TAU, 40, Color(0.93, 0.98, 0.95), 5.0, true)
+		draw_circle(c + Vector2(0, -R * 0.35), R * 0.5, Color(1, 1, 1, 0.12))
+		Icons.draw(self, "bat", c + Vector2(R * 0.02, R * 0.02), R * 0.62, Color.WHITE)
+
+# gradient timing bar with marker
+class TimingBar extends Deco:
+	var marker = 0.0
+	var marker_a = 0.4
+	func _draw():
+		var w = size.x
+		var h = size.y
+		draw_style_box(U.sbox(Color(0.05, 0.2, 0.22), Color(0.97, 0.84, 0.55), 12, 3), Rect2(0, 10, w, h - 10))
+		var x0 = 8.0
+		var x1 = w - 8.0
+		var y0 = 10 + 6.0
+		var hh = h - 10 - 12.0
+		var stops = [Color(0.88, 0.18, 0.14), Color(0.97, 0.80, 0.15), Color(0.25, 0.75, 0.30), Color(0.97, 0.80, 0.15), Color(0.88, 0.18, 0.14)]
+		var n = 80
+		for i in range(n):
+			var t = (i + 0.5) / n
+			var seg = clamp(int(t * 4.0), 0, 3)
+			var col = stops[seg].lerp(stops[seg + 1], t * 4.0 - seg)
+			draw_rect(Rect2(x0 + (x1 - x0) * i / float(n), y0, (x1 - x0) / n + 1, hh), col)
+		draw_rect(Rect2(x0, y0, x1 - x0, hh * 0.35), Color(1, 1, 1, 0.14))
+		var mx = w * 0.5 + marker * (w * 0.5 - 14.0)
+		var a = marker_a
+		draw_colored_polygon(PackedVector2Array([Vector2(mx - 10, 0), Vector2(mx + 10, 0), Vector2(mx, 15)]), Color(0, 0, 0, 0.35 * a))
+		draw_colored_polygon(PackedVector2Array([Vector2(mx - 9, -1), Vector2(mx + 9, -1), Vector2(mx, 14)]), Color(1, 1, 1, a))
+		draw_rect(Rect2(mx - 2, y0, 4, hh), Color(1, 1, 1, a * 0.9))
+
+# power meter segments
+class PowerBar extends Deco:
+	var level = 0.5
+	func _draw():
+		var n = 8
+		var w = size.x / n
+		for i in range(n):
+			var t = i / float(n - 1)
+			var col = Color(0.2, 0.78, 0.3).lerp(Color(0.97, 0.80, 0.15), clamp(t * 2.0, 0, 1)).lerp(Color(0.88, 0.2, 0.12), clamp(t * 2.0 - 1.0, 0, 1))
+			if (i + 0.5) / n > level:
+				col = Color(0.18, 0.28, 0.28)
+			draw_rect(Rect2(i * w + 2, 2, w - 4, size.y - 4), col)
+
+# bowling direction slider
+class DirSlider extends Deco:
+	var pos = 0.0
+	func _draw():
+		var w = size.x
+		var h = size.y
+		draw_style_box(U.sbox(Color(0.07, 0.25, 0.27), CREAM_D, int(h * 0.5), 2), Rect2(0, 0, w, h))
+		draw_line(Vector2(h * 0.9, h * 0.5), Vector2(w - h * 0.9, h * 0.5), Color(0.3, 0.45, 0.45), 4.0, true)
+		Icons.draw(self, "back", Vector2(h * 0.5, h * 0.5), h * 0.28, CREAM)
+		Icons.draw(self, "back", Vector2(w - h * 0.5, h * 0.5), h * 0.28, CREAM)
+		# flip right arrow
+		var kx = w * 0.5 + pos * (w * 0.5 - h * 1.1)
+		draw_circle(Vector2(kx, h * 0.5), h * 0.36, CREAM)
+		draw_arc(Vector2(kx, h * 0.5), h * 0.36, 0, TAU, 20, TEAL, 2.5, true)
+
+# speech bubble
+class Bubble extends Deco:
+	var text = ""
+	func _draw():
+		var w = size.x
+		var h = size.y
+		draw_style_box(U.sbox(CREAM, Color(0.82, 0.62, 0.30), 14, 3), Rect2(0, 0, w, h - 10))
+		draw_colored_polygon(PackedVector2Array([Vector2(w * 0.5 - 12, h - 12), Vector2(w * 0.5 + 12, h - 12), Vector2(w * 0.5, h)]), Color(0.82, 0.62, 0.30))
+		draw_colored_polygon(PackedVector2Array([Vector2(w * 0.5 - 9, h - 13), Vector2(w * 0.5 + 9, h - 13), Vector2(w * 0.5, h - 3)]), CREAM)
+		U.ctext(self, U.F_BODY, text, Rect2(10, 0, w - 20, h - 10), 18, Color(0.15, 0.2, 0.22))
+
+# cream panel with teal border
+class Panel2 extends Deco:
+	var bg = Color(0.98, 0.93, 0.82)
+	var bd = TEAL
+	var rad = 18
+	func _draw():
+		draw_style_box(U.sbox(Color(0, 0, 0, 0.3), Color(0, 0, 0, 0), rad, 0), Rect2(0, 5, size.x, size.y))
+		draw_style_box(U.sbox(bg, bd, rad, 4), Rect2(0, 0, size.x, size.y))
+		draw_style_box(U.sbox(Color(0, 0, 0, 0), Color(1, 1, 1, 0.5), rad - 4, 2), Rect2(6, 6, size.x - 12, size.y - 12))
+
+# pill label (generic text pill)
+class Pill extends Deco:
+	var text = ""
+	var bg = TEAL_D
+	var bd = Color(0.97, 0.84, 0.55)
+	var tc = CREAM
+	var fsize = 18
+	var head = true
+	var bw = 2
+	func _draw():
+		draw_style_box(U.sbox(bg, bd, int(size.y * 0.5), bw), Rect2(0, 0, size.x, size.y))
+		U.ctext(self, U.F_HEAD if head else U.F_BODY, text, Rect2(8, 0, size.x - 16, size.y), fsize, tc)
+
+# coin
+class Coin extends Deco:
+	var t = 0.0
+	func _process(d):
+		t += d
+		queue_redraw()
+	func _draw():
+		var c = size * 0.5
+		var R = size.x * 0.46
+		var sx = abs(cos(t * 3.0))
+		sx = max(sx, 0.18)
+		draw_set_transform(c, 0, Vector2(sx, 1.0))
+		draw_circle(Vector2(0, 5), R, Color(0, 0, 0, 0.3))
+		draw_circle(Vector2.ZERO, R, Color(0.85, 0.60, 0.12))
+		draw_circle(Vector2.ZERO, R * 0.92, Color(1.0, 0.82, 0.28))
+		draw_arc(Vector2.ZERO, R * 0.74, 0, TAU, 40, Color(0.85, 0.6, 0.12), 3.0, true)
+		draw_circle(Vector2(0, R * 0.12), R * 0.26, Color(0.85, 0.6, 0.12))
+		for i in range(11):
+			var a = PI + (i + 0.5) * PI / 11.0
+			draw_line(Vector2(cos(a), sin(a)) * R * 0.34 + Vector2(0, R * 0.12), Vector2(cos(a), sin(a)) * R * 0.62 + Vector2(0, R * 0.12), Color(0.85, 0.6, 0.12), 4.0)
+		draw_rect(Rect2(-R * 0.55, R * 0.18, R * 1.1, R * 0.14), Color(0.85, 0.6, 0.12))
+		draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+
+# ------------------------------------------------------------------ main module
+var m = null
+var stage: Control        # 854x480 centered
+var hud_c: Control        # centered HUD parts
+var hud_l: Control
+var hud_r: Control
+var screens := {}
+var cur_screen = ""
+var preview = ""
+var from_menu = false
+var tutorial = false
+var tut_shots_seen = 0
+var tut_best = 0
+var last_runs = 0
+var last_balls = 0
+
+var score_pill: Control
+var score_sym: Label
+var s_team: Label
+var s_score: Label
+var s_ov: Pill
+var s_target: Pill
+var s_live: Pill
+var timing: TimingBar
+var pause_btn: RoundBtn
+var bat_btn: BatBtn
+var stick: Stick
+var banner: Brush
+var banner_tw: Tween
+var tut_group: Control
+var tut_step: Pill
+var tut_stats: Label
+var bowl_group: Control
+var bowl_dir: DirSlider
+var bowl_pow: PowerBar
+var bowl_release: Control
+var find_t = 0.0
+var find_found = 2
+var find_lbl_found: Pill
+var find_lbl_time: Pill
+var shield_s: Badge
+var found_people: Control
+signal bowl_released
+
+func lab(parent: Node, text: String, size_px: int, col: Color, head := false, outline := 0) -> Label:
+	var l = Label.new()
+	l.text = text
+	l.add_theme_font_override("font", U.F_HEAD if head else U.F_BODY)
+	l.add_theme_font_size_override("font_size", size_px)
+	l.add_theme_color_override("font_color", col)
+	if outline > 0:
+		l.add_theme_color_override("font_outline_color", Color(0.05, 0.1, 0.12))
+		l.add_theme_constant_override("outline_size", outline)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(l)
+	return l
+
+func mk(parent: Node, c: Control, pos: Vector2, sz: Vector2) -> Control:
+	c.position = pos
+	c.size = sz
+	parent.add_child(c)
+	return c
+
+func mk_brush(parent: Node, text: String, pos: Vector2, sz: Vector2, fsize: int, fill := PURPLE, tcol := CREAM) -> Brush:
+	var b = Brush.new()
+	b.text = text
+	b.fsize = fsize
+	b.fill = fill
+	b.tcol = tcol
+	mk(parent, b, pos, sz)
+	return b
+
+func mk_btn(parent: Node, text: String, kind: String, icon: String, pos: Vector2, sz: Vector2, fsize := 24) -> Btn:
+	var b = Btn.new()
+	b.text = text
+	b.kind = kind
+	b.icon = icon
+	b.fsize = fsize
+	mk(parent, b, pos, sz)
+	return b
+
+func mk_pill(parent: Node, text: String, pos: Vector2, sz: Vector2, bg: Color, fsize: int, tc := CREAM, bd := Color(0.97, 0.84, 0.55)) -> Pill:
+	var p = Pill.new()
+	p.text = text
+	p.bg = bg
+	p.fsize = fsize
+	p.tc = tc
+	p.bd = bd
+	mk(parent, p, pos, sz)
+	return p
+
+func mk_badge(parent: Node, kind: String, pos: Vector2, sz: Vector2) -> Badge:
+	var b = Badge.new()
+	b.kind = kind
+	mk(parent, b, pos, sz)
+	return b
+
+func mk_avatar(parent: Node, pos: Vector2, sz: Vector2, style: String, skin: Color, hair: Color, shirt: Color, bgc: Color, empty := false) -> Avatar:
+	var a = Avatar.new()
+	a.style = style
+	a.skin = skin
+	a.hair = hair
+	a.shirt = shirt
+	a.bgc = bgc
+	a.empty = empty
+	mk(parent, a, pos, sz)
+	return a
+
+func anchored(parent: Node, preset: int, sz: Vector2) -> Control:
+	var c = Control.new()
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(c)
+	c.set_anchors_preset(preset)
+	c.custom_minimum_size = sz
+	c.size = sz
+	# anchor so that the control sits fully inside the corner
+	match preset:
+		Control.PRESET_TOP_LEFT:
+			c.position = Vector2.ZERO
+		Control.PRESET_TOP_RIGHT:
+			c.offset_left = -sz.x
+			c.offset_right = 0
+			c.offset_top = 0
+			c.offset_bottom = sz.y
+		Control.PRESET_BOTTOM_LEFT:
+			c.offset_left = 0
+			c.offset_right = sz.x
+			c.offset_top = -sz.y
+			c.offset_bottom = 0
+		Control.PRESET_BOTTOM_RIGHT:
+			c.offset_left = -sz.x
+			c.offset_right = 0
+			c.offset_top = -sz.y
+			c.offset_bottom = 0
+		Control.PRESET_CENTER_TOP:
+			c.offset_left = -sz.x * 0.5
+			c.offset_right = sz.x * 0.5
+			c.offset_top = 0
+			c.offset_bottom = sz.y
+		Control.PRESET_CENTER_BOTTOM:
+			c.offset_left = -sz.x * 0.5
+			c.offset_right = sz.x * 0.5
+			c.offset_top = -sz.y
+			c.offset_bottom = 0
+	return c
+
+func new_screen(nm: String, scrim: Color) -> Control:
+	var s = Control.new()
+	s.name = nm
+	s.mouse_filter = Control.MOUSE_FILTER_STOP
+	s.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(s)
+	var bgc = ColorRect.new()
+	bgc.color = scrim
+	bgc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bgc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	s.add_child(bgc)
+	var st = Control.new()
+	st.name = "stage"
+	st.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	st.set_anchors_preset(Control.PRESET_CENTER)
+	st.offset_left = -427
+	st.offset_right = 427
+	st.offset_top = -240
+	st.offset_bottom = 240
+	s.add_child(st)
+	s.visible = false
+	screens[nm] = s
+	return st
+
+func header(st: Control, title_text: String, back_to: String, gear := false, bw := 340.0):
+	var bk = RoundBtn.new()
+	bk.icon = "back"
+	mk(st, bk, Vector2(14, 12), Vector2(44, 44))
+	if back_to != "":
+		bk.pressed.connect(func(): goto(back_to))
+	var tab = Tab.new()
+	mk(st, tab, Vector2(68, 18), Vector2(132, 30))
+	var br = mk_brush(st, title_text, Vector2(427 - bw * 0.5, 14), Vector2(bw, 60), 30)
+	if gear:
+		var g = RoundBtn.new()
+		g.icon = "gear"
+		mk(st, g, Vector2(796, 12), Vector2(44, 44))
+
+func setup(main_node: Node, root: Control):
+	m = main_node
+	U.load_fonts()
+	root.add_child(self)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# hide the old placeholder HUD but keep the nodes: main.gd still writes to them
+	var keep = [m.hud_callout, m.hud_timing, m.chase_ticker, m.swipe_line]
+	for ch in root.get_children():
+		if ch == self or ch in keep:
+			continue
+		ch.visible = false
+	m.hud_timing.position = Vector2(187, 150)
+	m.hud_timing.add_theme_font_override("font", U.F_BODY)
+	m.hud_timing.add_theme_font_size_override("font_size", 22)
+	m.hud_callout.visible = false
+	m.chase_ticker.add_theme_font_override("font", U.F_BODY)
+	build_hud()
+	build_title()
+	build_lobby()
+	build_finding()
+	build_toss()
+	build_result_pause()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--ui="):
+			preview = a.get_slice("=", 1)
+	if preview != "":
+		_apply_preview()
+	elif m.state == 0:
+		goto("title")
+
+func _apply_preview():
+	match preview:
+		"title", "lobby", "finding", "toss":
+			goto(preview)
+		"tutorial":
+			from_menu = true
+		"bowl":
+			show_bowl_hud(true)
+		"six", "four", "perfect", "runs", "out":
+			var d = {"six": "SIX!", "four": "FOUR!", "perfect": "PERFECT!", "runs": "2 RUNS", "out": "BOWLED!"}
+			get_tree().create_timer(1.2).timeout.connect(func(): show_banner(d[preview], Color.WHITE))
+		"pause":
+			get_tree().create_timer(1.0).timeout.connect(func(): m._on_pause())
+
+# ---------------------------------------------------------------- HUD
+func build_hud():
+	hud_c = anchored(self, Control.PRESET_CENTER_TOP, Vector2(854, 480))
+	hud_c.offset_bottom = 480
+	hud_l = anchored(self, Control.PRESET_BOTTOM_LEFT, Vector2(150, 150))
+	hud_r = anchored(self, Control.PRESET_BOTTOM_RIGHT, Vector2(150, 150))
+	var top_l = anchored(self, Control.PRESET_TOP_LEFT, Vector2(240, 60))
+	var top_r = anchored(self, Control.PRESET_TOP_RIGHT, Vector2(200, 60))
+	top_l.name = "top_l"
+	top_r.name = "top_r"
+	hud_c.name = "hud_c"
+	# wordmark top-left
+	var tab = Tab.new()
+	mk(top_l, tab, Vector2(12, 12), Vector2(134, 30))
+	# score pill (center)
+	var sp = Control.new()
+	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud_c.add_child(sp)
+	sp.position = Vector2(205, 8)
+	score_pill = sp
+	var back = Pill.new()
+	back.bg = Color(0.06, 0.29, 0.31)
+	back.bd = CREAM
+	back.bw = 2
+	mk(sp, back, Vector2(26, 8), Vector2(262, 38))
+	shield_s = mk_badge(sp, "sun", Vector2(0, -2), Vector2(46, 54))
+	s_team = lab(sp, "SUN", 24, CREAM, true, 4)
+	s_team.position = Vector2(60, 8)
+	s_score = lab(sp, "0/0", 26, GOLD, true, 4)
+	s_score.position = Vector2(142, 7)
+	s_ov = mk_pill(sp, "0.0 OV", Vector2(240, 8), Vector2(92, 36), Color(0.98, 0.92, 0.74), 18, Color(0.35, 0.22, 0.05), Color(0.82, 0.62, 0.30))
+	s_target = mk_pill(sp, "TARGET 0", Vector2(348, 8), Vector2(132, 36), PURPLE, 17, CREAM, Color(0.97, 0.84, 0.55))
+	s_target.visible = false
+	s_live = mk_pill(sp, "LIVE", Vector2(348, 10), Vector2(76, 30), Color(0.78, 0.12, 0.10), 15, Color.WHITE, Color(1, 1, 1, 0.8))
+	# pause (top right)
+	pause_btn = RoundBtn.new()
+	pause_btn.icon = "pause"
+	pause_btn.pressed.connect(func(): m._on_pause())
+	mk(top_r, pause_btn, Vector2(200 - 12 - 44, 10), Vector2(44, 44))
+	# timing bar (center bottom)
+	timing = TimingBar.new()
+	mk(hud_c, timing, Vector2(214, 436), Vector2(426, 34))
+	timing.name = "timing"
+	# stick (bottom-left), bat button (bottom-right)
+	stick = Stick.new()
+	stick.main_node = m
+	mk(hud_l, stick, Vector2(14, 56), Vector2(84, 84))
+	stick.size = Vector2(84, 84)
+	stick.position = Vector2(14, 150 - 84 - 14)
+	stick.custom_minimum_size = Vector2(84, 84)
+	stick.size = Vector2(84, 84)
+	bat_btn = BatBtn.new()
+	bat_btn.main_node = m
+	mk(hud_r, bat_btn, Vector2(150 - 84 - 14, 150 - 84 - 14), Vector2(84, 84))
+	banner = mk_brush(hud_c, "", Vector2(400, 70), Vector2(330, 88), 44)
+	banner.visible = false
+	banner.pivot_offset = Vector2(165, 44)
+	build_tutorial()
+	build_bowl()
+
+func build_tutorial():
+	tut_group = Control.new()
+	tut_group.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud_c.add_child(tut_group)
+	var br = mk_brush(tut_group, "PRACTICE TUTORIAL", Vector2(227, 12), Vector2(400, 58), 28, TEAL_D)
+	br.ray = ORANGE
+	tut_step = mk_pill(tut_group, "STEP 1 OF 3", Vector2(704, 14), Vector2(134, 32), TEAL, 15)
+	var box = Panel2.new()
+	box.bg = TEAL_D
+	box.bd = CREAM
+	box.rad = 10
+	mk(tut_group, box, Vector2(706, 62), Vector2(130, 74))
+	var l1 = lab(tut_group, "PRACTICE", 15, CREAM, true)
+	l1.position = Vector2(724, 66)
+	tut_stats = lab(tut_group, "SHOTS 0/5\nBEST  -", 14, CREAM, false)
+	tut_stats.position = Vector2(722, 88)
+	var bub = Bubble.new()
+	bub.text = "Tap when the marker reaches green"
+	mk(tut_group, bub, Vector2(330, 366), Vector2(260, 58))
+	var skip = mk_btn(tut_group, "SKIP", "teal_d", "", Vector2(14, 410), Vector2(86, 36), 15)
+	skip.pressed.connect(func(): end_tutorial())
+	tut_group.visible = false
+
+func build_bowl():
+	bowl_group = Control.new()
+	bowl_group.name = "bowl_group"
+	bowl_group.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud_c.add_child(bowl_group)
+	var back = Pill.new()
+	back.bg = Color(0.05, 0.22, 0.24)
+	back.bd = CREAM
+	mk(bowl_group, back, Vector2(80, 420), Vector2(560, 50))
+	var l1 = lab(bowl_group, "BOWLING DIRECTION", 13, CREAM, false)
+	l1.position = Vector2(110, 416)
+	bowl_dir = DirSlider.new()
+	mk(bowl_group, bowl_dir, Vector2(96, 440), Vector2(260, 26))
+	var l2 = lab(bowl_group, "POWER", 13, CREAM, false)
+	l2.position = Vector2(440, 416)
+	bowl_pow = PowerBar.new()
+	mk(bowl_group, bowl_pow, Vector2(400, 440), Vector2(220, 24))
+	var rel = BowlRelease.new()
+	mk(hud_r, rel, Vector2(150 - 100 - 8, 150 - 108), Vector2(100, 100))
+	rel.owner_ui = self
+	bowl_release = rel
+	bowl_group.visible = false
+	rel.visible = false
+
+class BowlRelease extends Control:
+	var owner_ui = null
+	func _init():
+		mouse_filter = Control.MOUSE_FILTER_STOP
+	func _gui_input(e):
+		if (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT) or (e is InputEventScreenTouch and e.pressed):
+			if owner_ui != null:
+				owner_ui.bowl_released.emit()
+			accept_event()
+	func _draw():
+		var c = size * 0.5
+		var R = size.x * 0.46
+		draw_circle(c + Vector2(0, 4), R, Color(0, 0, 0, 0.35))
+		draw_circle(c, R, TEAL)
+		draw_arc(c, R - 2, 0, TAU, 40, CREAM, 5.0, true)
+		draw_circle(c + Vector2(0, -R * 0.18), R * 0.36, Color(0.82, 0.16, 0.12))
+		draw_arc(c + Vector2(-R * 0.36, -R * 0.18), R * 0.34, -0.8, 0.8, 8, Color(1, 1, 1, 0.6), 2.0)
+		U.ctext(self, U.F_HEAD, "RELEASE", Rect2(0, R * 0.9, size.x, R * 0.7), 15, CREAM, Color(0, 0, 0, 0.6), 3)
+
+# public bowling HUD API for the gameplay agent
+func show_bowl_hud(on: bool):
+	bowl_group.visible = on
+	bowl_release.visible = on
+func set_bowl_dir(v: float):
+	bowl_dir.pos = clamp(v, -1.0, 1.0)
+	bowl_dir.queue_redraw()
+func set_bowl_power(v: float):
+	bowl_pow.level = clamp(v, 0.0, 1.0)
+	bowl_pow.queue_redraw()
+
+func end_tutorial():
+	tutorial = false
+	tut_group.visible = false
+
+func show_banner(text: String, _c: Color):
+	var fill = PURPLE
+	var tcol = CREAM
+	var ray = GOLD
+	if text.ends_with("RUN") or text.ends_with("RUNS"):
+		fill = TEAL_D
+		ray = Color(0.55, 0.9, 0.8)
+	elif text.begins_with("PERFECT"):
+		tcol = Color(1.0, 0.88, 0.25)
+	elif text.begins_with("BOWLED") or text.begins_with("CAUGHT") or text.begins_with("OUT"):
+		fill = Color(0.62, 0.12, 0.10)
+		ray = Color(1.0, 0.55, 0.3)
+	banner.text = text
+	banner.fill = fill
+	banner.tcol = tcol
+	banner.ray = ray
+	banner.queue_redraw()
+	banner.visible = true
+	banner.modulate.a = 1.0
+	banner.rotation = -0.07
+	banner.scale = Vector2(0.3, 0.3)
+	if banner_tw != null and banner_tw.is_valid():
+		banner_tw.kill()
+	banner_tw = create_tween()
+	banner_tw.tween_property(banner, "scale", Vector2(1.08, 1.08), 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	banner_tw.tween_property(banner, "scale", Vector2.ONE, 0.08)
+	banner_tw.tween_interval(0.85)
+	banner_tw.tween_property(banner, "modulate:a", 0.0, 0.25)
+	banner_tw.tween_callback(func(): banner.visible = false)
+
+# ---------------------------------------------------------------- menu screens
+func goto(nm: String):
+	cur_screen = nm
+	for k in screens:
+		screens[k].visible = (k == nm)
+	if nm == "finding":
+		find_t = 0.0
+		find_found = 2
+	if nm == "toss":
+		pass
+
+func build_title():
+	var st = new_screen("title", Color(0.05, 0.08, 0.16, 0.45))
+	var s = screens["title"]
+	var b = mk_badge(st, "sun", Vector2(377, 36), Vector2(100, 116))
+	var br = mk_brush(st, "ROOFTOP XI", Vector2(187, 150), Vector2(480, 120), 62, TEAL_D)
+	br.rays = false
+	var sub = mk_brush(st, "STREET CRICKET AT SUNSET", Vector2(257, 276), Vector2(340, 40), 17, PURPLE)
+	sub.rays = false
+	var play = mk_btn(st, "TAP TO PLAY", "orange", "bat", Vector2(287, 350), Vector2(280, 66), 28)
+	play.pressed.connect(func(): goto("lobby"))
+	var v = lab(st, "v0.2 preview build", 13, Color(1, 1, 1, 0.6))
+	v.position = Vector2(14, 446)
+	s.gui_input.connect(func(e):
+		if (e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed):
+			goto("lobby"))
+
+func build_lobby():
+	var st = new_screen("lobby", Color(0.05, 0.08, 0.20, 0.35))
+	header(st, "ROOM A7K2", "title", true, 300)
+	# team panels
+	var lp = Panel2.new()
+	mk(st, lp, Vector2(18, 92), Vector2(336, 214))
+	var rp = Panel2.new()
+	rp.bd = PURPLE
+	mk(st, rp, Vector2(500, 92), Vector2(336, 214))
+	mk_badge(st, "sun", Vector2(24, 70), Vector2(58, 68))
+	mk_pill(st, "SUN CHASERS", Vector2(66, 82), Vector2(272, 36), TEAL_D, 20)
+	mk_badge(st, "kite", Vector2(772, 70), Vector2(58, 68))
+	mk_pill(st, "MIDNIGHT KITES", Vector2(516, 82), Vector2(272, 36), PURPLE, 20)
+	var people = [
+		[Vector2(30, 134), "AARAV", "curly", Color(0.80, 0.56, 0.40), Color(0.1, 0.07, 0.06), Color(0.12, 0.48, 0.46), false, true],
+		[Vector2(130, 134), "REHAN", "braid", Color(0.76, 0.52, 0.36), Color(0.1, 0.07, 0.06), Color(0.12, 0.48, 0.46), false, false],
+		[Vector2(230, 134), "KABIR", "glasses", Color(0.82, 0.60, 0.44), Color(0.1, 0.07, 0.06), Color(0.12, 0.48, 0.46), false, false],
+		[Vector2(512, 134), "ZARA", "long", Color(0.76, 0.52, 0.36), Color(0.08, 0.05, 0.05), Color(0.33, 0.18, 0.46), false, false],
+		[Vector2(612, 134), "VIVAAN", "cap", Color(0.80, 0.56, 0.40), Color(0.1, 0.07, 0.06), Color(0.33, 0.18, 0.46), false, false],
+		[Vector2(712, 134), "WAITING...", "", Color.WHITE, Color.WHITE, Color.WHITE, true, false],
+	]
+	for p in people:
+		var pos: Vector2 = p[0]
+		mk_avatar(st, pos, Vector2(94, 108), p[2], p[3], p[4], p[5], Color(0.62, 0.80, 0.92), p[6])
+		var nm = mk_pill(st, p[1], pos + Vector2(2, 92), Vector2(90, 22), Color(0.08, 0.20, 0.30), 12, CREAM, CREAM_D)
+		nm.bw = 1
+		if p[6]:
+			var wt = Control.new()
+			wt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			nm.fsize = 11
+		else:
+			var rd = mk_pill(st, "READY", pos + Vector2(4, 120), Vector2(86, 22), GREEN, 12, Color.WHITE, Color(1, 1, 1, 0.8))
+			rd.bw = 1
+			var ck = CheckMark.new()
+			mk(st, ck, pos + Vector2(10, 123), Vector2(16, 16))
+		if p[7]:
+			var cr = CrownIcon.new()
+			mk(st, cr, pos + Vector2(70, -4), Vector2(30, 24))
+	# venue card
+	mk_pill(st, "MIDNIGHT LIGHTS", Vector2(364, 100), Vector2(124, 24), CREAM, 11, TEAL_D, CREAM_D).head = true
+	var v = Venue.new()
+	mk(st, v, Vector2(364, 128), Vector2(124, 120))
+	mk_pill(st, "3 OVERS", Vector2(380, 258), Vector2(92, 30), CREAM, 16, Color(0.35, 0.22, 0.05), Color(0.82, 0.62, 0.30))
+	var inv = mk_btn(st, "INVITE FRIENDS", "cream", "people", Vector2(140, 326), Vector2(280, 52), 20)
+	var rdy = mk_btn(st, "READY", "orange", "check", Vector2(448, 322), Vector2(270, 58), 26)
+	rdy.pressed.connect(func(): goto("finding"))
+
+class CheckMark extends Deco:
+	func _draw():
+		Icons.draw(self, "check", size * 0.5, 5.0, Color.WHITE)
+
+class CrownIcon extends Deco:
+	func _draw():
+		draw_circle(size * 0.5, 13, Color(0.07, 0.25, 0.27))
+		Icons.draw(self, "crown", size * 0.5 + Vector2(0, 1), 7.0, Color(1.0, 0.84, 0.2))
+
+func build_finding():
+	var st = new_screen("finding", Color(0.12, 0.20, 0.40, 0.30))
+	header(st, "FINDING PLAYERS", "lobby", false, 380)
+	mk_badge(st, "sun", Vector2(160, 96), Vector2(104, 122))
+	mk_badge(st, "kite", Vector2(590, 96), Vector2(104, 122))
+	mk_pill(st, "SUN CHASERS", Vector2(100, 228), Vector2(224, 36), TEAL_D, 19)
+	mk_pill(st, "MIDNIGHT KITES", Vector2(530, 228), Vector2(224, 36), PURPLE, 19)
+	var ring = OrbitBall.new()
+	mk(st, ring, Vector2(347, 70), Vector2(160, 90))
+	var vs = lab(st, "VS", 54, Color(0.82, 0.56, 0.10), true, 5)
+	vs.position = Vector2(392, 150)
+	var bar = Panel2.new()
+	bar.rad = 28
+	bar.bd = Color(0.82, 0.62, 0.30)
+	mk(st, bar, Vector2(130, 284), Vector2(594, 56))
+	found_people = PeopleRow.new()
+	mk(st, found_people, Vector2(150, 296), Vector2(150, 32))
+	find_lbl_found = mk_pill(st, "2/6 PLAYERS FOUND", Vector2(310, 296), Vector2(230, 32), Color(0, 0, 0, 0), 18, Color(0.15, 0.25, 0.28), Color(0, 0, 0, 0))
+	find_lbl_found.bw = 0
+	var ck = ClockIcon.new()
+	mk(st, ck, Vector2(566, 296), Vector2(30, 32))
+	find_lbl_time = mk_pill(st, "00:00", Vector2(600, 296), Vector2(100, 32), Color(0, 0, 0, 0), 22, Color(0.15, 0.25, 0.28), Color(0, 0, 0, 0))
+	find_lbl_time.bw = 0
+	var cn = mk_btn(st, "CANCEL", "red", "x", Vector2(327, 362), Vector2(200, 50), 22)
+	cn.pressed.connect(func(): goto("lobby"))
+
+class OrbitBall extends Deco:
+	func _draw():
+		var c = size * 0.5
+		draw_set_transform(c, -0.3, Vector2(1.0, 0.38))
+		draw_arc(Vector2.ZERO, 70, 0, TAU, 40, Color(1.0, 0.92, 0.7, 0.85), 5.0, true)
+		draw_arc(Vector2.ZERO, 58, 0.5, 4.5, 30, Color(1, 1, 1, 0.5), 2.0, true)
+		draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+		draw_circle(c + Vector2(0, 4), 24, Color(0, 0, 0, 0.3))
+		draw_circle(c, 24, Color(0.82, 0.14, 0.12))
+		draw_arc(c + Vector2(-22, 0), 20, -0.9, 0.9, 10, Color(1, 1, 1, 0.8), 2.0)
+		draw_arc(c + Vector2(22, 0), 20, PI - 0.9, PI + 0.9, 10, Color(1, 1, 1, 0.8), 2.0)
+		draw_circle(c + Vector2(-8, -9), 5, Color(1, 1, 1, 0.5))
+
+class PeopleRow extends Deco:
+	var n = 2
+	func _draw():
+		for i in range(6):
+			var col = Color(0.12, 0.30, 0.32) if i < n else Color(0.6, 0.65, 0.65, 0.7)
+			Icons.draw(self, "person", Vector2(14 + i * 24, 16), 12.0, col)
+
+class ClockIcon extends Deco:
+	func _draw():
+		Icons.draw(self, "clock", size * 0.5, 11.0, Color(0.12, 0.30, 0.32))
+
+func build_toss():
+	var st = new_screen("toss", Color(0.30, 0.12, 0.30, 0.25))
+	header(st, "YOU WON THE TOSS", "lobby", false, 420)
+	mk_badge(st, "sun", Vector2(150, 110), Vector2(110, 128))
+	mk_badge(st, "kite", Vector2(594, 110), Vector2(110, 128))
+	mk_pill(st, "SUN CHASERS", Vector2(96, 252), Vector2(220, 36), TEAL_D, 18)
+	mk_pill(st, "MIDNIGHT KITES", Vector2(538, 252), Vector2(220, 36), PURPLE, 18)
+	var coin = Coin.new()
+	mk(st, coin, Vector2(327, 90), Vector2(200, 180))
+	var bf = mk_btn(st, "BAT FIRST", "teal", "bat", Vector2(122, 340), Vector2(290, 70), 26)
+	var bw = mk_btn(st, "BOWL FIRST", "teal", "ball", Vector2(442, 340), Vector2(290, 70), 26)
+	bf.pressed.connect(func(): _begin_match(false))
+	bw.pressed.connect(func(): _begin_match(true))
+
+func _begin_match(bowl_first: bool):
+	m.set("bowl_first", bowl_first)  # gameplay agent may read this; ignored otherwise
+	from_menu = true
+	goto("")
+	m.start_match()
+
+# ---------------------------------------------------------------- result / pause
+func build_result_pause():
+	# result
+	var rs = Control.new()
+	rs.visible = false
+	rs.mouse_filter = Control.MOUSE_FILTER_STOP
+	rs.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(rs)
+	var sc = ColorRect.new()
+	sc.color = Color(0.03, 0.06, 0.12, 0.55)
+	sc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	rs.add_child(sc)
+	var st = Control.new()
+	st.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	st.set_anchors_preset(Control.PRESET_CENTER)
+	st.offset_left = -427
+	st.offset_right = 427
+	st.offset_top = -240
+	st.offset_bottom = 240
+	rs.add_child(st)
+	var pn = Panel2.new()
+	mk(st, pn, Vector2(237, 70), Vector2(380, 350))
+	var rb = mk_brush(st, "VICTORY!", Vector2(262, 40), Vector2(330, 76), 44)
+	m.result_title = Label.new()  # hidden proxy; main sets text/colour, we mirror it each frame
+	m.result_title.visible = false
+	st.add_child(m.result_title)
+	m.result_lines = lab(st, "", 20, Color(0.14, 0.2, 0.22), false)
+	m.result_lines.position = Vector2(257, 130)
+	m.result_lines.size = Vector2(340, 100)
+	m.result_lines.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	m.result_stats = lab(st, "", 17, TEAL, false)
+	m.result_stats.position = Vector2(257, 236)
+	m.result_stats.size = Vector2(340, 90)
+	m.result_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var rm = mk_btn(st, "REMATCH", "orange", "bat", Vector2(297, 340), Vector2(260, 60), 24)
+	rm.pressed.connect(func(): m._on_rematch())
+	m.result_panel = rs
+	result_brush = rb
+	# pause
+	var ps = Control.new()
+	ps.visible = false
+	ps.mouse_filter = Control.MOUSE_FILTER_STOP
+	ps.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(ps)
+	var sc2 = ColorRect.new()
+	sc2.color = Color(0.03, 0.06, 0.12, 0.55)
+	sc2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sc2.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ps.add_child(sc2)
+	var st2 = Control.new()
+	st2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	st2.set_anchors_preset(Control.PRESET_CENTER)
+	st2.offset_left = -427
+	st2.offset_right = 427
+	st2.offset_top = -240
+	st2.offset_bottom = 240
+	ps.add_child(st2)
+	var pn2 = Panel2.new()
+	mk(st2, pn2, Vector2(277, 90), Vector2(300, 310))
+	mk_brush(st2, "PAUSED", Vector2(292, 60), Vector2(270, 66), 36, TEAL_D)
+	m.pause_score = lab(st2, "", 17, Color(0.14, 0.2, 0.22), false)
+	m.pause_score.position = Vector2(287, 150)
+	m.pause_score.size = Vector2(280, 40)
+	m.pause_score.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var pr = mk_btn(st2, "RESUME", "orange", "", Vector2(307, 210), Vector2(240, 54), 22)
+	pr.pressed.connect(func(): m._on_pause())
+	var prs = mk_btn(st2, "RESTART", "teal", "", Vector2(307, 280), Vector2(240, 54), 22)
+	prs.pressed.connect(func():
+		m.pause_panel.visible = false
+		m.state = m.prev_state
+		m.sfx("tap", -10.0)
+		m.start_match())
+	m.pause_panel = ps
+
+var result_brush: Brush
+
+# ---------------------------------------------------------------- per-frame sync
+func _process(delta):
+	if m == null:
+		return
+	var in_menu = (cur_screen != "")
+	var title_state = (m.state == 0)
+	if not title_state and in_menu and preview == "":
+		goto("")
+		in_menu = false
+	if preview in ["title", "lobby", "finding", "toss"]:
+		in_menu = true
+	var show_hud = not in_menu and not title_state
+	if preview == "bowl" or preview == "tutorial" or preview.begins_with("h"):
+		show_hud = not in_menu
+	for n in [hud_c, hud_l, hud_r, get_node("top_l"), get_node("top_r")]:
+		n.visible = show_hud
+	# hud data
+	var raw = m.hud_score.text
+	s_score.text = raw
+	s_ov.text = m.hud_target.text.to_upper()
+	var tg = m.target
+	s_target.visible = tg > 0
+	s_target.text = "TARGET %d" % tg
+	s_target.queue_redraw()
+	s_live.visible = tg <= 0
+	s_ov.queue_redraw()
+	# timing marker mirrors the old proxy
+	timing.marker = clamp((m.tb_marker.offset_left + 2.0) / 128.0, -1.0, 1.0)
+	timing.marker_a = clamp(m.tb_marker.modulate.a, 0.35, 1.0)
+	timing.queue_redraw()
+	# result title mirror
+	if result_brush != null and m.result_title != null:
+		result_brush.text = m.result_title.text
+		var win = m.result_title.text.begins_with("VICT")
+		result_brush.fill = PURPLE if win else Color(0.62, 0.20, 0.12)
+		result_brush.queue_redraw()
+	# tutorial
+	if from_menu and m.state != 0 and not tutorial and not tut_seen:
+		tut_seen = true
+		tutorial = true
+		tut_shots_seen = 0
+		tut_best = 0
+		last_balls = m.balls
+		last_runs = m.runs
+	if tutorial:
+		if m.balls != last_balls:
+			var dr = m.runs - last_runs
+			tut_best = max(tut_best, dr)
+			last_balls = m.balls
+			last_runs = m.runs
+			tut_shots_seen += 1
+		var sh = tut_shots_seen
+		if sh >= 5:
+			end_tutorial()
+		else:
+			tut_group.visible = show_hud
+			tut_step.text = "STEP %d OF 3" % clamp(1 + sh / 2, 1, 3)
+			tut_step.queue_redraw()
+			tut_stats.text = "SHOTS %d/5\nBEST  %s" % [sh, "-" if tut_best <= 0 else str(tut_best)]
+		score_pill.visible = false
+		pause_btn.visible = false
+		stick.visible = false
+		bat_btn.glow = true
+	else:
+		score_pill.visible = true
+		pause_btn.visible = true
+		stick.visible = true
+		bat_btn.glow = false
+	if preview == "tutorial":
+		tut_group.visible = show_hud
+		tut_step.text = "STEP 1 OF 3"
+		score_pill.visible = false
+		pause_btn.visible = false
+		stick.visible = false
+		bat_btn.glow = true
+	if bowl_group.visible:
+		stick.visible = false
+		bat_btn.visible = false
+	else:
+		bat_btn.visible = true
+	# finding players sim
+	if cur_screen == "finding":
+		find_t += delta
+		find_found = min(6, 2 + int(find_t / 1.0))
+		find_lbl_found.text = "%d/6 PLAYERS FOUND" % find_found
+		find_lbl_found.queue_redraw()
+		find_lbl_time.text = "00:%02d" % int(find_t)
+		find_lbl_time.queue_redraw()
+		found_people.n = find_found
+		found_people.queue_redraw()
+		if find_t > 5.2 and preview != "finding":
+			goto("toss")
+
+var tut_seen = false

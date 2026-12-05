@@ -69,6 +69,7 @@ var hud_aim: Array = []
 var tb_marker: ColorRect
 var btn_loft: Button
 var title_panel: Control
+var ui = null  # ui-mockup: UI skin module (scripts/ui_skin.gd)
 var result_panel: Control
 var result_title: Label
 var result_lines: Label
@@ -782,6 +783,8 @@ func build_hud():
 	swipe_line.end_cap_mode = Line2D.LINE_CAP_ROUND
 	swipe_line.visible = false
 	root.add_child(swipe_line)
+	ui = load("res://scripts/ui_skin.gd").new()
+	ui.setup(self, root)
 
 func start_match():
 	title_panel.visible = false
@@ -825,6 +828,9 @@ func update_score_hud():
 	hud_target.text = over_text(balls)
 
 func show_callout(text: String, c: Color):
+	if ui != null:
+		ui.show_banner(text, c)
+		return
 	hud_callout.text = text
 	var bs = StyleBoxFlat.new()
 	bs.bg_color = Color(0.10, 0.45, 0.45) if (c == COL.gold or c == COL.teal) else Color(0.70, 0.20, 0.16)
@@ -844,12 +850,12 @@ func show_callout(text: String, c: Color):
 	tw.tween_property(hud_callout, "modulate:a", 0.0, 0.25)
 
 func move_marker(err: float):
-	tb_marker.position.x = -2 + clamp(err / HIT_WINDOW, -1.0, 1.0) * 128.0
+	tb_marker.offset_left = -2 + clamp(err / HIT_WINDOW, -1.0, 1.0) * 128.0
 	tb_marker.modulate.a = 1.0
 	var tw = create_tween()
 	tw.tween_interval(1.2)
 	tw.tween_property(tb_marker, "modulate:a", 0.35, 0.3)
-	tw.tween_property(tb_marker, "position:x", -2.0, 0.0)
+	tw.tween_property(tb_marker, "offset_left", -2.0, 0.0)
 
 func show_timing(text: String):
 	hud_timing.text = text
