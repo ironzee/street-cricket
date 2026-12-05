@@ -499,8 +499,8 @@ func fract2(f: float) -> float:
 	return f - floor(f)
 
 func make_roof_texture() -> ImageTexture:
-	var w = 256
-	var h = 256
+	var w = 512
+	var h = 512
 	var data = PackedByteArray()
 	data.resize(w * h * 4)
 	var scale = float(w) / 44.0
@@ -519,7 +519,18 @@ func make_roof_texture() -> ImageTexture:
 				r *= 0.88
 				gg *= 0.88
 				b *= 0.88
+			# worn concrete pitch strip between the two stump ends, lighter than the brick floor
+			if abs(wx) < 1.55 and wz > -8.4 and wz < 8.8:
+				var edge = clamp((1.55 - abs(wx)) / 0.35, 0.0, 1.0)
+				var wear = 0.5 + 0.5 * sin(wz * 1.7 + wx * 3.0) * sin(wz * 0.43)
+				var sr = 0.70 + 0.10 * wear + 0.05 * n
+				var sg = 0.62 + 0.09 * wear + 0.05 * n
+				var sb = 0.50 + 0.07 * wear + 0.05 * n
+				r = lerp(r, sr, edge * 0.85)
+				gg = lerp(gg, sg, edge * 0.85)
+				b = lerp(b, sb, edge * 0.85)
 			var chalk = false
+			if abs(abs(wx) - 1.55) < 0.07 and wz > -8.0 and wz < 8.4: chalk = true
 			if abs(wz - 5.4) < 0.10 and abs(wx) < 1.8: chalk = true
 			if abs(wz - 8.0) < 0.08 and abs(wx) < 1.2: chalk = true
 			if abs(wx - 1.3) < 0.08 and wz > 5.4 and wz < 8.6: chalk = true
@@ -2177,8 +2188,38 @@ var roof_tex_orig: Texture2D
 func chalk_tex() -> Texture2D:
 	return roof_tex_orig
 
+func make_strip_tex() -> ImageTexture:
+	var w = 64
+	var h = 256
+	var img = Image.create(w, h, false, Image.FORMAT_RGBA8)
+	for y in range(h):
+		for x in range(w):
+			var u = (x + 0.5) / w * 2.0 - 1.0
+			var n = fract2(sin(x * 12.9898 + y * 78.233) * 43758.5453)
+			var edge = clamp((1.0 - abs(u)) / 0.22, 0.0, 1.0)
+			var wear = 0.5 + 0.5 * sin(y * 0.21 + u * 3.0) * sin(y * 0.07)
+			var c = Color(0.80 + 0.06 * wear + 0.04 * n, 0.72 + 0.06 * wear + 0.04 * n, 0.60 + 0.05 * wear + 0.04 * n, 0.72 * edge)
+			if abs(abs(u) - 0.90) < 0.035:
+				c = Color(0.97, 0.95, 0.90, 0.9)
+			img.set_pixel(x, y, c)
+	return ImageTexture.create_from_image(img)
+
+func build_pitch_strip():
+	var mi = MeshInstance3D.new()
+	var pm = PlaneMesh.new()
+	pm.size = Vector2(3.4, 17.0)
+	mi.mesh = pm
+	var m = StandardMaterial3D.new()
+	m.albedo_texture = make_strip_tex()
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.roughness = 1.0
+	mi.material_override = m
+	mi.position = Vector3(0, 0.008, 0.3)
+	add_child(mi)
+
 func build_rooftop_set():
 	roof_tex_orig = roof_mat.albedo_texture
+	build_pitch_strip()
 	var chalkc = Color(0.95, 0.93, 0.88)
 	for L in [[Vector3(3.6, 0.02, 0.12), Vector3(0, 0.015, 5.4)], [Vector3(2.4, 0.02, 0.1), Vector3(0, 0.015, 8.0)], [Vector3(0.1, 0.02, 3.2), Vector3(1.3, 0.015, 7.0)], [Vector3(0.1, 0.02, 3.2), Vector3(-1.3, 0.015, 7.0)], [Vector3(3.6, 0.02, 0.12), Vector3(0, 0.015, -7.8)]]:
 		chalk_nodes.append(add_box(self, L[0], L[1], chalkc))
