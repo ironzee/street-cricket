@@ -378,15 +378,15 @@ func build_palms():
 			fr.rotation.z = -0.35
 
 func build_skyline():
-	for row in range(2):
-		var z = -46.0 if row == 0 else -34.0
+	for row in range(4):
+		var z = [-78.0, -62.0, -46.0, -34.0][row]
 		var col = COL.skyline_far if row == 0 else COL.skyline_near
 		var tints = [Color(0.55, 0.64, 0.60), Color(0.74, 0.60, 0.46), Color(0.50, 0.62, 0.64), Color(0.80, 0.70, 0.55), Color(0.62, 0.52, 0.48)]
-		var x = -70.0
-		while x < 70.0:
+		var x = -110.0
+		while x < 110.0:
 			var w = rng.randf_range(4.0, 9.0)
-			var h = rng.randf_range(8.0, 22.0) if row == 0 else rng.randf_range(5.0, 14.0)
-			var bcol = tints[rng.randi() % tints.size()].darkened(0.0 if row == 1 else 0.12)
+			var h = [rng.randf_range(16.0, 34.0), rng.randf_range(12.0, 28.0), rng.randf_range(8.0, 22.0), rng.randf_range(5.0, 14.0)][row]
+			var bcol = tints[rng.randi() % tints.size()].darkened([0.35, 0.24, 0.12, 0.0][row])
 			add_box(self, Vector3(w, h, 4), Vector3(x + w / 2.0, h / 2.0, z), bcol)
 			if rng.randf() < 0.45:
 				add_cyl(self, 0.9, 1.4, Vector3(x + w * 0.3, h + 0.7, z), Color(0.35, 0.42, 0.42))
@@ -468,7 +468,7 @@ func build_stumps(base: Vector3):
 
 func build_props():
 	var tank = Node3D.new()
-	tank.position = Vector3(-14, 0, -14)
+	tank.position = Vector3(-26, 0, -16)
 	add_child(tank)
 	for dx in [-1.4, 1.4]:
 		for dz in [-1.4, 1.4]:
@@ -1772,7 +1772,7 @@ func make_surface_tex(kind: String) -> ImageTexture:
 				var by = y % 16
 				var mortar = bx < 2 or by < 2
 				var bn = fract2(sin(float(int((x + off) / 32) + row * 13) * 91.7) * 4375.5)
-				c = Color(0.78, 0.72, 0.64) if mortar else Color(0.62 + bn * 0.14, 0.27 + bn * 0.06, 0.20 + bn * 0.04)
+				c = Color(0.84, 0.78, 0.70) if mortar else Color(0.70 + bn * 0.10, 0.40 + bn * 0.05, 0.32 + bn * 0.04)
 				c = c * (0.94 + n * 0.1)
 			else:
 				var g = 0.62 + n * 0.08
@@ -1790,7 +1790,7 @@ func apply_surfaces(tod: String):
 		var rm = roof_mat
 		rm.albedo_texture = make_surface_tex("brick")
 		rm.uv1_scale = Vector3(7, 7, 1)
-		rm.albedo_color = Color(0.85, 0.80, 0.78)
+		rm.albedo_color = Color(0.92, 0.88, 0.85)
 	else:
 		roof_mat.albedo_texture = roof_tex_orig
 		roof_mat.uv1_scale = Vector3(1, 1, 1)
@@ -1816,35 +1816,36 @@ func build_rooftop_set():
 	for L in [[Vector3(3.6, 0.02, 0.12), Vector3(0, 0.015, 5.4)], [Vector3(2.4, 0.02, 0.1), Vector3(0, 0.015, 8.0)], [Vector3(0.1, 0.02, 3.2), Vector3(1.3, 0.015, 7.0)], [Vector3(0.1, 0.02, 3.2), Vector3(-1.3, 0.015, 7.0)], [Vector3(3.6, 0.02, 0.12), Vector3(0, 0.015, -7.8)]]:
 		chalk_nodes.append(add_box(self, L[0], L[1], chalkc))
 	var wall = Color(0.78, 0.74, 0.66)
-	# stair house, back left
-	var hx = -17.0
-	var hz = -17.0
-	add_box(self, Vector3(5.0, 5.0, 4.5), Vector3(hx, 2.5, hz), wall)
-	add_box(self, Vector3(5.4, 0.3, 4.9), Vector3(hx, 5.1, hz), Color(0.62, 0.58, 0.52))
-	add_box(self, Vector3(1.3, 2.6, 0.12), Vector3(hx + 1.2, 1.3, hz + 2.3), Color(0.12, 0.45, 0.45))
-	var win = add_box(self, Vector3(1.0, 1.2, 0.12), Vector3(hx - 1.2, 3.0, hz + 2.3), Color(1.0, 0.8, 0.45), true)
+	var G = Node3D.new()
+	G.position = Vector3(-14.0, 0, -12.5)
+	G.scale = Vector3(1.4, 1.4, 1.4)
+	add_child(G)
+	add_box(G, Vector3(5.0, 5.0, 4.5), Vector3(0, 2.5, 0), wall)
+	add_box(G, Vector3(5.4, 0.3, 4.9), Vector3(0, 5.1, 0), Color(0.62, 0.58, 0.52))
+	add_box(G, Vector3(1.3, 2.6, 0.12), Vector3(1.2, 1.3, 2.3), Color(0.12, 0.45, 0.45))
+	var win = add_box(G, Vector3(1.0, 1.2, 0.12), Vector3(-1.2, 3.0, 2.3), Color(1.0, 0.8, 0.45), true)
 	win_nodes.append(win)
-	# green water tank on the stair house
-	var tk = add_cyl(self, 1.3, 1.9, Vector3(hx - 0.4, 6.2, hz), Color(0.20, 0.52, 0.45))
-	add_cyl(self, 0.18, 0.2, Vector3(hx - 0.4, 7.25, hz), Color(0.16, 0.4, 0.36))
+	add_cyl(G, 1.3, 1.9, Vector3(-0.4, 6.2, 0), Color(0.20, 0.52, 0.45))
+	add_cyl(G, 0.18, 0.2, Vector3(-0.4, 7.25, 0), Color(0.16, 0.4, 0.36))
 	for lx in [-0.8, 0.8]:
-		add_box(self, Vector3(0.12, 0.9, 0.12), Vector3(hx - 0.4 + lx, 5.4, hz), Color(0.3, 0.3, 0.3))
-	# clothesline
-	var cx0 = -12.0
-	var cz = -18.4
-	add_cyl(self, 0.05, 3.2, Vector3(cx0, 1.6, cz), Color(0.35, 0.35, 0.38))
-	add_cyl(self, 0.05, 3.2, Vector3(cx0 + 5.0, 1.6, cz), Color(0.35, 0.35, 0.38))
-	add_box(self, Vector3(5.0, 0.03, 0.03), Vector3(cx0 + 2.5, 3.1, cz), Color(0.3, 0.3, 0.3))
+		add_box(G, Vector3(0.12, 0.9, 0.12), Vector3(-0.4 + lx, 5.4, 0), Color(0.3, 0.3, 0.3))
+	var CL = Node3D.new()
+	CL.position = Vector3(-4.0, 0, -15.5)
+	CL.scale = Vector3(1.5, 1.5, 1.5)
+	add_child(CL)
+	add_cyl(CL, 0.05, 3.2, Vector3(0, 1.6, 0), Color(0.35, 0.35, 0.38))
+	add_cyl(CL, 0.05, 3.2, Vector3(5.0, 1.6, 0), Color(0.35, 0.35, 0.38))
+	add_box(CL, Vector3(5.0, 0.03, 0.03), Vector3(2.5, 3.1, 0), Color(0.3, 0.3, 0.3))
 	var lc = [Color(0.2, 0.5, 0.8), Color(0.95, 0.5, 0.2), Color(0.95, 0.95, 0.92), Color(0.25, 0.3, 0.6), Color(0.9, 0.35, 0.45)]
 	for i in range(5):
-		add_box(self, Vector3(0.55, 0.85, 0.04), Vector3(cx0 + 0.6 + i * 0.95, 2.6, cz), lc[i])
-	# antenna tower, back right
-	var ax = 15.0
-	var az = -18.5
+		add_box(CL, Vector3(0.55, 0.85, 0.04), Vector3(0.6 + i * 0.95, 2.6, 0), lc[i])
+	var AN = Node3D.new()
+	AN.position = Vector3(16.0, 0, -15.0)
+	AN.scale = Vector3(1.5, 1.5, 1.5)
+	add_child(AN)
 	for sx in [-0.5, 0.5]:
-		add_box(self, Vector3(0.1, 8.0, 0.1), Vector3(ax + sx * 0.8, 4.0, az), Color(0.28, 0.28, 0.3))
+		add_box(AN, Vector3(0.1, 8.0, 0.1), Vector3(sx * 0.8, 4.0, 0), Color(0.28, 0.28, 0.3))
 	for i in range(6):
-		add_box(self, Vector3(1.0 + (6 - i) * 0.05, 0.08, 0.08), Vector3(ax, 1.0 + i * 1.3, az), Color(0.28, 0.28, 0.3))
-	add_box(self, Vector3(0.1, 2.0, 0.1), Vector3(ax, 9.0, az), Color(0.28, 0.28, 0.3))
-	var bl = add_sphere(self, 0.15, Vector3(ax, 10.1, az), Color(1.0, 0.2, 0.2), true)
-	win_nodes.append(bl)
+		add_box(AN, Vector3(1.0 + (6 - i) * 0.05, 0.08, 0.08), Vector3(0, 1.0 + i * 1.3, 0), Color(0.28, 0.28, 0.3))
+	add_box(AN, Vector3(0.1, 2.0, 0.1), Vector3(0, 9.0, 0), Color(0.28, 0.28, 0.3))
+	win_nodes.append(add_sphere(AN, 0.15, Vector3(0, 10.1, 0), Color(1.0, 0.2, 0.2), true))
