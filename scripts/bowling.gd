@@ -15,6 +15,9 @@ var r_runs = 0
 var r_wkts = 0
 var r_balls = 0
 var bot = false
+var touch_test = false
+var touched_phase = ""
+var touch_types = ["swing", "spin", "yorker", "bouncer", "fast"]
 var last_press_ms = -1000
 var bot_dir = 0.3
 var bot_pow = 0.8
@@ -36,17 +39,26 @@ var hidden_nodes: Array = []
 var field_home: Array = []
 var arm_t = 0.0
 var run_shot = false
+var dd: Dictionary = {}
+var sel_type = "fast"
+var type_btns: Dictionary = {}
+var bounced = false
+var stump_checked = false
+var is_miss = false
+var note = ""
+var ball_apex = 0.0
 var hit_shot_n = 0
 
 func setup(main):
 	m = main
 	for a in OS.get_cmdline_user_args():
+		if a == "--touch-test": touch_test = true
 		if a == "--bowl-auto": bot = true
 		elif a.begins_with("--bowl-shots="): shots_dir = a.get_slice("=", 1)
 	# m.ui is created after this node, so the RELEASE signal is connected in start()
 
 func interactive() -> bool:
-	return (not m.auto_play) or bot
+	return (not m.auto_play) or bot or touch_test
 
 func start(tgt: int, k: String):
 	if not m.ui.bowl_released.is_connected(bowl_release):
@@ -67,6 +79,7 @@ func start(tgt: int, k: String):
 		field_home.append(f.position)
 	m.nonstriker.visible = false
 	hide_bat_controls()
+	build_selector()
 	m.state = m.BOWLING
 	m.chase_ticker.visible = true
 	m.ball.visible = false
@@ -84,11 +97,15 @@ func begin_ball():
 	passed = false
 	m.ball.visible = false
 	m.ui.show_bowl_hud(true)
+	show_selector(true)
+	note = ""
 	m.ui.set_bowl_dir(0.0)
 	m.ui.set_bowl_power(0.0)
 	bot_timer = 0.0
 	bot_dir = m.rng.randf_range(0.05, 0.55)
 	bot_pow = m.rng.randf_range(0.6, 0.9)
+	if bot:
+		pick_type(["fast", "swing", "spin", "yorker", "bouncer"][m.rng.randi_range(0, 4)])
 	if m.rng.randf() < 0.2:
 		bot_dir = m.rng.randf_range(-1.0, 1.0)
 
@@ -118,6 +135,7 @@ func bowl_release():
 			m.save_shot("%s/aim.png" % shots_dir)
 	elif phase == "power":
 		m.ui.show_bowl_hud(false)
+		show_selector(false)
 		phase = "run"
 		t = 0.0
 		arm_t = 0.0
@@ -129,6 +147,8 @@ func _process(delta):
 	m.ui.bat_btn.visible = false
 	var d = delta * (2.5 if m.fast else 1.0)
 	t += d
+	if touch_test:
+		touch_step()
 	match phase:
 		"dir":
 			dir_v = sin(t * 2.1)
@@ -162,136 +182,210 @@ func _process(delta):
 				next_ball_or_end()
 
 func deliver():
-	var x_t = locked_dir * 1.6
 	var p = pow_v
-	var T = lerp(1.25, 0.72, p)
-	var z_t = clamp(2.6 + (0.7 - p) * 3.0 + m.rng.randf_range(-0.5, 0.5), 0.9, 4.8)
+	var key = sel_type
+	match sel_type:
+		"swing": key = "swing_in" if m.rng.randf() < 0.5 else "swing_out"
+		"spin": key = ["offspin", "legspin", "googly"][pick3()]
+	dd = m.ph.make_delivery(key)
+	# power sets pace inside the type's own range; direction sets the line
+	var tk = m.ph.TYPES[key]
+	var lo = tk.kmh[0] - 10.0
+	var hi = tk.kmh[1] + 4.0
+	dd.kmh = lerp(lo, hi, clamp(p, 0.0, 1.0))
+	dd.x_t = locked_dir * 1.6 + m.rng.randf_range(-0.07, 0.07)
 	pos = m.bowler.global_position + Vector3(0.34, 1.55, 0.4)
+	var l = m.ph.launch(dd, pos)
+	vel = l.vel
+	bounced = false
+	stump_checked = false
+	is_miss = false
 	anim_bowler_follow()
-	vel.x = (x_t - pos.x) / T
-	vel.z = (z_t - pos.z) / T
-	vel.y = (0.0 - pos.y + 0.5 * m.GRAV * T * T) / T
-	deliv_x = x_t
-	# how good was the ball? line near off stump, a good length, decent pace
-	var line_q = 1.0 - clamp(abs(abs(x_t) - 0.3) / 1.0, 0.0, 1.0)
-	var len_q = 1.0 - clamp(abs(z_t - 2.6) / 2.5, 0.0, 1.0)
-	var pow_q = 1.0 - clamp(abs(p - 0.8) / 0.8, 0.0, 1.0)
-	deliv_q = (line_q + len_q + pow_q) / 3.0
-	decide(x_t, p)
+	outcome = "dot"
+	out_runs = 0
+	if abs(dd.x_t) > 1.35:
+		outcome = "wide"
+		out_runs = 1
 	m.ball.visible = true
 	m.ball.position = pos
 	m.sfx("whoosh", -12.0, 0.8)
+	m.show_timing("%s  %d km/h  %s" % [dd.label, int(dd.kmh), m.ph.LENGTH_NAMES[dd.length]])
 	phase = "fly"
 	t = 0.0
 	passed = false
-	print("[bowl %d] dir=%.2f power=%.2f x=%.2f z=%.1f q=%.2f -> %s %d" % [r_balls + 1, locked_dir, p, x_t, z_t, deliv_q, outcome, out_runs])
+	print("[bowl %d] %s %dkmh %s x=%.2f dir=%.2f power=%.2f" % [r_balls + 1, dd.type, int(dd.kmh), dd.length, dd.x_t, locked_dir, p])
 
-func decide(x_t: float, p: float):
-	out_runs = 0
-	if abs(x_t) > 1.35:
-		outcome = "wide"
-		out_runs = 1
+func pick3() -> int:
+	var r = m.rng.randf()
+	return 0 if r < 0.4 else (1 if r < 0.8 else 2)
+
+# ---- delivery type selector (FAST / SWING / SPIN / YORKER / BOUNCER) ----
+func build_selector():
+	if not type_btns.is_empty():
 		return
-	var q = deliv_q
-	var skill = [1.0, 0.88, 0.72, 0.55, 0.45][min(r_wkts, 4)]
-	var bowled_p = 0.0
-	if abs(x_t) < 0.4:
-		bowled_p = 0.12 + 0.30 * q * p
-	var w = [
-		0.12 + 0.38 * q,                          # dot
-		0.26,                                     # 1
-		0.10,                                     # 2
-		0.04 + 0.26 * (1.0 - q) * skill,          # four
-		0.01 + 0.15 * pow(1.0 - q, 1.6) * skill,  # six
-		0.04 + 0.14 * q * (1.3 - skill) + 0.06 * p, # caught
-	]
-	if m.rng.randf() < bowled_p:
-		outcome = "bowled"
-		return
-	var tot = 0.0
-	for x in w: tot += x
-	var roll = m.rng.randf() * tot
-	var acc = 0.0
-	var pick = 0
-	for i in range(w.size()):
-		acc += w[i]
-		if roll <= acc:
-			pick = i
-			break
-	match pick:
-		0: outcome = "dot"
-		1:
-			outcome = "run"
-			out_runs = 1
-		2:
-			outcome = "run"
-			out_runs = 2
-		3:
-			outcome = "four"
-			out_runs = 4
-		4:
-			outcome = "six"
-			out_runs = 6
-		_: outcome = "caught"
+	var names = [["fast", "FAST"], ["swing", "SWING"], ["spin", "SPIN"], ["yorker", "YORKER"], ["bouncer", "BOUNCER"]]
+	var x = 96.0
+	for n in names:
+		var b = Button.new()
+		b.text = n[1]
+		b.position = Vector2(x, 380)
+		b.size = Vector2(112, 32)
+		b.focus_mode = Control.FOCUS_NONE
+		b.add_theme_font_size_override("font_size", 15)
+		var sb = StyleBoxFlat.new()
+		sb.bg_color = Color(0.05, 0.25, 0.28, 0.9)
+		sb.set_corner_radius_all(8)
+		sb.border_color = Color(1, 0.93, 0.75)
+		sb.set_border_width_all(2)
+		b.add_theme_stylebox_override("normal", sb)
+		b.add_theme_stylebox_override("hover", sb)
+		b.add_theme_stylebox_override("pressed", sb)
+		var key = n[0]
+		b.pressed.connect(func(): pick_type(key))
+		m.ui.hud_c.add_child(b)
+		type_btns[key] = b
+		x += 118.0
+	pick_type("fast")
+	show_selector(false)
+
+func pick_type(k: String):
+	sel_type = k
+	for key in type_btns:
+		var b: Button = type_btns[key]
+		b.modulate = Color(1, 0.85, 0.2) if key == k else Color(1, 1, 1, 0.75)
+
+func show_selector(on: bool):
+	for key in type_btns:
+		type_btns[key].visible = on
 
 func step_fly(d: float):
 	var steps = max(1, int(ceil(d / 0.008)))
 	var sd = d / steps
 	for i in range(steps):
-		vel.y -= m.GRAV * sd
+		vel.y -= m.ph.gravity_for(dd, bounced, true) * sd
+		if not bounced:
+			vel.x += m.ph.air_accel_x(dd, bounced, true) * sd
 		pos += vel * sd
 		if pos.y <= 0.16 and vel.y < 0:
 			pos.y = 0.16
-			vel.y = -vel.y * 0.72
-			vel.x *= 0.93
-			vel.z *= 0.93
-			m.dust_puff(pos)
-			m.sfx("bounce", -12.0, m.rng.randf_range(0.9, 1.1))
-		if not passed and pos.z >= m.Z_CONTACT - 0.4:
+			if not bounced:
+				vel = m.ph.on_bounce(dd, vel)
+				bounced = true
+				m.dust_puff(pos)
+				m.sfx("bounce", -12.0, m.rng.randf_range(0.9, 1.1))
+			else:
+				vel.y = -vel.y * 0.5
+		if not passed and pos.z >= m.Z_CONTACT - 0.3:
 			passed = true
 			arrive()
 			if phase != "fly":
 				break
+		if passed and not stump_checked and pos.z >= m.Z_STUMPS:
+			stump_checked = true
+			if is_miss and abs(pos.x) < 0.42 and pos.y < 1.05:
+				outcome = "bowled"
+				note = ""
+				m.sfx("stumps", -5.0)
 	m.ball.position = pos
 	if phase == "fly" and passed and (pos.z >= 9.6 or t > 2.5):
 		finish_ball()
 
 func arrive():
-	match outcome:
-		"wide", "dot":
-			if outcome == "dot":
-				m.sfx("bat", -14.0, 0.7)
-				anim_bat_swing(0.0, false)
-			# ball carries on to the keeper
-		"bowled":
-			# ball keeps going into the stumps
-			pass
-		_:
-			swing_hit()
-
-func swing_hit():
-	m.sfx("bat", -4.0, 0.9 + 0.3 * deliv_q)
-	var ang = m.rng.randf_range(-1.3, 1.3)
-	hit_dir = Vector3(sin(ang), 0, -cos(ang))
-	var sp = 9.0
-	var up = 1.5
-	match outcome:
-		"run":
-			sp = 6.0 + out_runs * 1.5
-		"four":
-			sp = 19.0
-		"six":
-			sp = 20.0
-			up = 10.0
-		"caught":
-			sp = 11.0
-			up = 7.5
-	vel = hit_dir * sp
-	vel.y = up
-	anim_bat_swing(ang, outcome == "six" or outcome == "caught")
-	anim_fielders(pos + hit_dir * sp * 0.9)
+	if outcome == "wide":
+		return
+	# AI batter: timing error grows with movement and threat, shrinks with skill
+	var skill = [1.0, 0.88, 0.72, 0.55, 0.45][min(r_wkts, 4)]
+	var sigma = 0.085 + 0.05 * dd.moves + 0.08 * (1.0 - skill)
+	var err = m.rng.randfn(0.0, sigma)
+	var aim = 0.0
+	if dd.x_t > 0.4: aim = m.rng.randf_range(0.2, 0.95)
+	elif dd.x_t < -0.4: aim = m.rng.randf_range(-0.95, -0.2)
+	else: aim = m.rng.randf_range(-0.5, 0.5)
+	var loft = m.rng.randf() < (0.12 + 0.2 * skill) * (0.5 if dd.length == "yorker" else 1.0)
+	var res = m.ph.resolve_shot({"err": err, "aim": aim, "loft": loft, "tapped": false, "ball_pos": pos, "ball_vel": vel, "d": dd, "window": 1.0, "bounced": bounced})
+	print("  shot %s %s err=%dms Q=%.2f" % [res.name, res.type, int(err * 1000), res.quality])
+	if res.type == "miss":
+		is_miss = true
+		note = "PLAY AND MISS"
+		anim_bat_swing(clamp(aim, -1.0, 1.0) * 0.6, false)
+		m.sfx("bat", -16.0, 0.6)
+		return
+	m.sfx("bat", -4.0, 0.9 + 0.3 * res.quality)
+	vel = res.vel
+	var sp = Vector2(vel.x, vel.z).length()
+	hit_dir = Vector3(vel.x, 0.0, vel.z).normalized()
+	var pr = predict_hit(pos, vel)
+	out_runs = pr.runs
+	outcome = pr.outcome
+	note = ""
+	if res.type == "edge":
+		note = res.label
+		if outcome != "four" and outcome != "six":
+			var pc = 0.5 if res.edge_side > 0 else 0.2
+			if vel.y > 2.0 and m.rng.randf() < pc + 0.15:
+				outcome = "caught"
+				out_runs = 0
+				note = "CAUGHT BEHIND!"
+	elif outcome == "caught":
+		note = "CAUGHT!"
+	elif res.label != "":
+		note = res.label
+	anim_bat_swing(aim, res.name.begins_with("LOFTED") or res.name == "UPPER CUT")
+	anim_fielders(pr.dest)
 	phase = "hit"
 	hit_t = 0.0
+
+# where does a hit go? returns {outcome, runs, dest}
+func predict_hit(p0: Vector3, v0: Vector3) -> Dictionary:
+	var half = m.ROOF_HALF
+	var p = p0
+	var v = v0
+	var apex = p.y
+	var dt = 0.01
+	var landed = false
+	for i in range(400):
+		v.y -= m.GRAV * dt
+		p += v * dt
+		apex = max(apex, p.y)
+		if p.y <= 0.16 and v.y < 0:
+			landed = true
+			break
+	var land = Vector3(p.x, 0.0, p.z)
+	var in_air_out = abs(land.x) > half - 1.0 or abs(land.z) > half - 1.0
+	if in_air_out and apex > 2.5:
+		return {"outcome": "six", "runs": 6, "dest": land}
+	var vh = Vector2(v.x, v.z)
+	var end = Vector2(land.x, land.z) + vh * 0.14 * 7.5 * 0.0 + vh.normalized() * vh.length() * 0.85
+	var dest = Vector3(end.x, 0.0, end.y)
+	# a fielder on the line of a ground ball stops it short
+	var stop_R = 999.0
+	if apex < 1.6:
+		var a2 = Vector2(p0.x, p0.z)
+		var seg = end - a2
+		for f in m.fielders:
+			var fp = Vector2(f.position.x, f.position.z)
+			var tt = clamp((fp - a2).dot(seg) / max(seg.length_squared(), 0.001), 0.0, 1.0)
+			var dist = (a2 + seg * tt).distance_to(fp)
+			if dist < 2.4:
+				stop_R = min(stop_R, (a2 + seg * tt).distance_to(a2))
+		if stop_R < 900.0:
+			dest = Vector3(a2.x + seg.x * (stop_R / max(seg.length(), 0.001)), 0.0, a2.y + seg.y * (stop_R / max(seg.length(), 0.001)))
+	if stop_R > 900.0 and (abs(end.x) > half - 2.0 or abs(end.y) > half - 2.0):
+		return {"outcome": "four", "runs": 4, "dest": dest}
+	if apex > 2.2:
+		var near = 99.0
+		for f in m.fielders:
+			near = min(near, Vector2(f.position.x - land.x, f.position.z - land.z).length())
+		if near < 3.2 and m.rng.randf() < 0.62:
+			return {"outcome": "caught", "runs": 0, "dest": land}
+	var R = min(Vector2(end.x - p0.x, end.y - p0.z).length(), stop_R)
+	if R < 8.0:
+		return {"outcome": "dot", "runs": 0, "dest": dest}
+	if R < 14.0:
+		return {"outcome": "run", "runs": 1, "dest": dest}
+	if R < 19.0:
+		return {"outcome": "run", "runs": 2, "dest": dest}
+	return {"outcome": "run", "runs": 3, "dest": dest}
 
 func step_hit(d: float):
 	hit_t += d
@@ -327,7 +421,7 @@ func ball_result():
 			txt = "WIDE +1"
 			col = m.COL.rust
 		"dot":
-			txt = "DOT BALL"
+			txt = "PLAY AND MISS" if note == "PLAY AND MISS" else "DOT BALL"
 		"run":
 			txt = "%d RUN%s" % [out_runs, "" if out_runs == 1 else "S"]
 		"four":
@@ -345,10 +439,11 @@ func ball_result():
 			m.sfx("stumps", -5.0)
 			m.sfx("cheer", -6.0)
 		"caught":
-			txt = "CAUGHT!"
+			txt = note if note.begins_with("CAUGHT") else "CAUGHT!"
 			col = m.COL.red
 			r_wkts += 1
 			m.sfx("cheer", -6.0)
+	print("  -> %s (%d) %s" % [outcome, out_runs, note])
 	m.show_callout(txt, col)
 	update_ticker()
 	if shots_dir != "":
@@ -370,6 +465,7 @@ func end_innings():
 	active = false
 	phase = "none"
 	m.ui.show_bowl_hud(false)
+	show_selector(false)
 	m.ball.visible = false
 	m.bowler.visible = true
 	m.nonstriker.visible = true
@@ -463,3 +559,22 @@ func anim_fielders(dest: Vector3):
 		m.ex.react(outcome)
 	elif outcome == "caught":
 		m.ex.react("wicket")
+
+# ---- TEST: taps the on-screen controls with injected touch events (--touch-test) ----
+func tap_control(c: Control):
+	var pt = m.get_viewport().get_final_transform() * c.get_global_rect().get_center()
+	for pressed in [true, false]:
+		var ev = InputEventScreenTouch.new()
+		ev.index = 0
+		ev.position = pt
+		ev.pressed = pressed
+		Input.parse_input_event(ev)
+
+func touch_step():
+	if phase in ["dir", "power"] and touched_phase != phase and t > (0.8 if phase == "dir" else 0.6):
+		if phase == "dir":
+			tap_control(type_btns[touch_types[r_balls % touch_types.size()]])
+		touched_phase = phase
+		tap_control(m.ui.bowl_release)
+	if phase == "fly":
+		touched_phase = ""
