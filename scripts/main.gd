@@ -392,6 +392,10 @@ func build_world():
 	sunball.material_override = sm2
 	sunball_node = sunball
 	sunball_mat = sm2
+	skyfx = load("res://scripts/skyfx.gd").new()
+	add_child(skyfx)
+	skyfx.setup(e, cam_base)
+	sunball.visible = false
 	build_skyline()
 	build_palms()
 	build_roof()
@@ -608,6 +612,7 @@ func build_props():
 		q.material_override = mat(Color(1.0, 0.80, 0.72), false, true, 0.55)
 		q.position = Vector3(rng.randf_range(-50, 50), rng.randf_range(16, 30), -60)
 		add_child(q)
+		q.visible = false  # the sky shader paints the clouds now
 		clouds.append(q)
 
 const Chars = preload("res://scripts/chars.gd")
@@ -1910,6 +1915,7 @@ var sun_light: DirectionalLight3D
 var sunball_node: MeshInstance3D
 var sunball_mat: StandardMaterial3D
 var tod_name = "sunset"
+var skyfx: Node3D
 var bat_team = "sun"
 var field_team = "kites"
 var night_nodes: Array = []
@@ -1924,6 +1930,9 @@ const TODS = {
 	"day": {"top": Color(0.28, 0.55, 0.92), "hor": Color(0.80, 0.90, 1.0), "gh": Color(0.82, 0.86, 0.90), "gb": Color(0.45, 0.45, 0.48),
 		"sun_col": Color(1.0, 0.97, 0.9), "sun_e": 0.7, "amb": Color(0.80, 0.84, 0.92), "amb_e": 0.45, "fog": Color(0.72, 0.84, 0.98), "fog_d": 0.003,
 		"disc": false, "disc_col": Color(1, 1, 0.9), "cloud": Color(1, 1, 1), "cloud_a": 0.85, "night": false, "sun_rot": Vector3(-50, 170, 0)},
+	"golden": {"top": Color(0.42, 0.60, 0.82), "hor": Color(1.0, 0.86, 0.58), "gh": Color(0.85, 0.64, 0.40), "gb": Color(0.30, 0.20, 0.22),
+		"sun_col": Color(1.0, 0.90, 0.68), "sun_e": 0.95, "amb": Color(0.88, 0.78, 0.66), "amb_e": 0.45, "fog": Color(1.0, 0.84, 0.58), "fog_d": 0.005,
+		"disc": true, "disc_col": Color(1.0, 0.9, 0.6), "cloud": Color(1.0, 0.88, 0.78), "cloud_a": 0.5, "night": false, "sun_rot": Vector3(-38, 178, 0)},
 	"sunset": {"top": Color(0.36, 0.52, 0.64), "hor": Color(1.00, 0.74, 0.40), "gh": Color(0.80, 0.55, 0.34), "gb": Color(0.22, 0.12, 0.24),
 		"sun_col": Color(1.0, 0.86, 0.66), "sun_e": 0.85, "amb": Color(0.86, 0.74, 0.62), "amb_e": 0.42, "fog": Color(1.0, 0.74, 0.40), "fog_d": 0.006,
 		"disc": true, "disc_col": Color(1.0, 0.84, 0.52), "cloud": Color(1.0, 0.80, 0.72), "cloud_a": 0.55, "night": false, "sun_rot": Vector3(-28, 178, 0)},
@@ -2052,10 +2061,11 @@ func set_time_of_day(tod: String):
 	sun_light.light_color = p["sun_col"]
 	sun_light.light_energy = p["sun_e"]
 	sun_light.rotation_degrees = p["sun_rot"]
-	sunball_node.visible = p["disc"]
+	sunball_node.visible = false
+	skyfx.apply(tod)
 	sunball_mat.albedo_color = p["disc_col"]
 	sunball_mat.emission = p["disc_col"]
-	moon_node.visible = p["night"]
+	moon_node.visible = false
 	for n in night_nodes:
 		n.visible = p["night"]
 	for l in night_lights:
@@ -2133,7 +2143,7 @@ func make_surface_tex(kind: String) -> ImageTexture:
 	return t
 
 func apply_surfaces(tod: String):
-	var brick = tod == "sunset" or tod == "dusk"
+	var brick = tod == "sunset" or tod == "dusk" or tod == "golden"
 	if brick:
 		var rm = roof_mat
 		rm.albedo_texture = make_surface_tex("brick")
