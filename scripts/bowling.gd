@@ -32,6 +32,10 @@ var hit_dir = Vector3.ZERO
 var hit_t = 0.0
 var saved_cam_base = Vector3.ZERO
 var hidden_nodes: Array = []
+var field_home: Array = []
+var arm_t = 0.0
+var run_shot = false
+var hit_shot_n = 0
 
 func setup(main):
 	m = main
@@ -56,7 +60,9 @@ func start(tgt: int, k: String):
 	m.cam.position = m.cam_base
 	m.cam.look_at(Vector3(0.0, 0.9, 8.0), Vector3.UP)
 	m.cam.fov = 46
-	m.bowler.visible = false
+	field_home.clear()
+	for f in m.fielders:
+		field_home.append(f.position)
 	m.nonstriker.visible = false
 	hide_bat_controls()
 	m.state = m.BOWLING
@@ -70,6 +76,7 @@ func start(tgt: int, k: String):
 func begin_ball():
 	phase = "dir"
 	t = 0.0
+	anim_reset()
 	dir_v = 0.0
 	pow_v = 0.0
 	passed = false
@@ -103,7 +110,10 @@ func bowl_release():
 		if shots_dir != "" and r_balls == 2:
 			m.save_shot("%s/aim.png" % shots_dir)
 	elif phase == "power":
-		deliver()
+		m.ui.show_bowl_hud(false)
+		phase = "run"
+		t = 0.0
+		arm_t = 0.0
 
 func _process(delta):
 	if not active or m.state != m.BOWLING:
@@ -123,6 +133,19 @@ func _process(delta):
 			m.ui.set_bowl_power(pow_v)
 			if bot and abs(pow_v - bot_pow) < 0.06 and t > 0.3:
 				bowl_release()
+		"run":
+			anim_bowler_run(t)
+			if shots_dir != "" and r_balls == 2 and t > 0.55 and not run_shot:
+				run_shot = true
+				m.save_shot("%s/run.png" % shots_dir)
+			if t >= 0.9:
+				phase = "arm"
+				arm_t = 0.0
+		"arm":
+			arm_t += d
+			anim_bowler_arm(arm_t)
+			if arm_t >= 0.3:
+				deliver()
 		"fly":
 			step_fly(d)
 		"hit":
@@ -134,10 +157,10 @@ func _process(delta):
 func deliver():
 	var x_t = locked_dir * 1.6
 	var p = pow_v
-	m.ui.show_bowl_hud(false)
 	var T = lerp(1.25, 0.72, p)
 	var z_t = clamp(2.6 + (0.7 - p) * 3.0 + m.rng.randf_range(-0.5, 0.5), 0.9, 4.8)
-	pos = Vector3(0.1, 2.0, -9.0)
+	pos = m.bowler.global_position + Vector3(0.34, 1.55, 0.4)
+	anim_bowler_follow()
 	vel.x = (x_t - pos.x) / T
 	vel.z = (z_t - pos.z) / T
 	vel.y = (0.0 - pos.y + 0.5 * m.GRAV * T * T) / T
@@ -231,6 +254,7 @@ func arrive():
 		"wide", "dot":
 			if outcome == "dot":
 				m.sfx("bat", -14.0, 0.7)
+				anim_bat_swing(0.0, false)
 			# ball carries on to the keeper
 		"bowled":
 			# ball keeps going into the stumps
@@ -257,11 +281,16 @@ func swing_hit():
 			up = 7.5
 	vel = hit_dir * sp
 	vel.y = up
+	anim_bat_swing(ang, outcome == "six" or outcome == "caught")
+	anim_fielders(pos + hit_dir * sp * 0.9)
 	phase = "hit"
 	hit_t = 0.0
 
 func step_hit(d: float):
 	hit_t += d
+	if shots_dir != "" and hit_t > 0.5 and hit_t - d <= 0.5 and hit_shot_n < 4:
+		hit_shot_n += 1
+		m.save_shot("%s/hit%d.png" % [shots_dir, hit_shot_n])
 	var steps = max(1, int(ceil(d / 0.008)))
 	var sd = d / steps
 	for i in range(steps):
@@ -368,3 +397,53 @@ func restore_controls():
 		if is_instance_valid(c):
 			c.visible = true
 	hidden_nodes.clear()
+
+# ---- ANIMATION CALLS (small functions so the 3D rig can replace the capsule kids) ----
+func anim_reset():
+	m.bowler.position = Vector3(0, 0, -13.5)
+	m.arm_pivot.rotation = Vector3.ZERO
+	for i in range(min(m.fielders.size(), field_home.size())):
+		m.fielders[i].position = field_home[i]
+		m.fielders[i].rotation_degrees.x = 0.0
+
+func anim_bowler_run(rt: float):
+	var st = clamp(rt / 0.9, 0.0, 1.0)
+	m.bowler.position.z = lerp(-13.5, -8.8, st)
+	m.bowler.position.y = abs(sin(rt * 14.0)) * 0.12
+
+func anim_bowler_arm(at: float):
+	m.arm_pivot.rotation_degrees.x = lerp(0.0, 260.0, clamp(at / 0.45, 0.0, 1.0))
+
+func anim_bowler_follow():
+	# after release the bowler steps off the line so the batter stays in view
+	m.bowler.position.y = 0.0
+	var tw = create_tween()
+	tw.tween_property(m.bowler, "position:x", -1.6, 0.5)
+
+func anim_bat_swing(ang: float, lofted: bool):
+	if ang < -0.7: m.aim_idx = 0
+	elif ang < -0.2: m.aim_idx = 1
+	elif ang <= 0.2: m.aim_idx = 2
+	elif ang <= 0.7: m.aim_idx = 3
+	else: m.aim_idx = 4
+	m.loft = lofted
+	m.shot_kind = m.pick_shot_kind()
+	m.swing_age = 0.0
+
+# nearest two fielders run to where the ball will land; crowd reacts to big results
+func anim_fielders(dest: Vector3):
+	dest.x = clamp(dest.x, -m.ROOF_HALF + 1.5, m.ROOF_HALF - 1.5)
+	dest.z = clamp(dest.z, -m.ROOF_HALF + 1.5, m.ROOF_HALF - 1.5)
+	var order = range(m.fielders.size())
+	order.sort_custom(func(a, b): return Vector2(m.fielders[a].position.x - dest.x, m.fielders[a].position.z - dest.z).length() < Vector2(m.fielders[b].position.x - dest.x, m.fielders[b].position.z - dest.z).length())
+	var n = 1 if outcome == "six" else 2
+	for k in range(min(n, order.size())):
+		var f = m.fielders[order[k]]
+		var tw = create_tween()
+		tw.tween_property(f, "position:x", dest.x, 1.0).set_trans(Tween.TRANS_SINE)
+		var tw2 = create_tween()
+		tw2.tween_property(f, "position:z", dest.z, 1.0).set_trans(Tween.TRANS_SINE)
+	if outcome == "six" or outcome == "four":
+		m.ex.react(outcome)
+	elif outcome == "caught":
+		m.ex.react("wicket")
