@@ -2164,3 +2164,29 @@ func _check_rotate():
 		return
 	var sz = get_viewport().get_visible_rect().size
 	rot_layer.visible = sz.y > sz.x * 1.05
+	_apply_safe_area()
+
+# notch / home-bar insets (web installed app uses viewport-fit=cover)
+func _apply_safe_area():
+	if not OS.has_feature("web") or ui_root == null:
+		return
+	var r = JavaScriptBridge.eval("window.rxiInsets ? window.rxiInsets() : '0,0,0,0'")
+	if typeof(r) != TYPE_STRING:
+		return
+	var v = String(r).split(",")
+	if v.size() < 4:
+		return
+	var win = DisplayServer.window_get_size()
+	var vp = get_viewport().get_visible_rect().size
+	var ppu = max(0.001, float(win.x) / max(1.0, vp.x))
+	var any = false
+	for x in v:
+		if float(x) > 0.5:
+			any = true
+	if not any:
+		return
+	ui_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ui_root.offset_left = float(v[0]) / ppu
+	ui_root.offset_right = -float(v[1]) / ppu
+	ui_root.offset_top = float(v[2]) / ppu
+	ui_root.offset_bottom = -float(v[3]) / ppu
