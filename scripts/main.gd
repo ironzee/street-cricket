@@ -44,6 +44,7 @@ var flow: Node = null
 var bowl: Node = null
 var ex: Node = null
 var meta: Node = null
+var cam_rig: Node = null
 var cur_wide = false
 var cur_noball = false
 var free_hit = false
@@ -265,6 +266,9 @@ func _ready():
 	meta = load("res://scripts/meta.gd").new()
 	add_child(meta)
 	meta.setup(self)
+	cam_rig = load("res://scripts/camera_rig.gd").new()
+	add_child(cam_rig)
+	cam_rig.setup(self)
 	ex.add_difficulty_button(flow.panel_setup)
 	if level_arg != "":
 		ex.set_difficulty(level_arg)
@@ -900,6 +904,7 @@ func start_match():
 
 # ---- FLOW SECTION hooks: one innings of the user's batting starts here ----
 func begin_innings():
+	cam_rig.reset()
 	meta.on_innings_start()
 	ex.reset_card()
 	ex.reset_summary()
@@ -1194,8 +1199,12 @@ func end_ball(r: int, wicket: bool, note: String):
 		ex.react("wicket")
 	elif r == 6:
 		ex.react("six")
+		cam_rig.highlight("six")
 	elif r == 4:
 		ex.react("four")
+		cam_rig.highlight("four")
+	elif r >= 1 and contacted:
+		cam_rig.pickup()
 	if r >= 1 and r <= 3 and not run_out:
 		show_callout(["", "1 RUN", "2 RUNS", "3 RUNS"][r] if not cur_noball else "NB +%d" % (r + 1), COL.teal)
 		sfx("cheer", -16.0, 1.3)
@@ -1434,11 +1443,12 @@ func _process(delta):
 		nonstriker.rotation_degrees.y = run_face_n
 		batter.position.y = abs(sin(anim_t * 15.0)) * 0.15
 		nonstriker.position.y = abs(sin(anim_t * 15.0 + 1.0)) * 0.15
+	var shake_off = Vector3.ZERO
 	if shake_t > 0:
 		shake_t -= delta
-		cam.position = cam_base + Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), 0) * 0.12 * shake_t
-	else:
-		cam.position = cam_base
+		shake_off = Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), 0) * 0.12 * shake_t
+	if not cam_rig.update(d, shake_off):
+		cam.position = cam_base + shake_off
 	match state:
 		BOWL_RUNUP:
 			runup_t += d
