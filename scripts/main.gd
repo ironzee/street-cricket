@@ -392,12 +392,12 @@ func build_skyline():
 				add_cyl(self, 0.9, 1.4, Vector3(x + w * 0.3, h + 0.7, z), Color(0.35, 0.42, 0.42))
 			if rng.randf() < 0.3:
 				add_box(self, Vector3(0.12, 3.0, 0.12), Vector3(x + w * 0.7, h + 1.5, z), Color(0.25, 0.28, 0.30))
-			if row == 1:
-				var nw = rng.randi_range(0, 4)
-				for i in range(nw):
-					var wy = rng.randf_range(1.5, h - 1.0)
-					var wx = rng.randf_range(x + 0.8, x + w - 0.8)
-					add_box(self, Vector3(0.5, 0.7, 0.1), Vector3(wx, wy, z + 2.05), COL.gold, true)
+			var nw = rng.randi_range(1, 6)
+			for i in range(nw):
+				var wy = rng.randf_range(1.5, h - 1.0)
+				var wx = rng.randf_range(x + 0.8, x + w - 0.8)
+				var wb = add_box(self, Vector3(0.6, 0.8, 0.1), Vector3(wx, wy, z + 2.05), COL.gold, true)
+				win_nodes.append(wb)
 			x += w + rng.randf_range(0.5, 2.5)
 	for sx in [-30.0, 30.0]:
 		var h = rng.randf_range(7.0, 10.0)
@@ -453,11 +453,12 @@ func build_roof():
 	m.albedo_texture = make_roof_texture()
 	m.roughness = 0.95
 	mi.material_override = m
+	roof_mat = m
 	add_child(mi)
-	add_box(self, Vector3(43, PARAPET_H, 1), Vector3(0, PARAPET_H / 2.0, -ROOF_HALF - 0.5), COL.parapet)
-	add_box(self, Vector3(43, PARAPET_H, 1), Vector3(0, PARAPET_H / 2.0, ROOF_HALF + 0.5), COL.parapet)
-	add_box(self, Vector3(1, PARAPET_H, 43), Vector3(-ROOF_HALF - 0.5, PARAPET_H / 2.0, 0), COL.parapet)
-	add_box(self, Vector3(1, PARAPET_H, 43), Vector3(ROOF_HALF + 0.5, PARAPET_H / 2.0, 0), COL.parapet)
+	parapet_nodes.append(add_box(self, Vector3(43, PARAPET_H, 1), Vector3(0, PARAPET_H / 2.0, -ROOF_HALF - 0.5), COL.parapet))
+	parapet_nodes.append(add_box(self, Vector3(43, PARAPET_H, 1), Vector3(0, PARAPET_H / 2.0, ROOF_HALF + 0.5), COL.parapet))
+	parapet_nodes.append(add_box(self, Vector3(1, PARAPET_H, 43), Vector3(-ROOF_HALF - 0.5, PARAPET_H / 2.0, 0), COL.parapet))
+	parapet_nodes.append(add_box(self, Vector3(1, PARAPET_H, 43), Vector3(ROOF_HALF + 0.5, PARAPET_H / 2.0, 0), COL.parapet))
 
 func build_stumps(base: Vector3):
 	for dx in [-0.18, 0.0, 0.18]:
@@ -532,6 +533,8 @@ func build_props():
 
 func build_kid(shirt: Color, cap: bool) -> Node3D:
 	var k = Node3D.new()
+	k.set_meta("shoes", [add_box(k, Vector3(0.17, 0.08, 0.28), Vector3(-0.11, 0.04, 0.04), Color(0.96, 0.96, 0.94)), add_box(k, Vector3(0.17, 0.08, 0.28), Vector3(0.11, 0.04, 0.04), Color(0.96, 0.96, 0.94))])
+	k.set_meta("stripes", [add_box(k, Vector3(0.03, 0.46, 0.155), Vector3(-0.19, 0.27, 0), Color(1, 0.85, 0.3)), add_box(k, Vector3(0.03, 0.46, 0.155), Vector3(0.19, 0.27, 0), Color(1, 0.85, 0.3))])
 	k.set_meta("pants", [add_box(k, Vector3(0.15, 0.5, 0.15), Vector3(-0.11, 0.25, 0), COL.pants), add_box(k, Vector3(0.15, 0.5, 0.15), Vector3(0.11, 0.25, 0), COL.pants)])
 	var cm = CapsuleMesh.new()
 	cm.radius = 0.26
@@ -540,6 +543,11 @@ func build_kid(shirt: Color, cap: bool) -> Node3D:
 	torso.mesh = cm
 	torso.material_override = mat(shirt)
 	k.set_meta("torso", torso)
+	var badge = add_sphere(k, 0.1, Vector3(0, 1.0, 0.2), Color(1, 0.8, 0.25))
+	badge.scale = Vector3(1, 1, 0.3)
+	k.set_meta("badge", badge)
+	var collar = add_box(k, Vector3(0.36, 0.07, 0.3), Vector3(0, 1.28, 0), Color(0.96, 0.92, 0.82))
+	k.set_meta("collar", collar)
 	torso.position = Vector3(0, 0.85, 0)
 	k.add_child(torso)
 	add_box(k, Vector3(0.11, 0.42, 0.11), Vector3(-0.36, 0.88, 0), COL.skin)
@@ -1562,6 +1570,10 @@ var field_team = "kites"
 var night_nodes: Array = []
 var moon_node: MeshInstance3D
 var night_lights: Array = []
+var win_nodes: Array = []
+var parapet_nodes: Array = []
+var roof_mat: StandardMaterial3D
+var tex_cache = {}
 
 const TODS = {
 	"day": {"top": Color(0.28, 0.55, 0.92), "hor": Color(0.80, 0.90, 1.0), "gh": Color(0.82, 0.86, 0.90), "gb": Color(0.45, 0.45, 0.48),
@@ -1579,9 +1591,9 @@ const TODS = {
 }
 
 const KITS = {
-	"sun": {"shirt": Color(0.13, 0.62, 0.60), "pants": Color(0.14, 0.17, 0.30), "cap": Color(0.96, 0.90, 0.78)},
-	"kites": {"shirt": Color(0.40, 0.25, 0.62), "pants": Color(0.30, 0.20, 0.48), "cap": Color(0.40, 0.25, 0.62)},
-	"monsoon": {"shirt": Color(0.20, 0.42, 0.88), "pants": Color(0.12, 0.16, 0.45), "cap": Color(0.96, 0.80, 0.25)},
+	"sun": {"shirt": Color(0.13, 0.62, 0.60), "pants": Color(0.14, 0.17, 0.30), "cap": Color(0.96, 0.90, 0.78), "stripe": Color(1.0, 0.85, 0.3), "badge": Color(1.0, 0.8, 0.25)},
+	"kites": {"shirt": Color(0.40, 0.25, 0.62), "pants": Color(0.30, 0.20, 0.48), "cap": Color(0.40, 0.25, 0.62), "stripe": Color(0.55, 0.9, 0.75), "badge": Color(0.55, 0.9, 0.75)},
+	"monsoon": {"shirt": Color(0.20, 0.42, 0.88), "pants": Color(0.12, 0.16, 0.45), "cap": Color(0.96, 0.80, 0.25), "stripe": Color(0.98, 0.8, 0.25), "badge": Color(0.98, 0.85, 0.3)},
 }
 
 func build_scene_looks():
@@ -1590,6 +1602,7 @@ func build_scene_looks():
 		if typeof(q) == TYPE_STRING and TODS.has(q):
 			tod_name = q
 	build_pergola()
+	build_rooftop_set()
 	build_planters()
 	build_night_props()
 	set_team_kits(bat_team, field_team)
@@ -1702,6 +1715,9 @@ func set_time_of_day(tod: String):
 		n.visible = p["night"]
 	for l in night_lights:
 		l.visible = p["night"]
+	apply_surfaces(tod)
+	for wn in win_nodes:
+		wn.visible = tod != "day"
 	for c in clouds:
 		var cm = c.material_override as StandardMaterial3D
 		if cm:
@@ -1721,6 +1737,11 @@ func _apply_kit(k: Node3D, kit: Dictionary):
 	if k.has_meta("torso"):
 		var t: MeshInstance3D = k.get_meta("torso")
 		t.material_override = mat(kit["shirt"])
+	if k.has_meta("stripes"):
+		for sb in k.get_meta("stripes"):
+			sb.material_override = mat(kit["stripe"])
+	if k.has_meta("badge"):
+		k.get_meta("badge").material_override = mat(kit["badge"], true)
 	if k.has_meta("pants"):
 		for pb in k.get_meta("pants"):
 			pb.material_override = mat(kit["pants"])
@@ -1733,3 +1754,97 @@ func add_flower(p: Vector3, c: Color):
 	f.rotation_degrees = Vector3(rng.randf_range(-25, 25), 0, rng.randf_range(-25, 25))
 	add_sphere(self, 0.06, p + Vector3(0, 0.04, 0), Color(0.98, 0.85, 0.25))
 	add_cyl(self, 0.02, 0.35, p + Vector3(0, -0.18, 0), Color(0.25, 0.5, 0.25))
+
+func make_surface_tex(kind: String) -> ImageTexture:
+	if tex_cache.has(kind):
+		return tex_cache[kind]
+	var w = 256
+	var h = 256
+	var img = Image.create(w, h, false, Image.FORMAT_RGBA8)
+	for y in range(h):
+		for x in range(w):
+			var n = fract2(sin(x * 12.9898 + y * 78.233) * 43758.5453)
+			var c: Color
+			if kind == "brick":
+				var row = int(y / 16)
+				var off = 16 if row % 2 == 1 else 0
+				var bx = (x + off) % 32
+				var by = y % 16
+				var mortar = bx < 2 or by < 2
+				var bn = fract2(sin(float(int((x + off) / 32) + row * 13) * 91.7) * 4375.5)
+				c = Color(0.78, 0.72, 0.64) if mortar else Color(0.62 + bn * 0.14, 0.27 + bn * 0.06, 0.20 + bn * 0.04)
+				c = c * (0.94 + n * 0.1)
+			else:
+				var g = 0.62 + n * 0.08
+				c = Color(g, g * 0.98, g * 0.95)
+				if (x % 64 < 2) or (y % 64 < 2):
+					c = c * 0.78
+			img.set_pixel(x, y, c)
+	var t = ImageTexture.create_from_image(img)
+	tex_cache[kind] = t
+	return t
+
+func apply_surfaces(tod: String):
+	var brick = tod == "sunset" or tod == "dusk"
+	if brick:
+		var rm = roof_mat
+		rm.albedo_texture = make_surface_tex("brick")
+		rm.uv1_scale = Vector3(7, 7, 1)
+		rm.albedo_color = Color(0.85, 0.80, 0.78)
+	else:
+		roof_mat.albedo_texture = roof_tex_orig
+		roof_mat.uv1_scale = Vector3(1, 1, 1)
+		roof_mat.albedo_color = Color(1, 1, 1) if tod != "night" else Color(0.9, 0.95, 1.1)
+	for ln in chalk_nodes:
+		ln.visible = brick
+	for p in parapet_nodes:
+		var pm = StandardMaterial3D.new()
+		pm.albedo_texture = make_surface_tex("brick" if brick else "concrete")
+		pm.uv1_triplanar = true
+		pm.uv1_scale = Vector3(0.35, 0.35, 0.35)
+		pm.roughness = 0.9
+		p.material_override = pm
+
+var chalk_nodes: Array = []
+var roof_tex_orig: Texture2D
+func chalk_tex() -> Texture2D:
+	return roof_tex_orig
+
+func build_rooftop_set():
+	roof_tex_orig = roof_mat.albedo_texture
+	var chalkc = Color(0.95, 0.93, 0.88)
+	for L in [[Vector3(3.6, 0.02, 0.12), Vector3(0, 0.015, 5.4)], [Vector3(2.4, 0.02, 0.1), Vector3(0, 0.015, 8.0)], [Vector3(0.1, 0.02, 3.2), Vector3(1.3, 0.015, 7.0)], [Vector3(0.1, 0.02, 3.2), Vector3(-1.3, 0.015, 7.0)], [Vector3(3.6, 0.02, 0.12), Vector3(0, 0.015, -7.8)]]:
+		chalk_nodes.append(add_box(self, L[0], L[1], chalkc))
+	var wall = Color(0.78, 0.74, 0.66)
+	# stair house, back left
+	var hx = -17.0
+	var hz = -17.0
+	add_box(self, Vector3(5.0, 5.0, 4.5), Vector3(hx, 2.5, hz), wall)
+	add_box(self, Vector3(5.4, 0.3, 4.9), Vector3(hx, 5.1, hz), Color(0.62, 0.58, 0.52))
+	add_box(self, Vector3(1.3, 2.6, 0.12), Vector3(hx + 1.2, 1.3, hz + 2.3), Color(0.12, 0.45, 0.45))
+	var win = add_box(self, Vector3(1.0, 1.2, 0.12), Vector3(hx - 1.2, 3.0, hz + 2.3), Color(1.0, 0.8, 0.45), true)
+	win_nodes.append(win)
+	# green water tank on the stair house
+	var tk = add_cyl(self, 1.3, 1.9, Vector3(hx - 0.4, 6.2, hz), Color(0.20, 0.52, 0.45))
+	add_cyl(self, 0.18, 0.2, Vector3(hx - 0.4, 7.25, hz), Color(0.16, 0.4, 0.36))
+	for lx in [-0.8, 0.8]:
+		add_box(self, Vector3(0.12, 0.9, 0.12), Vector3(hx - 0.4 + lx, 5.4, hz), Color(0.3, 0.3, 0.3))
+	# clothesline
+	var cx0 = -12.0
+	var cz = -18.4
+	add_cyl(self, 0.05, 3.2, Vector3(cx0, 1.6, cz), Color(0.35, 0.35, 0.38))
+	add_cyl(self, 0.05, 3.2, Vector3(cx0 + 5.0, 1.6, cz), Color(0.35, 0.35, 0.38))
+	add_box(self, Vector3(5.0, 0.03, 0.03), Vector3(cx0 + 2.5, 3.1, cz), Color(0.3, 0.3, 0.3))
+	var lc = [Color(0.2, 0.5, 0.8), Color(0.95, 0.5, 0.2), Color(0.95, 0.95, 0.92), Color(0.25, 0.3, 0.6), Color(0.9, 0.35, 0.45)]
+	for i in range(5):
+		add_box(self, Vector3(0.55, 0.85, 0.04), Vector3(cx0 + 0.6 + i * 0.95, 2.6, cz), lc[i])
+	# antenna tower, back right
+	var ax = 15.0
+	var az = -18.5
+	for sx in [-0.5, 0.5]:
+		add_box(self, Vector3(0.1, 8.0, 0.1), Vector3(ax + sx * 0.8, 4.0, az), Color(0.28, 0.28, 0.3))
+	for i in range(6):
+		add_box(self, Vector3(1.0 + (6 - i) * 0.05, 0.08, 0.08), Vector3(ax, 1.0 + i * 1.3, az), Color(0.28, 0.28, 0.3))
+	add_box(self, Vector3(0.1, 2.0, 0.1), Vector3(ax, 9.0, az), Color(0.28, 0.28, 0.3))
+	var bl = add_sphere(self, 0.15, Vector3(ax, 10.1, az), Color(1.0, 0.2, 0.2), true)
+	win_nodes.append(bl)
