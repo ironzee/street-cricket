@@ -164,6 +164,7 @@ class Badge extends Deco:
 		elif kind == "kite": inner = Color(0.34, 0.18, 0.46)
 		draw_colored_polygon(_shape(0.74), inner)
 		var c = Vector2(w * 0.5, h * 0.48)
+		draw_polyline(_shape(0.93) + PackedVector2Array([_shape(0.93)[0]]), Color(0.65, 0.42, 0.05), 2.0, true)
 		if kind == "sun":
 			draw_circle(Vector2(w * 0.5, h * 0.5), w * 0.2, GOLD)
 			for i in range(9):
@@ -188,6 +189,8 @@ class Badge extends Deco:
 			draw_line(d[0], d[2], PURPLE, 2.0)
 			draw_line(d[1], d[3], PURPLE, 2.0)
 			draw_polyline(PackedVector2Array([c + Vector2(0, h * 0.2), c + Vector2(w * 0.1, h * 0.3), c + Vector2(-w * 0.05, h * 0.38)]), Color(0.66, 0.9, 0.8), 2.0)
+		var sh = PackedVector2Array([Vector2(w * 0.2, h * 0.14), Vector2(w * 0.5, h * 0.09), Vector2(w * 0.8, h * 0.14), Vector2(w * 0.84, h * 0.3), Vector2(w * 0.5, h * 0.24), Vector2(w * 0.16, h * 0.3)])
+		draw_colored_polygon(sh, Color(1, 1, 1, 0.16))
 
 # cartoon kid avatar card
 class Avatar extends Deco:
@@ -215,6 +218,8 @@ class Avatar extends Deco:
 		if style == "braid":
 			draw_circle(hc + Vector2(-hr * 0.9, hr * 0.7), hr * 0.3, hair)
 			draw_circle(hc + Vector2(-hr * 0.95, hr * 1.15), hr * 0.26, hair)
+		for sx in [-1, 1]:
+			draw_circle(hc + Vector2(sx * hr * 0.98, hr * 0.12), hr * 0.17, skin.darkened(0.06))
 		if style == "curly":
 			for i in range(7):
 				var a = PI + i * PI / 6.0
@@ -224,6 +229,7 @@ class Avatar extends Deco:
 			draw_circle(hc + Vector2(0, -hr * 0.55), hr * 0.5, hair)
 			draw_circle(hc + Vector2(-hr * 0.6, -hr * 0.35), hr * 0.35, hair)
 			draw_circle(hc + Vector2(hr * 0.6, -hr * 0.35), hr * 0.35, hair)
+			draw_arc(hc + Vector2(0, -hr * 0.1), hr * 0.8, PI + 0.5, PI + 1.3, 8, hair.lightened(0.25), 3.0, true)
 		elif style == "braid":
 			draw_circle(hc + Vector2(0, -hr * 0.45), hr * 0.78, hair)
 			draw_circle(hc + Vector2(0, -hr * 0.05), hr * 0.72, skin)
@@ -240,17 +246,33 @@ class Avatar extends Deco:
 			draw_circle(hc + Vector2(0, -hr * 0.5), hr * 0.55, hair)
 			draw_circle(hc + Vector2(-hr * 0.6, -hr * 0.3), hr * 0.3, hair)
 			draw_circle(hc + Vector2(hr * 0.6, -hr * 0.3), hr * 0.3, hair)
-		var ex = hr * 0.38
+		var ex = hr * 0.40
 		for sx in [-1, 1]:
-			var e = hc + Vector2(sx * ex, hr * 0.05)
-			draw_circle(e, hr * 0.17, Color(0.1, 0.07, 0.06))
-			draw_circle(e + Vector2(-hr * 0.04, -hr * 0.05), hr * 0.05, Color.WHITE)
-			draw_circle(hc + Vector2(sx * hr * 0.62, hr * 0.38), hr * 0.14, Color(0.95, 0.5, 0.4, 0.35))
+			var e = hc + Vector2(sx * ex, hr * 0.02)
+			draw_circle(e, hr * 0.2, Color.WHITE)
+			draw_circle(e + Vector2(0, hr * 0.02), hr * 0.14, Color(0.22, 0.12, 0.07))
+			draw_circle(e + Vector2(-hr * 0.04, -hr * 0.03), hr * 0.05, Color.WHITE)
+			draw_arc(e + Vector2(0, -hr * 0.1), hr * 0.26, PI + 0.5, TAU - 0.5, 8, Color(0.12, 0.08, 0.06), 2.5, true)
+			draw_circle(hc + Vector2(sx * hr * 0.66, hr * 0.42), hr * 0.15, Color(0.95, 0.45, 0.38, 0.38))
 		if style == "glasses":
 			for sx in [-1, 1]:
-				draw_arc(hc + Vector2(sx * ex, hr * 0.05), hr * 0.27, 0, TAU, 16, Color(0.08, 0.06, 0.06), 2.0)
-			draw_line(hc + Vector2(-ex * 0.3, hr * 0.05), hc + Vector2(ex * 0.3, hr * 0.05), Color(0.08, 0.06, 0.06), 2.0)
-		draw_arc(hc + Vector2(0, hr * 0.22), hr * 0.32, 0.25, PI - 0.25, 10, Color(0.45, 0.15, 0.12), 2.5, true)
+				draw_arc(hc + Vector2(sx * ex, hr * 0.02), hr * 0.3, 0, TAU, 18, Color(0.08, 0.06, 0.06), 2.5)
+			draw_line(hc + Vector2(-ex * 0.3, hr * 0.02), hc + Vector2(ex * 0.3, hr * 0.02), Color(0.08, 0.06, 0.06), 2.5)
+		# open smile with teeth
+		var mp = PackedVector2Array()
+		for i in range(11):
+			var a = 0.15 + (PI - 0.3) * i / 10.0
+			mp.append(hc + Vector2(cos(a) * hr * 0.36, hr * 0.26 + sin(a) * hr * 0.30))
+		draw_colored_polygon(mp, Color(0.55, 0.12, 0.10))
+		var tp = PackedVector2Array()
+		for i in range(11):
+			var a = 0.25 + (PI - 0.5) * i / 10.0
+			tp.append(hc + Vector2(cos(a) * hr * 0.32, hr * 0.27 + sin(a) * hr * 0.12))
+		tp.append(hc + Vector2(-hr * 0.30, hr * 0.27))
+		draw_colored_polygon(tp, Color.WHITE)
+		# team emblem on the shirt
+		draw_circle(Vector2(cx - w * 0.2, h * 0.9), w * 0.07, Color(1.0, 0.82, 0.25))
+		draw_arc(Vector2(cx - w * 0.2, h * 0.9), w * 0.1, PI, TAU, 8, Color(1.0, 0.82, 0.25), 1.5)
 	func sbox_local(c: Color) -> StyleBoxFlat:
 		var s = StyleBoxFlat.new()
 		s.bg_color = c
