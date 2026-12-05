@@ -905,9 +905,9 @@ func contact():
 	var speed = lerp(9.0, 21.0, q)
 	if loft:
 		# lofting costs power: a six needs near-perfect timing
-		speed = lerp(7.0, 18.5, q * q)
+		speed = lerp(8.0, 24.0, q * q)
 	ball_vel = dir * speed
-	ball_vel.y = (7.2 * q + 1.8) if loft else (1.8 * q + 0.8)
+	ball_vel.y = (9.2 * q + 1.8) if loft else (1.8 * q + 0.8)
 	shot_name = (LOFT_NAMES if loft else SHOT_NAMES)[aim_idx]
 	catch_rolls.clear()
 	bounced = false
@@ -1283,6 +1283,9 @@ func move_fielders(d: float):
 		target_xz = Vector2(ball_pos.x + ball_vel.x * t, ball_pos.z + ball_vel.z * t)
 	elif bounced:
 		target_xz = Vector2(ball_pos.x + ball_vel.x * 0.25, ball_pos.z + ball_vel.z * 0.25)
+	# a ball that will clear the boundary in the air is not chased
+	if not bounced and (abs(target_xz.x) > ROOF_HALF - 1.0 or abs(target_xz.y) > ROOF_HALF - 1.0):
+		return
 	# the two nearest fielders chase, the rest hold their spot
 	var order := []
 	for f in fielders:
