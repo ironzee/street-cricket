@@ -1,0 +1,312 @@
+extends Node
+# META SECTION (gameplay-flow branch): settings (sound/music/level), saved stats and best score,
+# achievements and streaks with toast banners, ambient crowd loop, bat sound variety.
+# Saves to user:// (on the web export that is the browser's own persistent storage).
+
+var m
+const PATH = "user://rooftopxi.cfg"
+var cfg := ConfigFile.new()
+var sfx_vol = 1.0
+var music_vol = 0.5
+var stats = {"matches": 0, "wins": 0, "streak": 0, "best_streak": 0, "best_score": 0, "total_runs": 0, "sixes": 0, "fours": 0, "super_wins": 0}
+var unlocked: Array = []
+
+var layer: CanvasLayer
+var root: Control
+var gear: Button
+var panel: Control
+var lbl_sfx: Label
+var lbl_music: Label
+var lbl_stats: Label
+var toast: Label
+var toast_q: Array = []
+var toast_busy = false
+var ambient: AudioStreamPlayer
+var boundary_run = 0
+var six_run = 0
+var last_perfect = 0
+var first_six_seen = false
+
+const ACH = {
+	"first_six": "FIRST SIX",
+	"two_sixes": "BACK-TO-BACK SIXES",
+	"boundary_trio": "BOUNDARY STREAK x3",
+	"perfect_five": "PERFECT x5 IN A MATCH",
+	"thirty": "30+ RUNS IN A MATCH",
+	"win_streak_3": "3 WINS IN A ROW",
+	"chase_win": "SUCCESSFUL CHASE",
+	"super_win": "SUPER OVER HERO",
+	"career_100": "100 CAREER RUNS",
+	"practice_done": "PRACTICE COMPLETE",
+}
+
+func setup(main_node):
+	m = main_node
+	load_all()
+	layer = CanvasLayer.new()
+	layer.layer = 9
+	add_child(layer)
+	root = Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(root)
+	_build_gear()
+	_build_panel()
+	_build_toast()
+	ambient = AudioStreamPlayer.new()
+	var st: AudioStreamWAV = m.SFX["ambient"].duplicate()
+	st.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	st.loop_begin = 0
+	st.loop_end = st.data.size() / 2
+	ambient.stream = st
+	add_child(ambient)
+	apply_volumes()
+
+func _process(_d):
+	if gear:
+		gear.visible = m.state == m.TITLE or m.state == m.FLOWMENU or m.state == m.PAUSED or m.state == m.RESULT
+		if not gear.visible and panel.visible:
+			panel.visible = false
+
+# ---------- persistence ----------
+func load_all():
+	if cfg.load(PATH) == OK:
+		sfx_vol = cfg.get_value("settings", "sfx", 1.0)
+		music_vol = cfg.get_value("settings", "music", 0.5)
+		for k in stats.keys():
+			stats[k] = cfg.get_value("stats", k, stats[k])
+		unlocked = cfg.get_value("ach", "unlocked", [])
+		print("[meta] loaded stats %s unlocked=%d" % [str(stats), unlocked.size()])
+		m.ex.set_difficulty(cfg.get_value("settings", "level", "NORMAL")) if m.ex else null
+
+func save_all():
+	cfg.set_value("settings", "sfx", sfx_vol)
+	cfg.set_value("settings", "music", music_vol)
+	cfg.set_value("settings", "level", m.ex.DIFFS[m.ex.diff_i] if m.ex else "NORMAL")
+	for k in stats.keys():
+		cfg.set_value("stats", k, stats[k])
+	cfg.set_value("ach", "unlocked", unlocked)
+	cfg.save(PATH)
+
+# ---------- audio ----------
+func sfx_db() -> float:
+	return linear_to_db(max(sfx_vol, 0.0001))
+
+func apply_volumes():
+	if ambient == null:
+		return
+	ambient.volume_db = -12.0 + linear_to_db(max(music_vol, 0.0001))
+	if music_vol <= 0.001:
+		ambient.stop()
+
+func start_ambient():
+	if music_vol > 0.001 and not ambient.playing:
+		ambient.play()
+
+func play_bat(q: float):
+	var nm = "bat_crack" if q >= 1.0 else ("bat_thwack" if q > 0.5 else "bat_thud")
+	m.sfx(nm, -4.0, m.rng.randf_range(0.94, 1.08))
+
+# ---------- settings UI ----------
+func _style(b: Button, col: Color):
+	var sb = StyleBoxFlat.new()
+	sb.bg_color = col
+	sb.set_corner_radius_all(10)
+	sb.border_color = Color(0.97, 0.92, 0.80)
+	sb.set_border_width_all(2)
+	b.add_theme_stylebox_override("normal", sb)
+	b.add_theme_stylebox_override("hover", sb)
+	b.add_theme_stylebox_override("pressed", sb)
+	b.add_theme_color_override("font_color", Color.WHITE)
+	if m.font: b.add_theme_font_override("font", m.font)
+
+func _btn(parent, text, size, pos, sz, cb, col = Color(0.13, 0.62, 0.60)) -> Button:
+	var b = Button.new()
+	b.text = text
+	b.add_theme_font_size_override("font_size", size)
+	b.position = pos
+	b.size = sz
+	_style(b, col)
+	b.pressed.connect(cb)
+	parent.add_child(b)
+	return b
+
+func _build_gear():
+	gear = _btn(root, "SETTINGS", 14, Vector2(10, 438), Vector2(112, 34), toggle_panel, Color(0.38, 0.22, 0.45))
+	gear.visible = false
+
+func _build_panel():
+	panel = Control.new()
+	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	panel.visible = false
+	root.add_child(panel)
+	var dim = ColorRect.new()
+	dim.color = Color(0.1, 0.05, 0.15, 0.7)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	panel.add_child(dim)
+	var box = Panel.new()
+	var sb = StyleBoxFlat.new()
+	sb.bg_color = Color(0.14, 0.08, 0.20, 0.96)
+	sb.set_corner_radius_all(16)
+	sb.border_color = Color(0.97, 0.92, 0.80, 0.8)
+	sb.set_border_width_all(3)
+	box.add_theme_stylebox_override("panel", sb)
+	box.position = Vector2(207, 40)
+	box.size = Vector2(440, 400)
+	panel.add_child(box)
+	var t = m.label("SETTINGS", 30, m.COL.gold, box)
+	t.position = Vector2(0, 8)
+	t.size = Vector2(440, 40)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var row = 62.0
+	var items = [["SOUND", "sfx"], ["MUSIC", "music"]]
+	for it in items:
+		var nm = m.label(it[0], 18, m.COL.cream, box)
+		nm.position = Vector2(26, row + 6)
+		_btn(box, "-", 22, Vector2(190, row), Vector2(44, 40), func(): _vol(it[1], -0.1), m.COL.rust)
+		var lb = m.label("", 20, m.COL.cream, box)
+		lb.position = Vector2(240, row + 6)
+		lb.size = Vector2(80, 30)
+		lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_btn(box, "+", 22, Vector2(326, row), Vector2(44, 40), func(): _vol(it[1], 0.1))
+		if it[1] == "sfx": lbl_sfx = lb
+		else: lbl_music = lb
+		row += 52
+	var lv = _btn(box, "", 18, Vector2(130, row), Vector2(180, 40), func(): _cycle_level(), Color(0.38, 0.22, 0.45))
+	lv.name = "lvbtn"
+	lbl_stats = m.label("", 14, m.COL.teal, box)
+	lbl_stats.position = Vector2(20, row + 50)
+	lbl_stats.size = Vector2(400, 150)
+	lbl_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_btn(box, "CLOSE", 20, Vector2(150, 346), Vector2(140, 40), toggle_panel, Color(0.85, 0.50, 0.12))
+
+func toggle_panel():
+	m.sfx("tap", -12.0)
+	panel.visible = not panel.visible
+	if panel.visible:
+		refresh_panel()
+	else:
+		save_all()
+
+func _vol(which: String, d: float):
+	if which == "sfx":
+		sfx_vol = clamp(snappedf(sfx_vol + d, 0.1), 0.0, 1.0)
+	else:
+		music_vol = clamp(snappedf(music_vol + d, 0.1), 0.0, 1.0)
+		if music_vol > 0.001 and m.state != m.TITLE:
+			start_ambient()
+	apply_volumes()
+	m.sfx("tap", -8.0)
+	refresh_panel()
+
+func _cycle_level():
+	m.ex.cycle_difficulty()
+	refresh_panel()
+
+func refresh_panel():
+	lbl_sfx.text = "%d%%" % int(round(sfx_vol * 100))
+	lbl_music.text = "%d%%" % int(round(music_vol * 100))
+	var b: Button = panel.get_child(1).get_node("lvbtn")
+	b.text = "LEVEL: " + m.ex.DIFFS[m.ex.diff_i]
+	lbl_stats.text = "MATCHES %d   WINS %d   WIN STREAK %d (BEST %d)\nBEST SCORE %d   CAREER RUNS %d\nSIXES %d   FOURS %d\nACHIEVEMENTS %d / %d" % [stats.matches, stats.wins, stats.streak, stats.best_streak, stats.best_score, stats.total_runs, stats.sixes, stats.fours, unlocked.size(), ACH.size()]
+
+# ---------- toasts ----------
+func _build_toast():
+	toast = m.label("", 18, Color(0.14, 0.08, 0.20), root)
+	toast.position = Vector2(277, -60)
+	toast.size = Vector2(300, 40)
+	toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	toast.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	toast.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0))
+	var sb = StyleBoxFlat.new()
+	sb.bg_color = Color(0.98, 0.78, 0.30)
+	sb.set_corner_radius_all(20)
+	sb.border_color = Color(0.97, 0.92, 0.80)
+	sb.set_border_width_all(3)
+	toast.add_theme_stylebox_override("normal", sb)
+
+func show_toast(text: String):
+	toast_q.append(text)
+	print("[meta] toast: " + text)
+	if not toast_busy:
+		_next_toast()
+
+func _next_toast():
+	if toast_q.is_empty():
+		toast_busy = false
+		return
+	toast_busy = true
+	toast.text = toast_q.pop_front()
+	var tw = create_tween()
+	tw.tween_property(toast, "position:y", 100.0, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(1.8)
+	tw.tween_property(toast, "position:y", -60.0, 0.25)
+	tw.tween_callback(_next_toast)
+
+func unlock(id: String):
+	if unlocked.has(id):
+		return
+	unlocked.append(id)
+	m.sfx("whistle", -8.0, 1.3)
+	show_toast("ACHIEVEMENT: " + ACH[id])
+	save_all()
+
+# ---------- hooks from main ----------
+func on_innings_start():
+	boundary_run = 0
+	six_run = 0
+	last_perfect = 0
+	start_ambient()
+
+func on_ball(r: int, wicket: bool):
+	if m.flow.mode == "practice":
+		return
+	if r >= 4:
+		boundary_run += 1
+		if boundary_run == 3:
+			show_toast("BOUNDARY STREAK x3!")
+			unlock("boundary_trio")
+	elif r > 0 or wicket or r == 0:
+		boundary_run = 0
+	if r == 6:
+		unlock("first_six")
+		six_run += 1
+		if six_run >= 2:
+			unlock("two_sixes")
+	else:
+		six_run = 0
+	if m.st_perfect >= 5:
+		unlock("perfect_five")
+	if m.runs >= 30:
+		unlock("thirty")
+
+func on_practice():
+	unlock("practice_done")
+	save_all()
+
+func on_match_end(win: bool, tie: bool, super_win := false):
+	stats.matches += 1
+	stats.total_runs += m.runs
+	stats.sixes += m.st_sixes
+	stats.fours += m.st_fours
+	if win:
+		stats.wins += 1
+		stats.streak += 1
+		stats.best_streak = max(stats.best_streak, stats.streak)
+		if stats.streak >= 3:
+			unlock("win_streak_3")
+		if m.flow.chasing:
+			unlock("chase_win")
+	elif not tie:
+		stats.streak = 0
+	if super_win:
+		stats.super_wins += 1
+		unlock("super_win")
+	if m.runs > stats.best_score and not m.flow.super_over:
+		if stats.best_score > 0:
+			show_toast("NEW BEST SCORE: %d" % m.runs)
+		stats.best_score = m.runs
+	if stats.total_runs >= 100:
+		unlock("career_100")
+	save_all()
+	print("[meta] saved stats %s" % str(stats))

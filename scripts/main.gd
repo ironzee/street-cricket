@@ -42,11 +42,13 @@ var TOTAL_WICKETS = 3
 enum {TITLE, BOWL_RUNUP, BOWL_ARM, FLIGHT, HITBALL, BETWEEN, CHASE, RESULT, PAUSED, FLOWMENU}
 var flow: Node = null
 var ex: Node = null
+var meta: Node = null
 var cur_wide = false
 var cur_noball = false
 var free_hit = false
 var force_extra = ""
 var level_arg = ""
+var super_test = false
 var contacted = false
 var bowl_first_test = false
 var practice_test = false
@@ -190,6 +192,10 @@ const SFX = {
 	"groan": preload("res://sounds/groan.wav"),
 	"clap": preload("res://sounds/clap.wav"),
 	"whistle": preload("res://sounds/whistle.wav"),
+	"bat_crack": preload("res://sounds/bat_crack.wav"),
+	"bat_thwack": preload("res://sounds/bat_thwack.wav"),
+	"bat_thud": preload("res://sounds/bat_thud.wav"),
+	"ambient": preload("res://sounds/ambient.wav"),
 }
 var sfx_pool := []
 var sfx_i = 0
@@ -200,7 +206,7 @@ func sfx(name: String, vol_db := 0.0, pitch := 1.0):
 	var p: AudioStreamPlayer = sfx_pool[sfx_i]
 	sfx_i = (sfx_i + 1) % sfx_pool.size()
 	p.stream = SFX[name]
-	p.volume_db = vol_db
+	p.volume_db = vol_db + (meta.sfx_db() if meta else 0.0)
 	p.pitch_scale = pitch
 	p.play()
 
@@ -212,6 +218,7 @@ func _ready():
 		elif a == "--fast": fast = true
 		elif a == "--bowl-first": bowl_first_test = true
 		elif a == "--practice": practice_test = true
+		elif a == "--super-test": super_test = true
 		elif a.begins_with("--level="): level_arg = a.get_slice("=", 1)
 		elif a.begins_with("--force-extra="): force_extra = a.get_slice("=", 1)
 		elif a.begins_with("--ui="): ui_test = a.get_slice("=", 1)
@@ -246,6 +253,9 @@ func _ready():
 	ui = load("res://scripts/ui_skin.gd").new()
 	ui.setup(self, ui_root)
 	ex.build_extra_fielders()
+	meta = load("res://scripts/meta.gd").new()
+	add_child(meta)
+	meta.setup(self)
 	ex.add_difficulty_button(flow.panel_setup)
 	if level_arg != "":
 		ex.set_difficulty(level_arg)
@@ -257,6 +267,10 @@ func _ready():
 		shot_times = [1.2, 2.3, 5.2, 7.2, 9.2, 11.2]
 		if custom_shot_times.size() > 0:
 			shot_times = custom_shot_times
+	if ui_test == "settings":
+		flow.open_setup()
+		meta.toggle_panel()
+		meta.show_toast("ACHIEVEMENT: FIRST SIX")
 	if ui_test == "setup": flow.open_setup()
 	elif ui_test == "toss": flow.open_toss()
 	elif ui_test == "info":
@@ -838,10 +852,14 @@ func start_match():
 		flow.begin_practice()
 		return
 	flow.force_defaults(not bowl_first_test)
+	if super_test:
+		flow.start_super_over()
+		return
 	flow.launch_match()
 
 # ---- FLOW SECTION hooks: one innings of the user's batting starts here ----
 func begin_innings():
+	meta.on_innings_start()
 	ex.reset_card()
 	ex.reset_summary()
 	ex.apply_field()
@@ -952,6 +970,9 @@ func next_ball():
 
 func innings_end():
 	flow.hide_hud()
+	if flow.super_over:
+		finish_super_over()
+		return
 	if flow.mode == "practice":
 		finish_practice()
 	elif flow.chasing:
@@ -961,6 +982,7 @@ func innings_end():
 
 func finish_practice():
 	state = RESULT
+	meta.on_practice()
 	result_title.text = "PRACTICE DONE"
 	result_title.add_theme_color_override("font_color", COL.gold)
 	result_lines.text = "%d runs off %d shots\nBest shot: %s" % [runs, flow.PRACTICE_BALLS, "-" if flow.prac_best == 0 else str(flow.prac_best)]
@@ -1075,7 +1097,7 @@ func contact():
 	if shot_contact_dir != "":
 		contact_shots()
 	move_marker(err)
-	sfx("bat", -4.0, 0.9 + 0.4 * q)
+	meta.play_bat(q)
 	print("  contact err=%dms q=%.2f aim=%.2f loft=%s" % [int(err * 1000), q, ang, str(loft)])
 
 func end_ball(r: int, wicket: bool, note: String):
@@ -1083,6 +1105,12 @@ func end_ball(r: int, wicket: bool, note: String):
 	trail_on = false
 	var extra = 0
 	var legal = true
+	var run_out = false
+	if flow.mode == "match" and not wicket and ex.run_out_roll(r, note):
+		run_out = true
+		wicket = true
+		r -= 1
+		show_callout("RUN OUT!", COL.red)
 	if cur_wide and not contacted:
 		extra = 1
 		legal = false
@@ -1090,7 +1118,7 @@ func end_ball(r: int, wicket: bool, note: String):
 	if cur_noball:
 		extra = 1
 		legal = false
-	if free_hit and wicket:
+	if free_hit and wicket and not run_out:
 		wicket = false
 		note = "free hit, not out"
 		show_timing("FREE HIT: NOT OUT")
@@ -1111,6 +1139,7 @@ func end_ball(r: int, wicket: bool, note: String):
 	print("  -> %s (+%d, wk=%s) score %d/%d %s" % [note, r, str(wicket), runs, wickets, over_text(balls)])
 	update_score_hud()
 	flow.on_ball_end(r, wicket)
+	meta.on_ball(r, wicket)
 	state = BETWEEN
 	between_t = 0.0
 	if cur_wide and not contacted:
@@ -1122,7 +1151,7 @@ func end_ball(r: int, wicket: bool, note: String):
 		ex.react("six")
 	elif r == 4:
 		ex.react("four")
-	if r >= 1 and r <= 3:
+	if r >= 1 and r <= 3 and not run_out:
 		show_callout(["", "1 RUN", "2 RUNS", "3 RUNS"][r] if not cur_noball else "NB +%d" % (r + 1), COL.teal)
 		sfx("cheer", -16.0, 1.3)
 		run_between_wickets(r)
@@ -1238,7 +1267,11 @@ func finish_match():
 	if flow.chasing:
 		finish_user_chase()
 		return
+	if ai_runs == runs and not flow.super_over:
+		flow.start_super_over()
+		return
 	var win = ai_runs < target
+	meta.on_match_end(win, false)
 	result_title.text = "VICTORY!" if win else "SO CLOSE!"
 	result_title.add_theme_color_override("font_color", COL.gold if win else COL.rust)
 	result_lines.text = "Sun Chasers %d/%d (%s)\nMonsoon Strikers %d/%d (%s)" % [runs, wickets, over_text(balls), ai_runs, ai_wickets, over_text(ai_balls)]
@@ -1254,8 +1287,36 @@ func finish_match():
 		await get_tree().create_timer(0.5).timeout
 		get_tree().quit()
 
+func finish_super_over():
+	var res = flow.sim_ai_innings()
+	var so_runs = runs
+	var so_w = wickets
+	var win = so_runs > res[0]
+	var tie = so_runs == res[0]
+	state = RESULT
+	result_title.text = "VICTORY!" if win else ("TIE!" if tie else "SO CLOSE!")
+	result_title.add_theme_color_override("font_color", COL.gold if win else COL.rust)
+	result_lines.text = "SUPER OVER\nSun Chasers %d/%d\nMonsoon Strikers %d/%d" % [so_runs, so_w, res[0], res[1]]
+	result_stats.text = "SIXES %d   FOURS %d   PERFECT %d\n" % [st_sixes, st_fours, st_perfect] + ex.scorecard_text()
+	result_panel.visible = true
+	ex.show_summary()
+	sfx("cheer", -4.0) if win else sfx("ooh", -8.0)
+	print("[result] SUPER OVER %s you=%d/%d ai=%d/%d" % ["WIN" if win else ("TIE" if tie else "LOSS"), so_runs, so_w, res[0], res[1]])
+	meta.on_match_end(win, tie, win)
+	flow.super_over = false
+	if win:
+		spawn_confetti(Vector3(0, 6, 0), 40)
+	if quit_at_result and not result_printed:
+		result_printed = true
+		await get_tree().create_timer(0.5).timeout
+		get_tree().quit()
+
 func finish_user_chase():
 	var win = runs >= flow.chase_target
+	if not win and runs == flow.chase_target - 1:
+		flow.start_super_over()
+		return
+	meta.on_match_end(win, false)
 	if win:
 		result_title.text = "VICTORY!"
 		var left_b = TOTAL_BALLS - balls

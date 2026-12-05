@@ -367,3 +367,13 @@ func _draw_wheel():
 const AI_MULT = [0.8, 1.0, 1.22]       # batting skill of the computer innings by level
 func ai_mult() -> float:
 	return AI_MULT[diff_i]
+
+# ---------- run-out chance on risky runs ----------
+func run_out_roll(r: int, note: String) -> bool:
+	if r < 2 or not (note == "fielded" or note == "runs"):
+		return false
+	var p = (0.08 if r == 2 else 0.22) * [0.6, 1.0, 1.4][diff_i]
+	var hit = m.rng.randf() < p or m.force_extra == "runout"
+	if hit:
+		print("[extras] run out on %d" % r)
+	return hit

@@ -307,6 +307,7 @@ func _apply_limits():
 	m.TOTAL_WICKETS = wkts
 
 func launch_match():
+	super_over = false
 	_apply_limits()
 	chasing = false
 	chase_target = 0
@@ -395,6 +396,7 @@ func innings_done() -> bool:
 
 # ---------- practice tutorial ----------
 func begin_practice():
+	super_over = false
 	chasing = false
 	prac_best = 0
 	prac_shots = 0
@@ -440,3 +442,18 @@ func set_free_hit(on: bool):
 		fh_lbl.size = Vector2(480, 26)
 		fh_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	fh_lbl.visible = on
+
+# ---------- super over (tied scores) ----------
+var super_over = false
+
+func start_super_over():
+	super_over = true
+	chasing = false
+	m.state = m.FLOWMENU
+	m.TOTAL_BALLS = 6
+	m.TOTAL_WICKETS = 2
+	m.show_callout("TIE! SUPER OVER", m.COL.gold)
+	m.sfx("whistle", -6.0)
+	print("[flow] scores tied, super over (6 balls, 2 wickets)")
+	await get_tree().create_timer(0.3 if m.fast else 2.2).timeout
+	m.begin_innings()
