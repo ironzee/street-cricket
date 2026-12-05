@@ -302,6 +302,14 @@ static func build_anims() -> AnimationLibrary:
 		var jump = absf(sin(i / 4.0 * PI * 2.0)) * 0.1
 		cb.append([i * 0.2, {"spine": V(-0.12), "head": V(-0.25), "shR": V(-3.0, 0, -0.3), "shL": V(-2.5, 0, 0.45), "elR": V(-0.3), "elL": V(-1.5), "hipL": V(-0.1), "hipR": V(-0.1), "knL": V(0.3), "knR": V(0.3), "y": -0.05 + jump}])
 	lib.add_animation("celebrate", _clip(cb, 0.8, true))
+
+	# Dejected walk: slow trudge, head down, shoulders slumped, arms hanging.
+	var jk = []
+	for i in range(9):
+		var ph = i / 8.0 * TAU
+		var st = sin(ph)
+		jk.append([i * 0.1375, {"hips": V(0.06, 0, 0.03 * st), "y": -0.06 + 0.012 * cos(2.0 * ph), "spine": V(0.38, 0, 0.03 * st), "head": V(0.42, 0.08 * st), "shL": V(0.15, 0, 0.22), "shR": V(0.15, 0, -0.22), "elL": V(-0.12), "elR": V(-0.12), "hipL": V(-0.28 * st), "hipR": V(0.28 * st), "knL": V(0.05 + 0.38 * maxf(0.0, -st)), "knR": V(0.05 + 0.38 * maxf(0.0, st))}])
+	lib.add_animation("dejected", _clip(jk, 1.1, true))
 	return lib
 
 # ---------- instance ----------

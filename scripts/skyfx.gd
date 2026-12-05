@@ -4,9 +4,9 @@ extends Node3D
 # Hook: SkyFX.apply(tod_name). Pure procedural, no textures, light on phones.
 
 const P = {
-	"day": {"top": Color(0.20, 0.45, 0.88), "mid": Color(0.45, 0.70, 0.96), "hor": Color(0.86, 0.94, 1.0), "below": Color(0.7, 0.75, 0.8),
-		"sun_col": Color(1.0, 0.98, 0.88), "halo": Color(1.0, 0.95, 0.8), "sun_vis": 1.0, "halo_amt": 0.5, "sun_el": 34.0, "sun_az": 14.0, "sun_size": 0.04,
-		"moon": 0.0, "stars": 0.0, "lit": Color(1, 1, 1), "base": Color(0.93, 0.96, 1.0), "shadow": Color(0.66, 0.74, 0.88), "cover": 0.55, "cirrus": 0.5, "birds": true, "bird_col": Color(0.15, 0.17, 0.22), "kites": true},
+	"day": {"top": Color(0.13, 0.40, 0.90), "mid": Color(0.40, 0.66, 0.97), "hor": Color(0.80, 0.90, 1.0), "below": Color(0.7, 0.75, 0.8),
+		"sun_col": Color(1.0, 0.98, 0.88), "halo": Color(1.0, 0.95, 0.8), "sun_vis": 1.0, "halo_amt": 0.7, "sun_el": 34.0, "sun_az": 14.0, "sun_size": 0.045,
+		"moon": 0.0, "stars": 0.0, "lit": Color(1, 1, 1), "base": Color(0.93, 0.96, 1.0), "shadow": Color(0.60, 0.72, 0.92), "cover": 0.6, "cirrus": 0.65, "birds": true, "bird_col": Color(0.15, 0.17, 0.22), "kites": true},
 	"golden": {"top": Color(0.24, 0.46, 0.82), "mid": Color(0.82, 0.72, 0.70), "hor": Color(1.0, 0.80, 0.46), "below": Color(0.8, 0.6, 0.38),
 		"sun_col": Color(1.0, 0.90, 0.62), "halo": Color(1.0, 0.74, 0.30), "sun_vis": 1.0, "halo_amt": 1.3, "sun_el": 18.0, "sun_az": 14.0, "sun_size": 0.075,
 		"moon": 0.0, "stars": 0.0, "lit": Color(1.0, 0.92, 0.66), "base": Color(1.0, 0.88, 0.76), "shadow": Color(0.62, 0.50, 0.62), "cover": 0.75, "cirrus": 0.6, "birds": true, "bird_col": Color(0.22, 0.14, 0.12), "kites": true},
@@ -16,7 +16,7 @@ const P = {
 	"dusk": {"top": Color(0.14, 0.12, 0.38), "mid": Color(0.62, 0.30, 0.55), "hor": Color(1.0, 0.50, 0.42), "below": Color(0.5, 0.25, 0.35),
 		"sun_col": Color(1.0, 0.55, 0.40), "halo": Color(1.0, 0.35, 0.30), "sun_vis": 0.9, "halo_amt": 1.35, "sun_el": 6.0, "sun_az": 14.0, "sun_size": 0.09,
 		"moon": 0.35, "stars": 0.25, "lit": Color(1.0, 0.60, 0.48), "base": Color(0.78, 0.40, 0.58), "shadow": Color(0.30, 0.20, 0.45), "cover": 0.55, "cirrus": 0.6, "birds": true, "bird_col": Color(0.12, 0.07, 0.15), "kites": false},
-	"night": {"top": Color(0.01, 0.02, 0.10), "mid": Color(0.04, 0.07, 0.22), "hor": Color(0.15, 0.20, 0.42), "below": Color(0.05, 0.06, 0.14),
+	"night": {"top": Color(0.015, 0.03, 0.13), "mid": Color(0.05, 0.09, 0.28), "hor": Color(0.18, 0.22, 0.48), "below": Color(0.05, 0.06, 0.14),
 		"sun_col": Color(0, 0, 0), "halo": Color(0.25, 0.32, 0.65), "sun_vis": 0.0, "halo_amt": 0.0, "sun_el": -30.0, "sun_az": 8.0, "sun_size": 0.05,
 		"moon": 1.0, "stars": 1.0, "lit": Color(0.62, 0.70, 0.95), "base": Color(0.20, 0.26, 0.48), "shadow": Color(0.06, 0.09, 0.22), "cover": 0.4, "cirrus": 0.4, "birds": false, "bird_col": Color(0, 0, 0), "kites": false},
 }

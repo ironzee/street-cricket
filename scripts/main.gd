@@ -1528,6 +1528,7 @@ func spawn_dust(pos: Vector3, dir: Vector3):
 	get_tree().create_timer(1.6, true, false, true).timeout.connect(func(): if is_instance_valid(pt): pt.queue_free())
 
 func _celebrate(who: Array):
+	_cheer_neighbors()
 	for k in who:
 		if k and is_instance_valid(k) and k != catcher:
 			Chars.play(k, "celebrate", 1.0, randf() * 0.3)
@@ -1537,6 +1538,7 @@ func show_callout(text: String, c: Color):
 		_celebrate([batter, nonstriker])
 	elif text.begins_with("BOWLED") or text.begins_with("CAUGHT") or text.begins_with("RUN OUT") or text.begins_with("WICKET"):
 		_celebrate([bowler, keeper] + fielders)
+	_deject(batter)
 	if ui != null:
 		ui.show_banner(text, c)
 		return
@@ -1587,6 +1589,9 @@ func next_ball():
 	ex.adapt_field()
 	for f in fielders:
 		Chars.play(f, "keeper_ready", 0.6, randf())
+	if batter:
+		batter.position = Vector3(0.55, 0.0, 7.0)
+		batter.rotation = Vector3(0, PI, 0)
 	Chars.play(batter, "idle")
 	reset_fielders()
 	ball.visible = false
@@ -2668,6 +2673,7 @@ var bat_team = "sun"
 var field_team = "kites"
 var night_nodes: Array = []
 var string_bulbs: Array = []
+var neighbor_kids: Array = []
 var moon_node: MeshInstance3D
 var night_lights: Array = []
 var win_nodes: Array = []
@@ -2676,8 +2682,8 @@ var roof_mat: StandardMaterial3D
 var tex_cache = {}
 
 const TODS = {
-	"day": {"top": Color(0.28, 0.55, 0.92), "hor": Color(0.80, 0.90, 1.0), "gh": Color(0.82, 0.86, 0.90), "gb": Color(0.45, 0.45, 0.48),
-		"sun_col": Color(1.0, 0.97, 0.9), "sun_e": 0.7, "amb": Color(0.80, 0.84, 0.92), "amb_e": 0.45, "fog": Color(0.72, 0.84, 0.98), "fog_d": 0.003,
+	"day": {"top": Color(0.24, 0.52, 0.94), "hor": Color(0.78, 0.88, 1.0), "gh": Color(0.80, 0.86, 0.94), "gb": Color(0.42, 0.44, 0.52),
+		"sun_col": Color(1.0, 0.97, 0.9), "sun_e": 0.78, "amb": Color(0.78, 0.83, 0.95), "amb_e": 0.5, "fog": Color(0.68, 0.80, 0.97), "fog_d": 0.003,
 		"disc": false, "disc_col": Color(1, 1, 0.9), "cloud": Color(1, 1, 1), "cloud_a": 0.85, "night": false, "sun_rot": Vector3(-50, 170, 0)},
 	"golden": {"top": Color(0.42, 0.60, 0.82), "hor": Color(1.0, 0.86, 0.58), "gh": Color(0.85, 0.64, 0.40), "gb": Color(0.30, 0.20, 0.22),
 		"sun_col": Color(1.0, 0.90, 0.68), "sun_e": 0.95, "amb": Color(0.70, 0.74, 0.92), "amb_e": 0.45, "fog": Color(1.0, 0.84, 0.58), "fog_d": 0.005,
@@ -2688,8 +2694,8 @@ const TODS = {
 	"dusk": {"top": Color(0.30, 0.22, 0.52), "hor": Color(1.0, 0.52, 0.52), "gh": Color(0.70, 0.40, 0.50), "gb": Color(0.15, 0.10, 0.22),
 		"sun_col": Color(1.0, 0.62, 0.58), "sun_e": 0.6, "amb": Color(0.62, 0.48, 0.70), "amb_e": 0.5, "fog": Color(0.95, 0.52, 0.58), "fog_d": 0.007,
 		"disc": true, "disc_col": Color(1.0, 0.62, 0.45), "cloud": Color(0.95, 0.55, 0.65), "cloud_a": 0.6, "night": false, "sun_rot": Vector3(-14, 178, 0)},
-	"night": {"top": Color(0.03, 0.05, 0.17), "hor": Color(0.13, 0.15, 0.34), "gh": Color(0.10, 0.12, 0.26), "gb": Color(0.04, 0.05, 0.10),
-		"sun_col": Color(0.55, 0.65, 1.0), "sun_e": 0.55, "amb": Color(0.30, 0.34, 0.58), "amb_e": 0.7, "fog": Color(0.10, 0.12, 0.28), "fog_d": 0.006,
+	"night": {"top": Color(0.025, 0.045, 0.16), "hor": Color(0.14, 0.16, 0.38), "gh": Color(0.12, 0.14, 0.30), "gb": Color(0.04, 0.05, 0.10),
+		"sun_col": Color(0.58, 0.68, 1.0), "sun_e": 0.6, "amb": Color(0.30, 0.36, 0.64), "amb_e": 0.75, "fog": Color(0.10, 0.13, 0.30), "fog_d": 0.006,
 		"disc": false, "disc_col": Color(1, 1, 1), "cloud": Color(0.35, 0.38, 0.6), "cloud_a": 0.35, "night": true, "sun_rot": Vector3(-35, 160, 0)},
 }
 
@@ -2710,6 +2716,7 @@ func build_scene_looks():
 	build_planters()
 	build_dressing_extras()
 	merge_flush()
+	build_neighbors()
 	build_night_props()
 	set_team_kits(bat_team, field_team)
 	set_time_of_day(tod_name)
@@ -2805,6 +2812,40 @@ func build_dressing_extras():
 		pen.rotation.z = 0.78
 
 
+
+
+func build_neighbors():
+	var spots = [
+		Vector3(-15.6, 7.64, -11.8), Vector3(-13.4, 7.64, -12.2),
+		Vector3(-18.5, 2.77, -19.0), Vector3(ROOF_HALF + 0.35, 1.0, -8.0),
+	]
+	var shirts = [Color(0.95, 0.75, 0.25), Color(0.30, 0.45, 0.90), Color(0.92, 0.92, 0.90), Color(0.85, 0.40, 0.30)]
+	for i in range(spots.size()):
+		var k = build_kid(shirts[i], i % 2 == 0)
+		k.scale = Vector3.ONE * 1.2
+		k.position = spots[i]
+		add_child(k)
+		k.look_at(Vector3(0, spots[i].y, 2.0))
+		k.rotate_y(PI)
+		Chars.play(k, "idle", 0.9, randf())
+		neighbor_kids.append(k)
+
+func _cheer_neighbors():
+	for k in neighbor_kids:
+		if k == null or not is_instance_valid(k):
+			continue
+		Chars.play(k, "celebrate", 1.0, randf())
+		var tw = create_tween()
+		tw.tween_interval(2.2 + randf())
+		tw.tween_callback(Chars.play.bind(k, "idle", 0.9, randf()))
+
+func _deject(k: Node3D):
+	if k == null or not is_instance_valid(k) or not k.has_meta("chars"):
+		return
+	Chars.play(k, "dejected", 0.85)
+	var tw = create_tween()
+	tw.tween_property(k, "position", k.position + Vector3(2.4, 0, 2.4), 2.5).set_trans(Tween.TRANS_SINE)
+
 func build_night_props():
 	var glow = Color(1.0, 0.85, 0.5)
 	var lantern_cols = [Color(1.0, 0.85, 0.45), Color(1.0, 0.6, 0.35), Color(1.0, 0.92, 0.7)]
@@ -2828,7 +2869,48 @@ func build_night_props():
 			bulb2.scale = Vector3(1, 1.4, 1)
 			bulb2.material_override = glow_mat(lc2)
 			night_nodes.append(bulb2)
+
 			string_bulbs.append(bulb2)
+
+	# rooftop story props: plastic chairs, woven charpai, satellite dish + TV antenna on the shed
+	var shed_p = Vector3(-18.5, 0, -ROOF_HALF + 2.2)
+	var chair_cols = [Color(0.92, 0.90, 0.84), Color(0.15, 0.62, 0.58)]
+	for ci in range(2):
+		var ch = Node3D.new()
+		ch.position = Vector3(-12.5 + ci * 1.5, 0, 2.2)
+		ch.rotation.y = PI * (0.75 + ci * 0.5)
+		add_child(ch)
+		add_box(ch, Vector3(0.45, 0.05, 0.42), Vector3(0, 0.42, 0), chair_cols[ci])
+		add_box(ch, Vector3(0.45, 0.5, 0.05), Vector3(0, 0.7, -0.21), chair_cols[ci])
+		for lx in [-0.18, 0.18]:
+			for lz in [-0.16, 0.16]:
+				add_cyl(ch, 0.025, 0.42, Vector3(lx, 0.21, lz), chair_cols[ci])
+	var cot = Node3D.new()
+	cot.position = Vector3(13.5, 0, -ROOF_HALF + 2.8)
+	cot.rotation.y = 0.35
+	add_child(cot)
+	add_box(cot, Vector3(1.9, 0.09, 0.95), Vector3(0, 0.42, 0), Color(0.6, 0.45, 0.28))
+	for wi in range(5):
+		add_box(cot, Vector3(1.86, 0.02, 0.08), Vector3(0, 0.47, -0.36 + wi * 0.18), Color(0.85, 0.80, 0.65))
+	for lx2 in [-0.85, 0.85]:
+		for lz2 in [-0.38, 0.38]:
+			add_cyl(cot, 0.04, 0.42, Vector3(lx2, 0.21, lz2), Color(0.45, 0.32, 0.18))
+	var dish = Node3D.new()
+	dish.position = shed_p + Vector3(0.9, 2.77, 0.3)
+	dish.rotation.y = -0.7
+	add_child(dish)
+	add_cyl(dish, 0.03, 0.5, Vector3(0, 0.25, 0), Color(0.55, 0.55, 0.6))
+	var dhead = add_sphere(dish, 0.45, Vector3(0, 0.55, 0), Color(0.85, 0.85, 0.88))
+	dhead.scale.y = 0.35
+	dhead.rotation.x = -0.9
+	add_box(dish, Vector3(0.06, 0.06, 0.3), Vector3(0, 0.72, 0.3), Color(0.2, 0.2, 0.22))
+	var ant = Node3D.new()
+	ant.position = shed_p + Vector3(-0.7, 2.77, -0.5)
+	add_child(ant)
+	add_cyl(ant, 0.02, 2.2, Vector3(0, 1.1, 0), Color(0.4, 0.42, 0.48))
+	for ai in range(3):
+		add_box(ant, Vector3(0.8 - ai * 0.15, 0.02, 0.02), Vector3(0, 1.7 + ai * 0.2, 0), Color(0.4, 0.42, 0.48))
+
 	for fx in [-17.0, 17.0]:
 		var pole = add_cyl(self, 0.12, 6.0, Vector3(fx, 3.0, -17.0), Color(0.3, 0.3, 0.34))
 		var panel = add_box(self, Vector3(1.4, 0.8, 0.12), Vector3(fx, 6.2, -16.8), Color(1.0, 0.97, 0.85), true)
