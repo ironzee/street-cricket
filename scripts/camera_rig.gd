@@ -46,6 +46,20 @@ func catch_cut(fpos: Vector3, fwd: Vector3):
 	if tok == slow_token:
 		Engine.time_scale = 1.0
 
+# bowled / run out: close cut on the broken stumps with a short slow-mo
+func stump_cut(base: Vector3, away: Vector3):
+	cine_t = 1.5
+	cine_pos = base + Vector3(3.2, 1.3, 0.7 * (1.0 if away.z > 0.0 else -1.0))
+	cine_look = base + Vector3(0, 0.5, 0.5 * away.z)
+	if m.fast:
+		return
+	slow_token += 1
+	var tok = slow_token
+	Engine.time_scale = 0.3
+	await get_tree().create_timer(0.8, true, false, true).timeout
+	if tok == slow_token:
+		Engine.time_scale = 1.0
+
 func _damp(rate: float, dt: float) -> float:
 	return 1.0 - exp(-rate * dt)
 

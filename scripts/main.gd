@@ -233,6 +233,8 @@ func _ready():
 		elif a.begins_with("--ui="): ui_test = a.get_slice("=", 1)
 		elif a == "--quit-at-result": quit_at_result = true
 		elif a == "--banner": banner_test = true
+		elif a == "--perf": perf_test = true
+		elif a == "--bowled-test": bowled_test = true
 		elif a == "--catch-test": catch_test = true
 		elif a == "--keeper-test":
 			catch_test = true
@@ -321,6 +323,49 @@ func mat(c: Color, emission := false, unshaded := false, alpha := 1.0) -> Standa
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	return m
 
+var merge_on := false
+var merge_pending: Array = []
+
+func merge_flush():
+	merge_on = false
+	var groups := {}
+	for mi in merge_pending:
+		if cloths.has(mi) or night_nodes.has(mi) or neon_nodes.has(mi) or chalk_nodes.has(mi):
+			add_child(mi)
+			continue
+		var mt: StandardMaterial3D = mi.material_override
+		var key = str(mt.albedo_color) + ("e" if mt.emission_enabled else "") + ("u" if mt.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED else "")
+		if not groups.has(key):
+			groups[key] = {"mat": mt, "v": PackedVector3Array(), "n": PackedVector3Array(), "i": PackedInt32Array()}
+		var g = groups[key]
+		var arrs = mi.mesh.get_mesh_arrays()
+		var av: PackedVector3Array = arrs[Mesh.ARRAY_VERTEX]
+		var an: PackedVector3Array = arrs[Mesh.ARRAY_NORMAL]
+		var ai: PackedInt32Array = arrs[Mesh.ARRAY_INDEX]
+		var xf: Transform3D = mi.transform
+		var nb = xf.basis.inverse().transposed()
+		var base = g["v"].size()
+		for i in range(av.size()):
+			g["v"].append(xf * av[i])
+			g["n"].append((nb * an[i]).normalized())
+		for i in range(ai.size()):
+			g["i"].append(ai[i] + base)
+		mi.free()
+	merge_pending.clear()
+	for k in groups.keys():
+		var g = groups[k]
+		var arr = []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = g["v"]
+		arr[Mesh.ARRAY_NORMAL] = g["n"]
+		arr[Mesh.ARRAY_INDEX] = g["i"]
+		var am = ArrayMesh.new()
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		var out = MeshInstance3D.new()
+		out.mesh = am
+		out.material_override = g["mat"]
+		add_child(out)
+
 func add_box(parent, size: Vector3, pos: Vector3, c: Color, emission := false) -> MeshInstance3D:
 	var mi = MeshInstance3D.new()
 	var bm = BoxMesh.new()
@@ -328,6 +373,9 @@ func add_box(parent, size: Vector3, pos: Vector3, c: Color, emission := false) -
 	mi.mesh = bm
 	mi.material_override = mat(c, emission)
 	mi.position = pos
+	if merge_on and parent == self:
+		merge_pending.append(mi)
+		return mi
 	parent.add_child(mi)
 	return mi
 
@@ -341,6 +389,9 @@ func add_cyl(parent, r: float, h: float, pos: Vector3, c: Color, emission := fal
 	mi.mesh = cm
 	mi.material_override = mat(c, emission)
 	mi.position = pos
+	if merge_on and parent == self:
+		merge_pending.append(mi)
+		return mi
 	parent.add_child(mi)
 	return mi
 
@@ -354,6 +405,9 @@ func add_sphere(parent, r: float, pos: Vector3, c: Color, emission := false) -> 
 	mi.mesh = sm
 	mi.material_override = mat(c, emission)
 	mi.position = pos
+	if merge_on and parent == self:
+		merge_pending.append(mi)
+		return mi
 	parent.add_child(mi)
 	return mi
 
@@ -401,9 +455,13 @@ func build_world():
 	skyfx.setup(e, cam_base)
 	sunball.visible = false
 	build_skyline()
+	merge_on = true
 	build_palms()
+	merge_flush()
 	build_roof()
+	merge_on = true
 	build_props()
+	merge_flush()
 	cam = Camera3D.new()
 	cam.position = cam_base
 	cam.fov = BAT_FOV
@@ -456,18 +514,37 @@ func build_world():
 	build_scene_looks()
 
 func build_palms():
-	for p in [Vector3(-16, 0, -12), Vector3(17, 0, -9), Vector3(-18, 0, 2), Vector3(19, 0, 6)]:
-		var trunk = add_cyl(self, 0.22, 4.2, p + Vector3(0, 2.1, 0), Color(0.42, 0.30, 0.20))
-		trunk.rotation_degrees.z = rng.randf_range(-6, 6)
-		for i in range(7):
-			var a = i * TAU / 7.0
-			var fr = add_box(self, Vector3(2.6, 0.08, 0.55), p + Vector3(cos(a) * 1.2, 4.3 - 0.25, sin(a) * 1.2), Color(0.18, 0.40, 0.22))
+	for p in [Vector3(-16, 0, -12), Vector3(17, 0, -9), Vector3(-18, 0, 2), Vector3(19, 0, 6), Vector3(23, 0, -19)]:
+		var trunk = add_cyl(self, 0.26, 6.0, p + Vector3(0, 3.0, 0), Color(0.42, 0.30, 0.20))
+		trunk.rotation_degrees.z = rng.randf_range(-7, 7)
+		for i in range(9):
+			var a = i * TAU / 9.0
+			var fr = add_box(self, Vector3(3.6, 0.08, 0.6), p + Vector3(cos(a) * 1.7, 6.0, sin(a) * 1.7), Color(0.18, 0.42, 0.24))
 			fr.rotation.y = -a
-			fr.rotation.z = -0.35
+			fr.rotation.z = -0.4
+	# lattice radio tower over the skyline, red beacon on top
+	var tb = Vector3(15, 0, -70)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			add_box(self, Vector3(0.25, 34.0, 0.25), tb + Vector3(sx * 1.4, 17.0, sz * 1.4), Color(0.30, 0.34, 0.36))
+	for i in range(10):
+		add_box(self, Vector3(3.0, 0.18, 0.18), tb + Vector3(0, 3.0 + i * 3.2, 1.4), Color(0.30, 0.34, 0.36))
+		add_box(self, Vector3(0.18, 0.18, 3.0), tb + Vector3(1.4, 3.0 + i * 3.2, 0), Color(0.30, 0.34, 0.36))
+	add_sphere(self, 0.4, tb + Vector3(0, 35.0, 0), Color(1.0, 0.2, 0.2), true)
+	# clothesline on the left, on poles on the house roof in front of the tank, like the mockup
+	add_cyl(self, 0.06, 1.0, Vector3(-17.0, 7.64, -10.2), COL.plum)
+	add_cyl(self, 0.06, 1.0, Vector3(-11.5, 7.64, -10.2), COL.plum)
+	add_box(self, Vector3(5.5, 0.03, 0.03), Vector3(-14.25, 8.05, -10.2), COL.cream)
+	var lcols = [COL.teal, COL.rust, COL.cream, COL.plum, COL.blue, COL.rust]
+	for i in range(6):
+		var cl2 = add_box(self, Vector3(1.05, 1.25, 0.05), Vector3(-16.9 + i * 0.95, 7.32, -10.2), lcols[i])
+		cloths.append(cl2)
 
 func build_skyline():
+	batch_on = true
 	_skyline_side(-1.0)
-	_skyline_side(1.0)  # bowler-end view looks the other way: same city behind the bowler
+	_skyline_side(1.0)
+	_flush_batches()  # bowler-end view looks the other way: same city behind the bowler
 
 # ---- NYC-style skyline: textured brick/stone facades with window grids, cornices, setbacks,
 # water towers, fire escapes. Windows live in the texture (one emission map) so it stays light on phones.
@@ -625,7 +702,50 @@ func _flicker(delta: float):
 	for j in range(neon_nodes.size()):
 		neon_nodes[j].visible = (fract2(sin(floor(t * 3.0) * 12.9 + j * 7.7) * 4375.5) > 0.12) and (tod_name != "day" and tod_name != "golden")
 
-func _box_m(parent, size: Vector3, pos: Vector3, m: Material) -> MeshInstance3D:
+var batch_on := false
+var batch_data := {}
+var _bbox_arrs: Array = []
+
+func _flush_batches():
+	batch_on = false
+	for m in batch_data.keys():
+		var g = batch_data[m]
+		var arr = []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = g["v"]
+		arr[Mesh.ARRAY_NORMAL] = g["n"]
+		arr[Mesh.ARRAY_INDEX] = g["i"]
+		var am = ArrayMesh.new()
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		var mi = MeshInstance3D.new()
+		mi.mesh = am
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+	batch_data.clear()
+
+func _batch_box(size: Vector3, pos: Vector3, m: Material):
+	if _bbox_arrs.is_empty():
+		var u = BoxMesh.new()
+		u.size = Vector3.ONE
+		_bbox_arrs = u.get_mesh_arrays()
+	if not batch_data.has(m):
+		batch_data[m] = {"v": PackedVector3Array(), "n": PackedVector3Array(), "i": PackedInt32Array()}
+	var g = batch_data[m]
+	var base = g["v"].size()
+	var av: PackedVector3Array = _bbox_arrs[Mesh.ARRAY_VERTEX]
+	var an: PackedVector3Array = _bbox_arrs[Mesh.ARRAY_NORMAL]
+	var ai: PackedInt32Array = _bbox_arrs[Mesh.ARRAY_INDEX]
+	for i in range(av.size()):
+		g["v"].append(av[i] * size + pos)
+		g["n"].append(an[i])
+	for i in range(ai.size()):
+		g["i"].append(ai[i] + base)
+
+func _box_m(parent, size: Vector3, pos: Vector3, m: Material, batch := true) -> MeshInstance3D:
+	if batch_on and batch and parent == self:
+		_batch_box(size, pos, m)
+		return null
 	var mi = MeshInstance3D.new()
 	var bm = BoxMesh.new()
 	bm.size = size
@@ -707,7 +827,7 @@ func _building(x: float, z: float, w: float, h: float, row: int, sgn: float):
 		var nz = z - sgn * (d / 2.0 + 0.12)
 		var nx = cx + rng.randf_range(-w * 0.3, w * 0.3)
 		var nsz = Vector3(0.8, 3.6, 0.14) if vertical else Vector3(3.4, 0.95, 0.14)
-		var nb = _box_m(self, nsz, Vector3(nx, rng.randf_range(2.5, max(2.6, h - 1.5)), nz), glow_mat(nc))
+		var nb = _box_m(self, nsz, Vector3(nx, rng.randf_range(2.5, max(2.6, h - 1.5)), nz), glow_mat(nc), false)
 		neon_nodes.append(nb)
 	if row >= 2 and kind <= 1 and rng.randf() < 0.45 and h > 5.0:
 		# fire escape on the face that looks at the roof
@@ -846,11 +966,45 @@ func build_roof():
 			lf.scale = Vector3(1.0, 1.5, 0.55)
 			lf.rotation = Vector3(0, a, 0.5 * cos(a))
 
+var stump_sets := {}
+
 func build_stumps(base: Vector3):
+	var parts: Array = []
 	for dx in [-0.18, 0.0, 0.18]:
-		add_cyl(self, 0.05, 0.85, base + Vector3(dx, 0.425, 0), COL.cream)
-	add_box(self, Vector3(0.16, 0.04, 0.05), base + Vector3(-0.09, 0.87, 0), COL.wood)
-	add_box(self, Vector3(0.16, 0.04, 0.05), base + Vector3(0.09, 0.87, 0), COL.wood)
+		parts.append(add_cyl(self, 0.05, 0.85, base + Vector3(dx, 0.425, 0), COL.cream))
+	parts.append(add_box(self, Vector3(0.16, 0.04, 0.05), base + Vector3(-0.09, 0.87, 0), COL.wood))
+	parts.append(add_box(self, Vector3(0.16, 0.04, 0.05), base + Vector3(0.09, 0.87, 0), COL.wood))
+	var homes: Array = []
+	for pn in parts:
+		homes.append(pn.transform)
+	stump_sets[base.z] = [parts, homes]
+
+# stumps and bails fly apart; away = direction the ball was travelling
+func break_stumps(zkey: float, away: Vector3):
+	if not stump_sets.has(zkey):
+		return
+	var parts: Array = stump_sets[zkey][0]
+	for i in range(parts.size()):
+		var pn: Node3D = parts[i]
+		var bail = i >= 3
+		var v = away * rng.randf_range(2.0, 4.0) + Vector3(rng.randf_range(-1.2, 1.2), 0.0, rng.randf_range(-0.5, 0.5))
+		var up = rng.randf_range(2.2, 3.4) if bail else rng.randf_range(0.4, 1.2)
+		var tw = create_tween().set_parallel(true)
+		var t = 0.8
+		tw.tween_property(pn, "position:x", pn.position.x + v.x * t, t)
+		tw.tween_property(pn, "position:z", pn.position.z + v.z * t, t)
+		var ty = create_tween()
+		ty.tween_property(pn, "position:y", pn.position.y + up * 0.5, t * 0.4).set_ease(Tween.EASE_OUT)
+		ty.tween_property(pn, "position:y", 0.05, t * 0.6).set_ease(Tween.EASE_IN)
+		tw.tween_property(pn, "rotation:x", rng.randf_range(-3.0, 3.0), t)
+		tw.tween_property(pn, "rotation:z", rng.randf_range(-3.0, 3.0), t)
+
+func restore_stumps():
+	for k in stump_sets.keys():
+		var parts: Array = stump_sets[k][0]
+		var homes: Array = stump_sets[k][1]
+		for i in range(parts.size()):
+			parts[i].transform = homes[i]
 
 func build_props():
 	var tank = Node3D.new()
@@ -1273,7 +1427,9 @@ func update_score_hud():
 	if flow: flow.update_target_hud()
 
 var catcher: Node3D = null
+var bowled_test = false
 var catch_test = false
+var perf_test = false
 var keeper_test = false
 var catch_hand := Vector3.ZERO
 var catch_hold := 0.0
@@ -1380,6 +1536,7 @@ func show_timing(text: String):
 
 func next_ball():
 	catcher = null
+	restore_stumps()
 	if keeper_home != Vector3.ZERO and keeper:
 		keeper.position = keeper_home
 		keeper.rotation = Vector3(0, PI, 0)
@@ -1591,6 +1748,8 @@ func end_ball(r: int, wicket: bool, note: String):
 		wicket = true
 		r -= 1
 		show_callout("RUN OUT!", COL.red)
+		break_stumps(-8.6, Vector3(0, 0, -1))
+		cam_rig.stump_cut(Vector3(0, 0, -8.6), Vector3(0, 0, -1))
 	if cur_wide and not contacted:
 		extra = 1
 		legal = false
@@ -1839,6 +1998,29 @@ func _process(delta):
 		inject_swipe(sv[0].to_float(), sv[1].to_float())
 	if state == BETWEEN:
 		swipe_test_done = false
+	if perf_test and elapsed > 3.0:
+		perf_test = false
+		var cnt := {}
+		var tot := 0
+		var vis := 0
+		for n in find_children("*", "MeshInstance3D", true, false):
+			tot += 1
+			if n.is_visible_in_tree():
+				vis += 1
+				var key = n.mesh.get_class() + ":" + (n.get_parent().name if n.get_parent() != self else "root") + (":S" if n.cast_shadow != 0 else "")
+				cnt[key] = cnt.get(key, 0) + 1
+		var keys = cnt.keys()
+		keys.sort_custom(func(a, b): return cnt[a] > cnt[b])
+		print("[perf] meshinstances total=%d visible=%d" % [tot, vis])
+		for k in keys.slice(0, 12):
+			print("[perf]   %s = %d" % [k, cnt[k]])
+		print("[perf] draw_calls=%d objects=%d primitives=%d" % [RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
+	if bowled_test and elapsed > 2.0:
+		bowled_test = false
+		show_callout("BOWLED!", COL.red)
+		break_stumps(Z_STUMPS, Vector3(0, 0, 1))
+		cam_rig.stump_cut(Vector3(0, 0, Z_STUMPS), Vector3(0, 0, 1))
+		sfx("stumps", -5.0)
 	if catch_test and elapsed > 2.0:
 		catch_test = false
 		var cf = fielders[0]
@@ -2042,6 +2224,8 @@ func step_ball(d: float):
 				freeze_t = 0.06
 				shake_t = 0.3
 				show_callout("BOWLED!", COL.red)
+				break_stumps(Z_STUMPS, Vector3(0, 0, 1))
+				cam_rig.stump_cut(Vector3(0, 0, Z_STUMPS), Vector3(0, 0, 1))
 				sfx("stumps", -5.0)
 				sfx("ooh", -7.0)
 				end_ball(0, true, "bowled")
@@ -2360,9 +2544,11 @@ func build_scene_looks():
 		var q = JavaScriptBridge.eval("new URLSearchParams(location.search).get('tod') || ''")
 		if typeof(q) == TYPE_STRING and TODS.has(q):
 			tod_name = q
+	merge_on = true
 	build_pergola()
 	build_rooftop_set()
 	build_planters()
+	merge_flush()
 	build_night_props()
 	set_team_kits(bat_team, field_team)
 	set_time_of_day(tod_name)
@@ -2573,6 +2759,7 @@ func apply_surfaces(tod: String):
 	for p in parapet_nodes:
 		var pm = StandardMaterial3D.new()
 		pm.albedo_texture = make_surface_tex("brick" if brick else "concrete")
+		pm.albedo_color = Color(0.9, 0.9, 0.93) if not brick else Color(1, 1, 1)
 		pm.uv1_triplanar = true
 		pm.uv1_scale = Vector3(0.35, 0.35, 0.35)
 		pm.roughness = 0.9
