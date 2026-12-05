@@ -302,6 +302,13 @@ static func build_anims() -> AnimationLibrary:
 		var jump = absf(sin(i / 4.0 * PI * 2.0)) * 0.1
 		cb.append([i * 0.2, {"spine": V(-0.12), "head": V(-0.25), "shR": V(-3.0, 0, -0.3), "shL": V(-2.5, 0, 0.45), "elR": V(-0.3), "elL": V(-1.5), "hipL": V(-0.1), "hipR": V(-0.1), "knL": V(0.3), "knR": V(0.3), "y": -0.05 + jump}])
 	lib.add_animation("celebrate", _clip(cb, 0.8, true))
+	# six_pose: both arms straight up, back arched, big bounce - the money shot
+	var sp = []
+	for i in range(5):
+		var s2 = sin(i / 4.0 * TAU)
+		var jump2 = absf(sin(i / 4.0 * PI * 2.0)) * 0.14
+		sp.append([i * 0.2, {"spine": V(-0.22), "head": V(-0.35), "shR": V(-3.1, 0, -0.15), "shL": V(-3.1, 0, 0.15), "elR": V(-0.1), "elL": V(-0.1), "hipL": V(-0.05), "hipR": V(-0.05), "knL": V(0.2), "knR": V(0.2), "y": -0.04 + jump2}])
+	lib.add_animation("six_pose", _clip(sp, 0.8, true))
 
 	# Dejected walk: slow trudge, head down, shoulders slumped, arms hanging.
 	var jk = []
@@ -313,6 +320,8 @@ static func build_anims() -> AnimationLibrary:
 	return lib
 
 # ---------- instance ----------
+
+
 static func make(i: int, cap: bool, hair_kind: String, skin: Color, hair: Color) -> Node3D:
 	if shader == null:
 		shader = Shader.new()

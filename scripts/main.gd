@@ -1310,10 +1310,19 @@ func build_hud():
 	title_panel.add_child(tv)
 	var t1 = label("ROOFTOP XI", 64, COL.gold, tv)
 	t1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t1.add_theme_color_override("font_shadow_color", Color(0.1, 0.05, 0.02, 0.9))
+	t1.add_theme_constant_override("shadow_offset_x", 4)
+	t1.add_theme_constant_override("shadow_offset_y", 5)
+	t1.add_theme_color_override("font_outline_color", Color(0.35, 0.18, 0.05, 1.0))
+	t1.add_theme_constant_override("outline_size", 10)
 	var t2 = label("street cricket at sunset", 22, COL.cream, tv)
 	t2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var t3 = label("TAP TO PLAY", 30, COL.teal, tv)
 	t3.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t3.resized.connect(func(): t3.pivot_offset = t3.size / 2.0)
+	var tpulse = create_tween().set_loops()
+	tpulse.tween_property(t3, "scale", Vector2(1.09, 1.09), 0.7).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tpulse.tween_property(t3, "scale", Vector2.ONE, 0.7).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	var t4 = label("v0.1 preview build", 14, Color(1, 1, 1, 0.5), tv)
 	t4.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	result_panel = PanelContainer.new()
@@ -1536,6 +1545,8 @@ func _celebrate(who: Array):
 func show_callout(text: String, c: Color):
 	if text.begins_with("SIX") or text.begins_with("FOUR"):
 		_celebrate([batter, nonstriker])
+		if text.begins_with("SIX") and batter and batter.has_meta("chars"):
+			Chars.play(batter, "six_pose")
 	elif text.begins_with("BOWLED") or text.begins_with("CAUGHT") or text.begins_with("RUN OUT") or text.begins_with("WICKET"):
 		_celebrate([bowler, keeper] + fielders)
 	_deject(batter)
@@ -1632,6 +1643,7 @@ func finish_practice():
 	result_lines.text = "%d runs off %d shots\nBest shot: %s" % [runs, flow.PRACTICE_BALLS, "-" if flow.prac_best == 0 else str(flow.prac_best)]
 	result_stats.text = "SIXES %d   FOURS %d   PERFECT %d\n" % [st_sixes, st_fours, st_perfect] + ex.scorecard_text()
 	result_panel.visible = true
+	_pop_result(false)
 	ex.show_summary()
 	sfx("cheer", -8.0)
 	print("[result] PRACTICE runs=%d best=%d" % [runs, flow.prac_best])
@@ -2058,6 +2070,18 @@ func chase_step():
 	if ai_runs >= target or ai_balls >= TOTAL_BALLS or ai_wickets >= TOTAL_WICKETS:
 		finish_match()
 
+
+func _pop_result(celebrate: bool):
+	result_panel.pivot_offset = result_panel.size / 2.0
+	result_panel.scale = Vector2(0.7, 0.7)
+	var tw = create_tween()
+	tw.tween_property(result_panel, "scale", Vector2(1.05, 1.05), 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(result_panel, "scale", Vector2.ONE, 0.12)
+	if celebrate:
+		spawn_confetti(Vector3(0, 5, -2), 40)
+		spawn_confetti(Vector3(3, 6, -5), 30)
+		spawn_confetti(Vector3(-3, 6, -5), 30)
+
 func finish_match():
 	state = RESULT
 	chase_ticker.visible = false
@@ -2074,6 +2098,7 @@ func finish_match():
 	result_lines.text = "Sun Chasers %d/%d (%s)\nMonsoon Strikers %d/%d (%s)" % [runs, wickets, over_text(balls), ai_runs, ai_wickets, over_text(ai_balls)]
 	result_stats.text = "SIXES %d   FOURS %d   PERFECT %d   BEST HIT %dm\n" % [st_sixes, st_fours, st_perfect, int(st_best_dist)] + ex.scorecard_text()
 	result_panel.visible = true
+	_pop_result(win)
 	ex.show_summary()
 	sfx("cheer", -4.0) if win else sfx("ooh", -8.0)
 	print("[result] %s you=%d/%d ai=%d/%d" % ["WIN" if win else "LOSS", runs, wickets, ai_runs, ai_wickets])
@@ -2096,6 +2121,7 @@ func finish_super_over():
 	result_lines.text = "SUPER OVER\nSun Chasers %d/%d\nMonsoon Strikers %d/%d" % [so_runs, so_w, res[0], res[1]]
 	result_stats.text = "SIXES %d   FOURS %d   PERFECT %d\n" % [st_sixes, st_fours, st_perfect] + ex.scorecard_text()
 	result_panel.visible = true
+	_pop_result(win)
 	ex.show_summary()
 	sfx("cheer", -4.0) if win else sfx("ooh", -8.0)
 	print("[result] SUPER OVER %s you=%d/%d ai=%d/%d" % ["WIN" if win else ("TIE" if tie else "LOSS"), so_runs, so_w, res[0], res[1]])
@@ -2125,6 +2151,7 @@ func finish_user_chase():
 	result_title.add_theme_color_override("font_color", COL.gold if win else COL.rust)
 	result_stats.text = "SIXES %d   FOURS %d   PERFECT %d   BEST HIT %dm\n" % [st_sixes, st_fours, st_perfect, int(st_best_dist)] + ex.scorecard_text()
 	result_panel.visible = true
+	_pop_result(win)
 	ex.show_summary()
 	sfx("cheer", -4.0) if win else sfx("ooh", -8.0)
 	print("[result] %s (chasing %d) you=%d/%d" % ["WIN" if win else "LOSS", flow.chase_target, runs, wickets])
@@ -2717,6 +2744,7 @@ func build_scene_looks():
 	build_dressing_extras()
 	merge_flush()
 	build_neighbors()
+	build_cat()
 	build_night_props()
 	set_team_kits(bat_team, field_team)
 	set_time_of_day(tod_name)
@@ -2818,8 +2846,9 @@ func build_neighbors():
 	var spots = [
 		Vector3(-15.6, 7.64, -11.8), Vector3(-13.4, 7.64, -12.2),
 		Vector3(-18.5, 2.77, -19.0), Vector3(ROOF_HALF + 0.35, 1.0, -8.0),
+		Vector3(23.5, 4.95, -18.0), Vector3(-8.0, 1.05, -ROOF_HALF - 0.4),
 	]
-	var shirts = [Color(0.95, 0.75, 0.25), Color(0.30, 0.45, 0.90), Color(0.92, 0.92, 0.90), Color(0.85, 0.40, 0.30)]
+	var shirts = [Color(0.95, 0.75, 0.25), Color(0.30, 0.45, 0.90), Color(0.92, 0.92, 0.90), Color(0.85, 0.40, 0.30), Color(0.55, 0.25, 0.60), Color(0.20, 0.70, 0.40)]
 	for i in range(spots.size()):
 		var k = build_kid(shirts[i], i % 2 == 0)
 		k.scale = Vector3.ONE * 1.2
@@ -2845,6 +2874,36 @@ func _deject(k: Node3D):
 	Chars.play(k, "dejected", 0.85)
 	var tw = create_tween()
 	tw.tween_property(k, "position", k.position + Vector3(2.4, 0, 2.4), 2.5).set_trans(Tween.TRANS_SINE)
+
+
+var cat_node: Node3D
+
+func build_cat():
+	cat_node = Node3D.new()
+	cat_node.position = Vector3(10.0, 0, 10.0)
+	add_child(cat_node)
+	var black = Color(0.12, 0.10, 0.12)
+	var body = add_box(cat_node, Vector3(0.14, 0.14, 0.34), Vector3(0, 0.16, 0), black)
+	body.rotation.x = 0.06
+	add_sphere(cat_node, 0.085, Vector3(0, 0.27, 0.20), black)
+	var ear_l = add_box(cat_node, Vector3(0.03, 0.05, 0.02), Vector3(-0.04, 0.35, 0.20), black)
+	ear_l.rotation.z = 0.3
+	var ear_r = add_box(cat_node, Vector3(0.03, 0.05, 0.02), Vector3(0.04, 0.35, 0.20), black)
+	ear_r.rotation.z = -0.3
+	var tail = add_box(cat_node, Vector3(0.03, 0.03, 0.26), Vector3(0, 0.24, -0.26), black)
+	tail.rotation.x = -0.7
+	_cat_wander()
+
+func _cat_wander():
+	if cat_node == null or not is_instance_valid(cat_node):
+		return
+	var spots = [Vector3(10, 0, 10), Vector3(-6, 0, 12), Vector3(14, 0, -2), Vector3(-11, 0, 6), Vector3(6, 0, -12)]
+	var dst = spots[randi() % spots.size()]
+	var tw = create_tween()
+	tw.tween_interval(randf_range(2.0, 5.0))
+	tw.tween_callback(func(): cat_node.look_at(Vector3(dst.x, 0, dst.z)))
+	tw.tween_property(cat_node, "position", dst, 4.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_callback(_cat_wander)
 
 func build_night_props():
 	var glow = Color(1.0, 0.85, 0.5)
