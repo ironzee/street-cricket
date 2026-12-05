@@ -476,50 +476,89 @@ var iron_mat: StandardMaterial3D = null
 var wood_mat: StandardMaterial3D = null
 
 func make_facade_tex(kind: int, emit: bool) -> ImageTexture:
-	# 256px tile = 8m x 8m: 4 windows across, 4 floors high
+	# 256px tile = 8m x 8m. kind 0,1 brick, 2,3 glass curtain wall, 4 concrete with ribbon windows, 5 limestone grid
 	var w = 256
 	var h = 256
 	var img = Image.create(w, h, false, Image.FORMAT_RGBA8)
-	var wall = [Color(0.62, 0.30, 0.22), Color(0.50, 0.28, 0.22), Color(0.80, 0.72, 0.58), Color(0.62, 0.62, 0.64), Color(0.86, 0.78, 0.64)][kind]
-	var brick = kind <= 1
 	for y in range(h):
 		for x in range(w):
 			var n = fract2(sin(x * 12.9898 + y * 78.233 + kind * 3.1) * 43758.5453)
-			var c = wall
-			if brick:
+			var out = Color(0, 0, 0)
+			if kind <= 1:
+				var wall = [Color(0.60, 0.29, 0.22), Color(0.48, 0.27, 0.21)][kind]
 				var row = int(y / 8)
 				var off = 8 if row % 2 == 1 else 0
 				var mortar = ((x + off) % 16) < 1 or (y % 8) < 1
 				var bn = fract2(sin(float(int((x + off) / 16) + row * 17 + kind * 5) * 91.7) * 4375.5)
-				c = wall.lightened(0.45) if mortar else wall * (0.88 + bn * 0.2)
-			else:
-				c = wall * (0.92 + n * 0.1)
-				if (y % 32) < 1:
-					c = c * 0.85
-			# window cells: each 64x64, window 30x38 with sill + lintel
-			var cx = x % 64
-			var cy = y % 64
-			var fx = int(x / 64)
-			var fy = int(y / 64)
-			var lit = fract2(sin(float(fx * 7 + fy * 13 + kind * 29) * 12.9898) * 43758.5) > 0.62
-			var inwin = cx >= 17 and cx < 47 and cy >= 14 and cy < 52
-			var frame = cx >= 14 and cx < 50 and cy >= 11 and cy < 55
-			var sill = cx >= 13 and cx < 51 and cy >= 52 and cy < 56
-			var lintel = cx >= 13 and cx < 51 and cy >= 9 and cy < 13
-			var out = c
-			if sill or lintel:
-				out = Color(0.86, 0.82, 0.74)
-			elif inwin:
-				if lit:
-					out = Color(1.0, 0.82, 0.48) if cy > 30 else Color(0.95, 0.72, 0.38)
+				var c = wall.lightened(0.35) if mortar else wall * (0.94 + bn * 0.1)
+				var cx = x % 64
+				var cy = y % 64
+				var fx = int(x / 64)
+				var fy = int(y / 64)
+				var lit = fract2(sin(float(fx * 7 + fy * 13 + kind * 29) * 12.9898) * 43758.5) > 0.55
+				var inwin = cx >= 17 and cx < 47 and cy >= 14 and cy < 52
+				var frame = cx >= 14 and cx < 50 and cy >= 11 and cy < 55
+				var sill = cx >= 13 and cx < 51 and cy >= 52 and cy < 56
+				if sill:
+					out = Color(0.86, 0.82, 0.74)
+				elif inwin:
+					out = (Color(0.55, 0.47, 0.34) if lit else Color(0.12, 0.17, 0.25))
+					if cx == 32 or cy == 33:
+						out = Color(0.85, 0.85, 0.85) if lit else Color(0.30, 0.30, 0.32)
+				elif frame:
+					out = Color(0.86, 0.84, 0.80)
 				else:
-					out = Color(0.13, 0.17, 0.24) if cy < 33 else Color(0.09, 0.12, 0.18)
-				if cx == 32 or cy == 33:
-					out = Color(0.30, 0.28, 0.26)
-			elif frame:
-				out = Color(0.30, 0.26, 0.22)
-			if emit:
-				out = out if (inwin and lit and cx != 32 and cy != 33) else Color(0, 0, 0)
+					out = c
+				if emit:
+					out = out if (inwin and lit and cx != 32 and cy != 33) else Color(0, 0, 0)
+			elif kind <= 3:
+				# glass curtain wall: 8 panes across x 4 floors, thin dark mullions, sky gradient in panes
+				var px = x % 32
+				var py = y % 64
+				var gx = int(x / 32)
+				var gy = int(y / 64)
+				var mull = px < 2 or py < 3
+				var lit = fract2(sin(float(gx * 11 + gy * 17 + kind * 31) * 12.9898) * 43758.5) > 0.7
+				var base = [Color(0.16, 0.52, 0.92), Color(0.08, 0.30, 0.60)][kind - 2]
+				var grad = 1.0 - float(py) / 64.0 * 0.35
+				var refl = 0.85 + 0.25 * fract2(sin(float(gx * 3 + int(y / 128)) * 7.7) * 99.1)
+				var c = base * grad * refl
+				if mull:
+					out = Color(0.10, 0.12, 0.15)
+				elif lit:
+					out = c * 1.3
+				else:
+					out = c
+				if emit:
+					out = Color(1.0, 0.84, 0.55) if (lit and not mull) else Color(0, 0, 0)
+			elif kind == 4:
+				# concrete with continuous ribbon windows, one band per floor
+				var py = y % 64
+				var gx = int(x / 16)
+				var gy = int(y / 64)
+				var band = py >= 18 and py < 48
+				var lit = fract2(sin(float(gx * 5 + gy * 19) * 12.9898) * 43758.5) > 0.6
+				var cell = (x % 16) < 1
+				if band:
+					out = Color(0.45, 0.42, 0.36) if (lit and not cell) else (Color(0.10, 0.14, 0.20) if not cell else Color(0.45, 0.45, 0.47))
+					if emit:
+						out = Color(1.0, 0.84, 0.55) if (lit and not cell) else Color(0, 0, 0)
+				else:
+					out = (Color(0.62, 0.63, 0.65) * (0.96 + n * 0.06)) if not emit else Color(0, 0, 0)
+			else:
+				# limestone with tall punched windows
+				var cx = x % 32
+				var cy = y % 64
+				var gx = int(x / 32)
+				var gy = int(y / 64)
+				var lit = fract2(sin(float(gx * 13 + gy * 7) * 12.9898) * 43758.5) > 0.6
+				var inwin = cx >= 7 and cx < 25 and cy >= 12 and cy < 54
+				if inwin:
+					out = Color(0.45, 0.40, 0.32) if lit else Color(0.14, 0.20, 0.28)
+					if emit:
+						out = Color(1.0, 0.84, 0.55) if lit else Color(0, 0, 0)
+				else:
+					out = (Color(0.84, 0.80, 0.70) * (0.96 + n * 0.06)) if not emit else Color(0, 0, 0)
 			img.set_pixel(x, y, out)
 	return ImageTexture.create_from_image(img)
 
@@ -527,7 +566,7 @@ func build_facade_mats():
 	iron_mat = mat(Color(0.12, 0.13, 0.15))
 	wood_mat = mat(Color(0.42, 0.28, 0.18))
 	var tints = [Color(0.66, 0.70, 0.82), Color(0.78, 0.80, 0.88), Color(0.92, 0.92, 0.95), Color(1, 1, 1)]
-	for k in range(5):
+	for k in range(6):
 		var al = make_facade_tex(k, false)
 		var em = make_facade_tex(k, true)
 		var rowm: Array = []
@@ -535,7 +574,9 @@ func build_facade_mats():
 			var m = StandardMaterial3D.new()
 			m.albedo_texture = al
 			m.albedo_color = tints[r]
-			m.roughness = 0.95
+			m.roughness = 0.22 if (k == 2 or k == 3) else 0.9
+			m.metallic = 0.0
+			m.metallic_specular = 0.8
 			m.uv1_triplanar = true
 			m.uv1_scale = Vector3(0.125, 0.125, 0.125)
 			m.emission_enabled = true
@@ -584,7 +625,9 @@ func _box_m(parent, size: Vector3, pos: Vector3, m: Material) -> MeshInstance3D:
 
 func _building(x: float, z: float, w: float, h: float, row: int, sgn: float):
 	var d = 4.0
-	var kind = rng.randi() % 5
+	var kr = rng.randf()
+	var kind = (rng.randi() % 2) if kr < 0.2 else ([2, 3][rng.randi() % 2] if kr < 0.55 else (4 if kr < 0.75 else 5))
+	var glass = kind == 2 or kind == 3
 	var fm = facade_emit[kind][row]
 	if sgn > 0.0:
 		# the sun lights these faces head on, so use a darker copy to keep them out of blow-out
@@ -598,18 +641,24 @@ func _building(x: float, z: float, w: float, h: float, row: int, sgn: float):
 	_box_m(self, Vector3(w, h, d), Vector3(x + w / 2.0, h / 2.0, z), fm)
 	var cx = x + w / 2.0
 	var stone = iron_mat if false else null
-	if row >= 1:
+	if row >= 1 and not glass and kind != 4:
 		# cornice
 		var cm = mat(Color(0.80, 0.74, 0.64).darkened([0.4, 0.25, 0.1, 0.0][row]))
 		_box_m(self, Vector3(w + 0.5, 0.35, d + 0.5), Vector3(cx, h + 0.17, z), cm)
 	var top = h + 0.35
-	if row >= 1 and h > 6.0 and rng.randf() < 0.55:
-		# setback tier
+	if row >= 1 and h > 6.0 and rng.randf() < (0.8 if glass else 0.5):
+		# setback tier (stepped crown on the glass towers)
 		var w2 = w * rng.randf_range(0.55, 0.75)
-		var h2 = rng.randf_range(2.0, 4.0)
+		var h2 = rng.randf_range(2.0, 4.0) * (1.6 if glass else 1.0)
 		_box_m(self, Vector3(w2, h2, d * 0.7), Vector3(cx, top + h2 / 2.0, z - sgn * 0.3), fm)
 		top += h2
-	if row >= 1 and rng.randf() < 0.32:
+		if glass and rng.randf() < 0.6:
+			var w3 = w2 * 0.6
+			_box_m(self, Vector3(w3, 2.0, d * 0.5), Vector3(cx, top + 1.0, z - sgn * 0.3), fm)
+			top += 2.0
+			_box_m(self, Vector3(0.12, 3.2, 0.12), Vector3(cx, top + 1.6, z - sgn * 0.3), iron_mat)
+			top += 3.0
+	if row >= 1 and (not glass) and rng.randf() < 0.12:
 		# wooden water tower on a steel frame
 		var tx = cx + rng.randf_range(-w * 0.25, w * 0.25)
 		for lx in [-0.5, 0.5]:
@@ -648,7 +697,7 @@ func _building(x: float, z: float, w: float, h: float, row: int, sgn: float):
 		var nsz = Vector3(0.45, 2.2, 0.12) if vertical else Vector3(2.0, 0.55, 0.12)
 		var nb = _box_m(self, nsz, Vector3(nx, rng.randf_range(2.5, max(2.6, h - 1.5)), nz), glow_mat(nc))
 		neon_nodes.append(nb)
-	if row >= 2 and rng.randf() < 0.45 and h > 5.0:
+	if row >= 2 and kind <= 1 and rng.randf() < 0.45 and h > 5.0:
 		# fire escape on the face that looks at the roof
 		var fz = z - sgn * (d / 2.0 + 0.35)
 		var fx = cx + rng.randf_range(-w * 0.2, w * 0.2)
@@ -670,6 +719,8 @@ func _skyline_side(sgn: float):
 		while x < 110.0:
 			var w = rng.randf_range(4.5, 9.0)
 			var h = [rng.randf_range(16.0, 34.0) * 0.5, rng.randf_range(12.0, 28.0) * 0.5, rng.randf_range(8.0, 22.0) * 0.5, rng.randf_range(5.0, 14.0) * 0.6][row]
+			if row <= 1 and rng.randf() < 0.3:
+				h *= 1.5  # a few tall towers break the line
 			_building(x, z, w, h, row, sgn)
 			x += w + rng.randf_range(0.3, 1.6)
 	if sgn < 0.0:
