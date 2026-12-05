@@ -79,6 +79,7 @@ var hud_aim: Array = []
 var tb_marker: ColorRect
 var btn_loft: Button
 var title_panel: Control
+var ui_root: Control = null
 var ui = null  # ui-mockup: UI skin module (scripts/ui_skin.gd)
 var result_panel: Control
 var result_title: Label
@@ -240,6 +241,8 @@ func _ready():
 	add_child(ex)
 	ex.setup(self)
 	ex.vary_fielders()
+	ui = load("res://scripts/ui_skin.gd").new()
+	ui.setup(self, ui_root)
 	for i in range(8):
 		var ap = AudioStreamPlayer.new()
 		add_child(ap)
@@ -815,8 +818,7 @@ func build_hud():
 	swipe_line.end_cap_mode = Line2D.LINE_CAP_ROUND
 	swipe_line.visible = false
 	root.add_child(swipe_line)
-	ui = load("res://scripts/ui_skin.gd").new()
-	ui.setup(self, root)
+	ui_root = root
 
 func start_match_practice_ui():
 	practice_test = true

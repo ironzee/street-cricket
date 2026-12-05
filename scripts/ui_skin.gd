@@ -23,7 +23,7 @@ class Icons:
 	static func draw(ci: CanvasItem, kind: String, c: Vector2, s: float, col: Color):
 		match kind:
 			"bat":
-				ci.draw_set_transform(c, -0.75, Vector2.ONE)
+				ci.draw_set_transform(c, 0.75, Vector2.ONE)
 				ci.draw_rect(Rect2(-s * 0.12, -s * 0.95, s * 0.24, s * 0.55), col)  # handle
 				ci.draw_rect(Rect2(-s * 0.34, -s * 0.42, s * 0.68, s * 1.5), col)  # blade
 				ci.draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
@@ -566,24 +566,33 @@ class Pill extends Deco:
 # coin
 class Coin extends Deco:
 	var t = 0.0
+	var spinning = true
+	var speed = 1.0
+	var face = "heads"
 	func _process(d):
-		t += d
+		if spinning:
+			t += d * speed
 		queue_redraw()
 	func _draw():
 		var c = size * 0.5
 		var R = size.x * 0.46
-		var sx = abs(cos(t * 3.0))
+		var sx = abs(cos(t * 3.0)) if spinning else 1.0
 		sx = max(sx, 0.18)
+		var gold_d = Color(0.85, 0.6, 0.12)
 		draw_set_transform(c, 0, Vector2(sx, 1.0))
 		draw_circle(Vector2(0, 5), R, Color(0, 0, 0, 0.3))
-		draw_circle(Vector2.ZERO, R, Color(0.85, 0.60, 0.12))
+		draw_circle(Vector2.ZERO, R, gold_d)
 		draw_circle(Vector2.ZERO, R * 0.92, Color(1.0, 0.82, 0.28))
-		draw_arc(Vector2.ZERO, R * 0.74, 0, TAU, 40, Color(0.85, 0.6, 0.12), 3.0, true)
-		draw_circle(Vector2(0, R * 0.12), R * 0.26, Color(0.85, 0.6, 0.12))
-		for i in range(11):
-			var a = PI + (i + 0.5) * PI / 11.0
-			draw_line(Vector2(cos(a), sin(a)) * R * 0.34 + Vector2(0, R * 0.12), Vector2(cos(a), sin(a)) * R * 0.62 + Vector2(0, R * 0.12), Color(0.85, 0.6, 0.12), 4.0)
-		draw_rect(Rect2(-R * 0.55, R * 0.18, R * 1.1, R * 0.14), Color(0.85, 0.6, 0.12))
+		draw_arc(Vector2.ZERO, R * 0.74, 0, TAU, 40, gold_d, 3.0, true)
+		var up = spinning and cos(t * 3.0) > 0.0 or (not spinning and face == "heads")
+		if up:
+			draw_circle(Vector2(0, R * 0.12), R * 0.26, gold_d)
+			for i in range(11):
+				var a = PI + (i + 0.5) * PI / 11.0
+				draw_line(Vector2(cos(a), sin(a)) * R * 0.34 + Vector2(0, R * 0.12), Vector2(cos(a), sin(a)) * R * 0.62 + Vector2(0, R * 0.12), gold_d, 4.0)
+			draw_rect(Rect2(-R * 0.55, R * 0.18, R * 1.1, R * 0.14), gold_d)
+		else:
+			Icons.draw(self, "bat", Vector2(0, R * 0.1), R * 0.3, gold_d)
 		draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
 
 # ------------------------------------------------------------------ main module
@@ -595,12 +604,18 @@ var hud_r: Control
 var screens := {}
 var cur_screen = ""
 var preview = ""
-var from_menu = false
-var tutorial = false
-var tut_shots_seen = 0
-var tut_best = 0
-var last_runs = 0
-var last_balls = 0
+var tut_bubble: Bubble
+var need_lbl: Label
+var fh_pill: Pill
+var info_head: Brush
+var info_body: Label
+var toss_banner: Brush
+var toss_sub: Pill
+var toss_coin: Coin
+var toss_btns := {}
+var toss_called_heads = true
+var toss_phase = "call"
+var over_pill: Pill
 
 var score_pill: Control
 var score_sym: Label
@@ -756,7 +771,7 @@ func new_screen(nm: String, scrim: Color) -> Control:
 	screens[nm] = s
 	return st
 
-func header(st: Control, title_text: String, back_to: String, gear := false, bw := 340.0):
+func header(st: Control, title_text: String, back_to: String, gear := false, bw := 340.0) -> Brush:
 	var bk = RoundBtn.new()
 	bk.icon = "back"
 	mk(st, bk, Vector2(14, 12), Vector2(44, 44))
@@ -769,6 +784,7 @@ func header(st: Control, title_text: String, back_to: String, gear := false, bw 
 		var g = RoundBtn.new()
 		g.icon = "gear"
 		mk(st, g, Vector2(796, 12), Vector2(44, 44))
+	return br
 
 func setup(main_node: Node, root: Control):
 	m = main_node
@@ -792,9 +808,10 @@ func setup(main_node: Node, root: Control):
 	build_lobby()
 	build_finding()
 	build_toss()
+	build_info()
 	build_result_pause()
 	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--ui="):
+		if a.begins_with("--skin="):
 			preview = a.get_slice("=", 1)
 	if preview != "":
 		_apply_preview()
@@ -806,7 +823,7 @@ func _apply_preview():
 		"title", "lobby", "finding", "toss":
 			goto(preview)
 		"tutorial":
-			from_menu = true
+			pass
 		"bowl":
 			show_bowl_hud(true)
 		"six", "four", "perfect", "runs", "out":
@@ -814,6 +831,18 @@ func _apply_preview():
 			get_tree().create_timer(1.2).timeout.connect(func(): show_banner(d[preview], Color.WHITE))
 		"pause":
 			get_tree().create_timer(1.0).timeout.connect(func(): m._on_pause())
+		"tossflow":
+			goto("toss")
+			get_tree().create_timer(0.8).timeout.connect(func(): _toss_call(true))
+			get_tree().create_timer(3.0).timeout.connect(func():
+				if toss_phase == "won":
+					_toss_done(false)
+				else:
+					_toss_done(m.flow.user_bats_first))
+		"info":
+			info_head.text = "MIDNIGHT KITES 31/2"
+			info_body.text = "TARGET 32 to win off 12 balls"
+			goto("info")
 
 # ---------------------------------------------------------------- HUD
 func build_hud():
@@ -848,6 +877,11 @@ func build_hud():
 	s_ov = mk_pill(sp, "0.0 OV", Vector2(240, 8), Vector2(92, 36), Color(0.98, 0.92, 0.74), 18, Color(0.35, 0.22, 0.05), Color(0.82, 0.62, 0.30))
 	s_target = mk_pill(sp, "TARGET 0", Vector2(348, 8), Vector2(132, 36), PURPLE, 17, CREAM, Color(0.97, 0.84, 0.55))
 	s_target.visible = false
+	need_lbl = lab(sp, "", 15, CREAM, false, 4)
+	need_lbl.position = Vector2(352, 50)
+	need_lbl.visible = false
+	fh_pill = mk_pill(sp, "FREE HIT", Vector2(126, 54), Vector2(104, 26), GOLD, 14, Color(0.3, 0.15, 0.0), Color(1, 1, 1, 0.8))
+	fh_pill.visible = false
 	s_live = mk_pill(sp, "LIVE", Vector2(348, 10), Vector2(76, 30), Color(0.78, 0.12, 0.10), 15, Color.WHITE, Color(1, 1, 1, 0.8))
 	# pause (top right)
 	pause_btn = RoundBtn.new()
@@ -893,9 +927,10 @@ func build_tutorial():
 	tut_stats.position = Vector2(722, 88)
 	var bub = Bubble.new()
 	bub.text = "Tap when the marker reaches green"
-	mk(tut_group, bub, Vector2(330, 366), Vector2(260, 58))
+	mk(tut_group, bub, Vector2(300, 366), Vector2(320, 58))
+	tut_bubble = bub
 	var skip = mk_btn(tut_group, "SKIP", "teal_d", "", Vector2(14, 410), Vector2(86, 36), 15)
-	skip.pressed.connect(func(): end_tutorial())
+	skip.pressed.connect(func(): exit_practice())
 	tut_group.visible = false
 
 func build_bowl():
@@ -952,9 +987,13 @@ func set_bowl_power(v: float):
 	bowl_pow.level = clamp(v, 0.0, 1.0)
 	bowl_pow.queue_redraw()
 
-func end_tutorial():
-	tutorial = false
-	tut_group.visible = false
+func exit_practice():
+	m.flow.hide_hud()
+	m.result_panel.visible = false
+	m.sfx("tap", -10.0)
+	m.state = m.FLOWMENU
+	m.flow.mode = "match"
+	goto("lobby")
 
 func show_banner(text: String, _c: Color):
 	var fill = PURPLE
@@ -995,7 +1034,9 @@ func goto(nm: String):
 		find_t = 0.0
 		find_found = 2
 	if nm == "toss":
-		pass
+		open_toss_screen()
+	if nm != "":
+		m.state = m.FLOWMENU if m.state == 0 else m.state
 
 func build_title():
 	var st = new_screen("title", Color(0.05, 0.08, 0.16, 0.45))
@@ -1005,8 +1046,12 @@ func build_title():
 	br.rays = false
 	var sub = mk_brush(st, "STREET CRICKET AT SUNSET", Vector2(257, 276), Vector2(340, 40), 17, PURPLE)
 	sub.rays = false
-	var play = mk_btn(st, "TAP TO PLAY", "orange", "bat", Vector2(287, 350), Vector2(280, 66), 28)
+	var play = mk_btn(st, "TAP TO PLAY", "orange", "bat", Vector2(287, 330), Vector2(280, 66), 28)
 	play.pressed.connect(func(): goto("lobby"))
+	var prac = mk_btn(st, "PRACTICE", "teal", "bat", Vector2(327, 410), Vector2(200, 46), 18)
+	prac.pressed.connect(func():
+		goto("")
+		m.flow._on_practice())
 	var v = lab(st, "v0.2 preview build", 13, Color(1, 1, 1, 0.6))
 	v.position = Vector2(14, 446)
 	s.gui_input.connect(func(e):
@@ -1055,7 +1100,17 @@ func build_lobby():
 	mk_pill(st, "MIDNIGHT LIGHTS", Vector2(364, 100), Vector2(124, 24), CREAM, 11, TEAL_D, CREAM_D).head = true
 	var v = Venue.new()
 	mk(st, v, Vector2(364, 128), Vector2(124, 120))
-	mk_pill(st, "3 OVERS", Vector2(380, 258), Vector2(92, 30), CREAM, 16, Color(0.35, 0.22, 0.05), Color(0.82, 0.62, 0.30))
+	m.flow.overs_i = 2
+	over_pill = mk_pill(st, "3 OVERS", Vector2(372, 258), Vector2(108, 30), CREAM, 16, Color(0.35, 0.22, 0.05), Color(0.82, 0.62, 0.30))
+	var oc = Control.new()
+	oc.mouse_filter = Control.MOUSE_FILTER_STOP
+	mk(st, oc, Vector2(364, 100), Vector2(124, 196))
+	oc.gui_input.connect(func(e):
+		if (e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed):
+			m.flow.overs_i = (m.flow.overs_i + 1) % m.flow.OVERS_CHOICES.size()
+			m.sfx("tap", -12.0)
+			over_pill.text = "%d OVER%s" % [m.flow.OVERS_CHOICES[m.flow.overs_i], "" if m.flow.OVERS_CHOICES[m.flow.overs_i] == 1 else "S"]
+			over_pill.queue_redraw())
 	var inv = mk_btn(st, "INVITE FRIENDS", "cream", "people", Vector2(140, 326), Vector2(280, 52), 20)
 	var rdy = mk_btn(st, "READY", "orange", "check", Vector2(448, 322), Vector2(270, 58), 26)
 	rdy.pressed.connect(func(): goto("finding"))
@@ -1121,23 +1176,93 @@ class ClockIcon extends Deco:
 
 func build_toss():
 	var st = new_screen("toss", Color(0.30, 0.12, 0.30, 0.25))
-	header(st, "YOU WON THE TOSS", "lobby", false, 420)
-	mk_badge(st, "sun", Vector2(150, 110), Vector2(110, 128))
-	mk_badge(st, "kite", Vector2(594, 110), Vector2(110, 128))
-	mk_pill(st, "SUN CHASERS", Vector2(96, 252), Vector2(220, 36), TEAL_D, 18)
-	mk_pill(st, "MIDNIGHT KITES", Vector2(538, 252), Vector2(220, 36), PURPLE, 18)
-	var coin = Coin.new()
-	mk(st, coin, Vector2(327, 90), Vector2(200, 180))
-	var bf = mk_btn(st, "BAT FIRST", "teal", "bat", Vector2(122, 340), Vector2(290, 70), 26)
-	var bw = mk_btn(st, "BOWL FIRST", "teal", "ball", Vector2(442, 340), Vector2(290, 70), 26)
-	bf.pressed.connect(func(): _begin_match(false))
-	bw.pressed.connect(func(): _begin_match(true))
+	toss_banner = header(st, "TOSS TIME", "lobby", false, 440)
+	mk_badge(st, "sun", Vector2(150, 100), Vector2(110, 128))
+	mk_badge(st, "kite", Vector2(594, 100), Vector2(110, 128))
+	mk_pill(st, "SUN CHASERS", Vector2(96, 242), Vector2(220, 36), TEAL_D, 18)
+	mk_pill(st, "MIDNIGHT KITES", Vector2(538, 242), Vector2(220, 36), PURPLE, 18)
+	toss_coin = Coin.new()
+	mk(st, toss_coin, Vector2(327, 82), Vector2(200, 180))
+	toss_sub = mk_pill(st, "Call it in the air", Vector2(177, 290), Vector2(500, 34), Color(0.05, 0.12, 0.2, 0.45), 20, CREAM, Color(0, 0, 0, 0))
+	toss_sub.bw = 0
+	toss_sub.head = false
+	var defs = [["heads", "HEADS", "teal", "", Vector2(122, 340)], ["tails", "TAILS", "teal_d", "", Vector2(442, 340)], ["bat", "BAT FIRST", "teal", "bat", Vector2(122, 340)], ["bowl", "BOWL FIRST", "teal", "ball", Vector2(442, 340)], ["cont", "CONTINUE", "orange", "bat", Vector2(282, 340)]]
+	for d in defs:
+		var b = mk_btn(st, d[1], d[2], d[3], d[4], Vector2(290 if d[0] != "cont" else 290, 70), 26)
+		toss_btns[d[0]] = b
+	toss_btns["heads"].pressed.connect(func(): _toss_call(true))
+	toss_btns["tails"].pressed.connect(func(): _toss_call(false))
+	toss_btns["bat"].pressed.connect(func(): _toss_done(true))
+	toss_btns["bowl"].pressed.connect(func(): _toss_done(false))
+	toss_btns["cont"].pressed.connect(func(): _toss_done(m.flow.user_bats_first))
 
-func _begin_match(bowl_first: bool):
-	m.set("bowl_first", bowl_first)  # gameplay agent may read this; ignored otherwise
-	from_menu = true
+func open_toss_screen():
+	toss_phase = "call"
+	toss_banner.text = "TOSS TIME"
+	toss_banner.queue_redraw()
+	toss_sub.text = "Sun Chasers vs Midnight Kites. Call it!"
+	toss_sub.queue_redraw()
+	toss_coin.spinning = true
+	toss_coin.speed = 0.6
+	_toss_buttons(["heads", "tails"])
+
+func _toss_buttons(on: Array):
+	for k in toss_btns:
+		toss_btns[k].visible = (k in on)
+
+func _toss_call(heads_called: bool):
+	if toss_phase != "call":
+		return
+	toss_phase = "flip"
+	m.sfx("tap", -10.0)
+	toss_sub.text = "You called %s..." % ("HEADS" if heads_called else "TAILS")
+	toss_sub.queue_redraw()
+	_toss_buttons([])
+	toss_coin.speed = 3.0
+	toss_coin.spinning = true
+	var heads = m.rng.randf() < 0.5
+	var won = (heads == heads_called)
+	m.flow.mode = "match"
+	m.flow.user_won_toss = won
+	get_tree().create_timer(1.5).timeout.connect(func():
+		toss_coin.spinning = false
+		toss_coin.face = "heads" if heads else "tails"
+		m.sfx("cheer" if won else "ooh", -10.0)
+		if won:
+			toss_phase = "won"
+			toss_banner.text = "YOU WON THE TOSS"
+			toss_sub.text = "It landed %s. Pick your innings." % ("HEADS" if heads else "TAILS")
+			_toss_buttons(["bat", "bowl"])
+		else:
+			toss_phase = "lost"
+			var ai_bats = m.rng.randf() < 0.5
+			m.flow.user_bats_first = not ai_bats
+			toss_banner.text = "MIDNIGHT KITES WON"
+			toss_sub.text = "They chose to %s first, so you %s first." % ["bat" if ai_bats else "bowl", "bowl" if ai_bats else "bat"]
+			_toss_buttons(["cont"])
+		toss_banner.queue_redraw()
+		toss_sub.queue_redraw())
+
+func _toss_done(bat_first: bool):
+	m.sfx("tap", -10.0)
 	goto("")
-	m.start_match()
+	m.flow._choose(bat_first)
+
+func build_info():
+	var st = new_screen("info", Color(0.10, 0.08, 0.22, 0.45))
+	header(st, "TARGET", "", false, 260)
+	var pn = Panel2.new()
+	mk(st, pn, Vector2(207, 100), Vector2(440, 230))
+	info_head = mk_brush(st, "MIDNIGHT KITES", Vector2(227, 112), Vector2(400, 64), 30, PURPLE)
+	info_body = lab(st, "", 22, Color(0.14, 0.2, 0.22), false)
+	info_body.position = Vector2(227, 190)
+	info_body.size = Vector2(400, 80)
+	info_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	info_body.autowrap_mode = TextServer.AUTOWRAP_WORD
+	var go = mk_btn(st, "START BATTING", "orange", "bat", Vector2(277, 340), Vector2(300, 60), 24)
+	go.pressed.connect(func():
+		goto("")
+		m.flow._on_info_go())
 
 # ---------------------------------------------------------------- result / pause
 func build_result_pause():
@@ -1206,12 +1331,13 @@ func build_result_pause():
 	m.pause_score.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var pr = mk_btn(st2, "RESUME", "orange", "", Vector2(307, 210), Vector2(240, 54), 22)
 	pr.pressed.connect(func(): m._on_pause())
-	var prs = mk_btn(st2, "RESTART", "teal", "", Vector2(307, 280), Vector2(240, 54), 22)
+	var prs = mk_btn(st2, "MENU", "teal", "", Vector2(307, 280), Vector2(240, 54), 22)
 	prs.pressed.connect(func():
 		m.pause_panel.visible = false
 		m.state = m.prev_state
 		m.sfx("tap", -10.0)
-		m.start_match())
+		m.flow.hide_hud()
+		m.flow.open_setup())
 	m.pause_panel = ps
 
 var result_brush: Brush
@@ -1220,77 +1346,80 @@ var result_brush: Brush
 func _process(delta):
 	if m == null:
 		return
+	var fl = m.flow
+	# take over the old flow panels: they stay as logic only, the skin draws the screens
+	if fl.panel_setup.visible:
+		fl.panel_setup.visible = false
+		goto("lobby")
+	if fl.panel_toss.visible:
+		fl.panel_toss.visible = false
+		goto("toss")
+	if fl.panel_info.visible:
+		fl.panel_info.visible = false
+		info_head.text = fl.info_title.text.replace("MONSOON STRIKERS", "MIDNIGHT KITES")
+		info_head.queue_redraw()
+		info_body.text = fl.info_body.text.replace("MONSOON STRIKERS", "MIDNIGHT KITES")
+		goto("info")
+	for l in [fl.target_lbl, fl.tip_lbl, fl.prac_lbl, fl.fh_lbl]:
+		if l != null:
+			l.modulate.a = 0.0
 	var in_menu = (cur_screen != "")
-	var title_state = (m.state == 0)
-	if not title_state and in_menu and preview == "":
+	var playing = m.state != 0 and m.state != m.FLOWMENU
+	if playing and in_menu and preview == "":
 		goto("")
 		in_menu = false
-	if preview in ["title", "lobby", "finding", "toss"]:
-		in_menu = true
-	var show_hud = not in_menu and not title_state
-	if preview == "bowl" or preview == "tutorial" or preview.begins_with("h"):
+	var show_hud = not in_menu and m.state != 0
+	if preview in ["bowl", "tutorial", "hud", "six", "four", "perfect", "runs", "out", "pause"]:
 		show_hud = not in_menu
 	for n in [hud_c, hud_l, hud_r, get_node("top_l"), get_node("top_r")]:
 		n.visible = show_hud
-	# hud data
-	var raw = m.hud_score.text
-	s_score.text = raw
+	# score pill data
+	s_score.text = m.hud_score.text
 	s_ov.text = m.hud_target.text.to_upper()
-	var tg = m.target
-	s_target.visible = tg > 0
-	s_target.text = "TARGET %d" % tg
-	s_target.queue_redraw()
-	s_live.visible = tg <= 0
 	s_ov.queue_redraw()
+	var chasing = fl.chasing
+	s_target.visible = chasing
+	s_target.text = "TARGET %d" % fl.chase_target
+	s_target.queue_redraw()
+	s_live.visible = not chasing
+	need_lbl.visible = chasing and show_hud
+	if chasing:
+		need_lbl.text = "NEED %d OFF %d" % [max(0, fl.chase_target - m.runs), max(0, m.TOTAL_BALLS - m.balls)]
+	fh_pill.visible = fl.fh_lbl != null and fl.fh_lbl.visible and show_hud
 	# timing marker mirrors the old proxy
 	timing.marker = clamp((m.tb_marker.offset_left + 2.0) / 128.0, -1.0, 1.0)
 	timing.marker_a = clamp(m.tb_marker.modulate.a, 0.35, 1.0)
 	timing.queue_redraw()
-	# result title mirror
+	# result screen text mirror
 	if result_brush != null and m.result_title != null:
 		result_brush.text = m.result_title.text
 		var win = m.result_title.text.begins_with("VICT")
 		result_brush.fill = PURPLE if win else Color(0.62, 0.20, 0.12)
 		result_brush.queue_redraw()
-	# tutorial
-	if from_menu and m.state != 0 and not tutorial and not tut_seen:
-		tut_seen = true
-		tutorial = true
-		tut_shots_seen = 0
-		tut_best = 0
-		last_balls = m.balls
-		last_runs = m.runs
-	if tutorial:
-		if m.balls != last_balls:
-			var dr = m.runs - last_runs
-			tut_best = max(tut_best, dr)
-			last_balls = m.balls
-			last_runs = m.runs
-			tut_shots_seen += 1
-		var sh = tut_shots_seen
-		if sh >= 5:
-			end_tutorial()
-		else:
-			tut_group.visible = show_hud
-			tut_step.text = "STEP %d OF 3" % clamp(1 + sh / 2, 1, 3)
-			tut_step.queue_redraw()
-			tut_stats.text = "SHOTS %d/5\nBEST  %s" % [sh, "-" if tut_best <= 0 else str(tut_best)]
-		score_pill.visible = false
-		pause_btn.visible = false
-		stick.visible = false
-		bat_btn.glow = true
-	else:
-		score_pill.visible = true
-		pause_btn.visible = true
-		stick.visible = true
-		bat_btn.glow = false
-	if preview == "tutorial":
-		tut_group.visible = show_hud
-		tut_step.text = "STEP 1 OF 3"
-		score_pill.visible = false
-		pause_btn.visible = false
-		stick.visible = false
-		bat_btn.glow = true
+	m.result_lines.text = m.result_lines.text.replace("Monsoon Strikers", "Midnight Kites")
+	m.pause_score.text = m.pause_score.text.replace("Monsoon Strikers", "Midnight Kites")
+	# practice tutorial overlay driven by the real flow logic
+	var prac = (fl.mode == "practice" and show_hud) or preview == "tutorial"
+	if prac:
+		var tip = fl.tip_for_ball(m.balls)
+		var step = 1
+		var bub = "Tap when the marker reaches green"
+		if tip.begins_with("STEP 2"):
+			step = 2
+			bub = "Swipe left or right to place the shot"
+		elif tip.begins_with("STEP 3"):
+			step = 3
+			bub = "Swipe long to loft it for a SIX"
+		tut_step.text = "STEP %d OF 3" % step
+		tut_step.queue_redraw()
+		tut_bubble.text = bub
+		tut_bubble.queue_redraw()
+		tut_stats.text = "SHOTS %d/%d\nBEST  %s" % [fl.prac_shots, fl.PRACTICE_BALLS, "-" if fl.prac_best == 0 else str(fl.prac_best)]
+	tut_group.visible = prac and show_hud
+	score_pill.visible = not prac
+	pause_btn.visible = not prac
+	stick.visible = not prac
+	bat_btn.glow = prac
 	if bowl_group.visible:
 		stick.visible = false
 		bat_btn.visible = false
@@ -1308,5 +1437,3 @@ func _process(delta):
 		found_people.queue_redraw()
 		if find_t > 5.2 and preview != "finding":
 			goto("toss")
-
-var tut_seen = false
