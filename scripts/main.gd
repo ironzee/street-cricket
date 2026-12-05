@@ -461,8 +461,14 @@ func build_palms():
 			fr.rotation.z = -0.35
 
 func build_skyline():
+	_skyline_side(-1.0)
+	_skyline_side(1.0)  # bowler-end view looks the other way: same city behind the bowler
+
+func _skyline_side(sgn: float):
 	for row in range(4):
-		var z = [-78.0, -62.0, -46.0, -34.0][row]
+		if sgn > 0.0 and row == 1:
+			continue  # fewer rows on the far side, keeps the box count down
+		var z = [-78.0, -62.0, -46.0, -34.0][row] * -sgn
 		var col = COL.skyline_far if row == 0 else COL.skyline_near
 		var tints = [Color(0.55, 0.64, 0.60), Color(0.74, 0.60, 0.46), Color(0.50, 0.62, 0.64), Color(0.80, 0.70, 0.55), Color(0.62, 0.52, 0.48)]
 		var x = -110.0
@@ -470,6 +476,8 @@ func build_skyline():
 			var w = rng.randf_range(4.0, 9.0)
 			var h = [rng.randf_range(16.0, 34.0) * 0.5, rng.randf_range(12.0, 28.0) * 0.5, rng.randf_range(8.0, 22.0) * 0.5, rng.randf_range(5.0, 14.0) * 0.6][row]  # lower skyline: the sky reads big
 			var bcol = tints[rng.randi() % tints.size()].darkened([0.35, 0.24, 0.12, 0.0][row])
+			if sgn > 0.0:
+				bcol = bcol.darkened(0.45)  # sun lights these faces, so pull them down to sit like the far silhouettes
 			add_box(self, Vector3(w, h, 4), Vector3(x + w / 2.0, h / 2.0, z), bcol)
 			if rng.randf() < 0.45:
 				add_cyl(self, 0.9, 1.4, Vector3(x + w * 0.3, h + 0.7, z), Color(0.35, 0.42, 0.42))
@@ -479,12 +487,13 @@ func build_skyline():
 			for i in range(nw):
 				var wy = rng.randf_range(1.5, h - 1.0)
 				var wx = rng.randf_range(x + 0.8, x + w - 0.8)
-				var wb = add_box(self, Vector3(0.6, 0.8, 0.1), Vector3(wx, wy, z + 2.05), COL.gold, true)
+				var wb = add_box(self, Vector3(0.6, 0.8, 0.1), Vector3(wx, wy, z - sgn * 2.05), COL.gold, true)
 				win_nodes.append(wb)
 			x += w + rng.randf_range(0.5, 2.5)
-	for sx in [-30.0, 30.0]:
-		var h = rng.randf_range(5.0, 7.0)
-		add_box(self, Vector3(8, h, 10), Vector3(sx, h / 2.0, -10), COL.skyline_near)
+	if sgn < 0.0:
+		for sx in [-30.0, 30.0]:
+			var h = rng.randf_range(5.0, 7.0)
+			add_box(self, Vector3(8, h, 10), Vector3(sx, h / 2.0, -10), COL.skyline_near)
 
 func fract2(f: float) -> float:
 	return f - floor(f)
