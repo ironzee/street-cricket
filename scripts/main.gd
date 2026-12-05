@@ -464,32 +464,204 @@ func build_skyline():
 	_skyline_side(-1.0)
 	_skyline_side(1.0)  # bowler-end view looks the other way: same city behind the bowler
 
+# ---- NYC-style skyline: textured brick/stone facades with window grids, cornices, setbacks,
+# water towers, fire escapes. Windows live in the texture (one emission map) so it stays light on phones.
+var neon_nodes: Array = []
+var flick_t = 0.0
+var tod_glow = 0.5
+var facade_mats: Array = []   # [kind][row]
+var facade_emit: Array = []
+var iron_mat: StandardMaterial3D = null
+var wood_mat: StandardMaterial3D = null
+
+func make_facade_tex(kind: int, emit: bool) -> ImageTexture:
+	# 256px tile = 8m x 8m: 4 windows across, 4 floors high
+	var w = 256
+	var h = 256
+	var img = Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var wall = [Color(0.62, 0.30, 0.22), Color(0.50, 0.28, 0.22), Color(0.80, 0.72, 0.58), Color(0.62, 0.62, 0.64), Color(0.86, 0.78, 0.64)][kind]
+	var brick = kind <= 1
+	for y in range(h):
+		for x in range(w):
+			var n = fract2(sin(x * 12.9898 + y * 78.233 + kind * 3.1) * 43758.5453)
+			var c = wall
+			if brick:
+				var row = int(y / 8)
+				var off = 8 if row % 2 == 1 else 0
+				var mortar = ((x + off) % 16) < 1 or (y % 8) < 1
+				var bn = fract2(sin(float(int((x + off) / 16) + row * 17 + kind * 5) * 91.7) * 4375.5)
+				c = wall.lightened(0.45) if mortar else wall * (0.88 + bn * 0.2)
+			else:
+				c = wall * (0.92 + n * 0.1)
+				if (y % 32) < 1:
+					c = c * 0.85
+			# window cells: each 64x64, window 30x38 with sill + lintel
+			var cx = x % 64
+			var cy = y % 64
+			var fx = int(x / 64)
+			var fy = int(y / 64)
+			var lit = fract2(sin(float(fx * 7 + fy * 13 + kind * 29) * 12.9898) * 43758.5) > 0.62
+			var inwin = cx >= 17 and cx < 47 and cy >= 14 and cy < 52
+			var frame = cx >= 14 and cx < 50 and cy >= 11 and cy < 55
+			var sill = cx >= 13 and cx < 51 and cy >= 52 and cy < 56
+			var lintel = cx >= 13 and cx < 51 and cy >= 9 and cy < 13
+			var out = c
+			if sill or lintel:
+				out = Color(0.86, 0.82, 0.74)
+			elif inwin:
+				if lit:
+					out = Color(1.0, 0.82, 0.48) if cy > 30 else Color(0.95, 0.72, 0.38)
+				else:
+					out = Color(0.13, 0.17, 0.24) if cy < 33 else Color(0.09, 0.12, 0.18)
+				if cx == 32 or cy == 33:
+					out = Color(0.30, 0.28, 0.26)
+			elif frame:
+				out = Color(0.30, 0.26, 0.22)
+			if emit:
+				out = out if (inwin and lit and cx != 32 and cy != 33) else Color(0, 0, 0)
+			img.set_pixel(x, y, out)
+	return ImageTexture.create_from_image(img)
+
+func build_facade_mats():
+	iron_mat = mat(Color(0.12, 0.13, 0.15))
+	wood_mat = mat(Color(0.42, 0.28, 0.18))
+	var tints = [Color(0.66, 0.70, 0.82), Color(0.78, 0.80, 0.88), Color(0.92, 0.92, 0.95), Color(1, 1, 1)]
+	for k in range(5):
+		var al = make_facade_tex(k, false)
+		var em = make_facade_tex(k, true)
+		var rowm: Array = []
+		for r in range(4):
+			var m = StandardMaterial3D.new()
+			m.albedo_texture = al
+			m.albedo_color = tints[r]
+			m.roughness = 0.95
+			m.uv1_triplanar = true
+			m.uv1_scale = Vector3(0.125, 0.125, 0.125)
+			m.emission_enabled = true
+			m.emission_texture = em
+			m.emission_energy_multiplier = 0.0
+			rowm.append(m)
+			facade_mats.append(m)
+		facade_emit.append(rowm)
+
+func set_facade_glow(tod: String):
+	var e = {"day": 0.0, "golden": 0.25, "sunset": 0.7, "dusk": 1.3, "night": 1.8}.get(tod, 0.5)
+	tod_glow = e
+	for m in facade_mats:
+		m.emission_energy_multiplier = e
+	var neon_on = tod == "sunset" or tod == "dusk" or tod == "night"
+	for n in neon_nodes:
+		n.visible = neon_on
+	if env_ref != null:
+		var gl = tod == "dusk" or tod == "night"
+		env_ref.glow_enabled = gl
+		env_ref.glow_intensity = 0.7
+		env_ref.glow_bloom = 0.08
+		env_ref.glow_hdr_threshold = 1.0
+
+# gentle window shimmer and neon flicker; ticks at ~8 Hz so it costs almost nothing
+func _flicker(delta: float):
+	flick_t += delta
+	if flick_t < 0.12 or tod_glow < 0.2:
+		return
+	flick_t = 0.0
+	var t = Time.get_ticks_msec() / 1000.0
+	for i in range(facade_mats.size()):
+		facade_mats[i].emission_energy_multiplier = tod_glow * (1.0 + 0.10 * sin(t * 1.7 + i * 2.3) + 0.05 * sin(t * 5.3 + i))
+	for j in range(neon_nodes.size()):
+		neon_nodes[j].visible = (fract2(sin(floor(t * 3.0) * 12.9 + j * 7.7) * 4375.5) > 0.12) and (tod_name != "day" and tod_name != "golden")
+
+func _box_m(parent, size: Vector3, pos: Vector3, m: Material) -> MeshInstance3D:
+	var mi = MeshInstance3D.new()
+	var bm = BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.material_override = m
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+func _building(x: float, z: float, w: float, h: float, row: int, sgn: float):
+	var d = 4.0
+	var kind = rng.randi() % 5
+	var fm = facade_emit[kind][row]
+	_box_m(self, Vector3(w, h, d), Vector3(x + w / 2.0, h / 2.0, z), fm)
+	var cx = x + w / 2.0
+	var stone = iron_mat if false else null
+	if row >= 1:
+		# cornice
+		var cm = mat(Color(0.80, 0.74, 0.64).darkened([0.4, 0.25, 0.1, 0.0][row]))
+		_box_m(self, Vector3(w + 0.5, 0.35, d + 0.5), Vector3(cx, h + 0.17, z), cm)
+	var top = h + 0.35
+	if row >= 1 and h > 6.0 and rng.randf() < 0.55:
+		# setback tier
+		var w2 = w * rng.randf_range(0.55, 0.75)
+		var h2 = rng.randf_range(2.0, 4.0)
+		_box_m(self, Vector3(w2, h2, d * 0.7), Vector3(cx, top + h2 / 2.0, z - sgn * 0.3), fm)
+		top += h2
+	if row >= 1 and rng.randf() < 0.32:
+		# wooden water tower on a steel frame
+		var tx = cx + rng.randf_range(-w * 0.25, w * 0.25)
+		for lx in [-0.5, 0.5]:
+			_box_m(self, Vector3(0.08, 1.6, 0.08), Vector3(tx + lx, top + 0.8, z + lx), iron_mat)
+		var cy = CylinderMesh.new()
+		cy.top_radius = 0.85
+		cy.bottom_radius = 0.85
+		cy.height = 1.7
+		cy.radial_segments = 10
+		var t = MeshInstance3D.new()
+		t.mesh = cy
+		t.material_override = wood_mat
+		t.position = Vector3(tx, top + 2.4, z)
+		add_child(t)
+		var cone = CylinderMesh.new()
+		cone.top_radius = 0.0
+		cone.bottom_radius = 1.0
+		cone.height = 0.7
+		cone.radial_segments = 10
+		var cn = MeshInstance3D.new()
+		cn.mesh = cone
+		cn.material_override = iron_mat
+		cn.position = Vector3(tx, top + 3.6, z)
+		add_child(cn)
+	elif row >= 2 and rng.randf() < 0.5:
+		# rooftop vent / AC box + antenna
+		_box_m(self, Vector3(1.0, 0.7, 0.8), Vector3(cx + rng.randf_range(-1.0, 1.0), top + 0.35, z), iron_mat)
+		if rng.randf() < 0.5:
+			_box_m(self, Vector3(0.1, 2.6, 0.1), Vector3(cx + 1.2, top + 1.3, z), iron_mat)
+	if row >= 2 and rng.randf() < 0.24 and h > 4.0:
+		# neon sign on the face that looks at the roof
+		var nc = [Color(1.0, 0.25, 0.55), Color(0.2, 0.9, 1.0), Color(1.0, 0.7, 0.2), Color(0.55, 1.0, 0.45)][rng.randi() % 4]
+		var vertical = rng.randf() < 0.5
+		var nz = z - sgn * (d / 2.0 + 0.12)
+		var nx = cx + rng.randf_range(-w * 0.3, w * 0.3)
+		var nsz = Vector3(0.45, 2.2, 0.12) if vertical else Vector3(2.0, 0.55, 0.12)
+		var nb = _box_m(self, nsz, Vector3(nx, rng.randf_range(2.5, max(2.6, h - 1.5)), nz), glow_mat(nc))
+		neon_nodes.append(nb)
+	if row >= 2 and rng.randf() < 0.45 and h > 5.0:
+		# fire escape on the face that looks at the roof
+		var fz = z - sgn * (d / 2.0 + 0.35)
+		var fx = cx + rng.randf_range(-w * 0.2, w * 0.2)
+		var floors = int((h - 1.0) / 3.0)
+		for f in range(1, floors + 1):
+			_box_m(self, Vector3(1.8, 0.08, 0.7), Vector3(fx, f * 3.0, fz), iron_mat)
+			_box_m(self, Vector3(1.8, 0.6, 0.04), Vector3(fx, f * 3.0 + 0.3, fz - sgn * 0.33), iron_mat)
+		_box_m(self, Vector3(0.06, floors * 3.0, 0.06), Vector3(fx - 0.9, floors * 1.5, fz), iron_mat)
+		_box_m(self, Vector3(0.06, floors * 3.0, 0.06), Vector3(fx + 0.9, floors * 1.5, fz), iron_mat)
+
 func _skyline_side(sgn: float):
+	if facade_mats.is_empty():
+		build_facade_mats()
 	for row in range(4):
 		if sgn > 0.0 and row == 1:
 			continue  # fewer rows on the far side, keeps the box count down
 		var z = [-78.0, -62.0, -46.0, -34.0][row] * -sgn
-		var col = COL.skyline_far if row == 0 else COL.skyline_near
-		var tints = [Color(0.55, 0.64, 0.60), Color(0.74, 0.60, 0.46), Color(0.50, 0.62, 0.64), Color(0.80, 0.70, 0.55), Color(0.62, 0.52, 0.48)]
 		var x = -110.0
 		while x < 110.0:
-			var w = rng.randf_range(4.0, 9.0)
-			var h = [rng.randf_range(16.0, 34.0) * 0.5, rng.randf_range(12.0, 28.0) * 0.5, rng.randf_range(8.0, 22.0) * 0.5, rng.randf_range(5.0, 14.0) * 0.6][row]  # lower skyline: the sky reads big
-			var bcol = tints[rng.randi() % tints.size()].darkened([0.35, 0.24, 0.12, 0.0][row])
-			if sgn > 0.0:
-				bcol = bcol.darkened(0.45)  # sun lights these faces, so pull them down to sit like the far silhouettes
-			add_box(self, Vector3(w, h, 4), Vector3(x + w / 2.0, h / 2.0, z), bcol)
-			if rng.randf() < 0.45:
-				add_cyl(self, 0.9, 1.4, Vector3(x + w * 0.3, h + 0.7, z), Color(0.35, 0.42, 0.42))
-			if rng.randf() < 0.3:
-				add_box(self, Vector3(0.12, 3.0, 0.12), Vector3(x + w * 0.7, h + 1.5, z), Color(0.25, 0.28, 0.30))
-			var nw = rng.randi_range(1, 6)
-			for i in range(nw):
-				var wy = rng.randf_range(1.5, h - 1.0)
-				var wx = rng.randf_range(x + 0.8, x + w - 0.8)
-				var wb = add_box(self, Vector3(0.6, 0.8, 0.1), Vector3(wx, wy, z - sgn * 2.05), COL.gold, true)
-				win_nodes.append(wb)
-			x += w + rng.randf_range(0.5, 2.5)
+			var w = rng.randf_range(4.5, 9.0)
+			var h = [rng.randf_range(16.0, 34.0) * 0.5, rng.randf_range(12.0, 28.0) * 0.5, rng.randf_range(8.0, 22.0) * 0.5, rng.randf_range(5.0, 14.0) * 0.6][row]
+			_building(x, z, w, h, row, sgn)
+			x += w + rng.randf_range(0.3, 1.6)
 	if sgn < 0.0:
 		for sx in [-30.0, 30.0]:
 			var h = rng.randf_range(5.0, 7.0)
@@ -1470,6 +1642,7 @@ func finish_user_chase():
 
 func _process(delta):
 	elapsed += delta
+	_flicker(delta)
 	if pose_test != "" and state == TITLE and elapsed > 0.4:
 		start_match()
 	if pose_test != "" and elapsed > 1.0 and swing_age >= 1.0 and elapsed < 1.2:
@@ -2087,10 +2260,11 @@ func set_time_of_day(tod: String):
 	sunball_mat.emission = p["disc_col"]
 	moon_node.visible = false
 	for n in night_nodes:
-		n.visible = p["night"]
+		n.visible = p["night"] or tod == "dusk"
 	for l in night_lights:
 		l.visible = p["night"]
 	apply_surfaces(tod)
+	set_facade_glow(tod)
 	for wn in win_nodes:
 		wn.visible = tod != "day"
 	for c in clouds:
