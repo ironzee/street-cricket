@@ -122,6 +122,17 @@ var pause_at = -1.0
 var pause_done = false
 var custom_shot_times := []
 var seed_arg = -1
+# gameplay-screens: swipe aiming (touch or mouse drag; release = swing)
+const SWIPE_MIN = 22.0
+const SWIPE_LOFT = 110.0
+var ptr_down = false
+var ptr_start := Vector2.ZERO
+var ptr_swiping = false
+var swipe_ang = 0.0
+var use_swipe_ang = false
+var swipe_line: Line2D
+var swipe_test = ""
+var swipe_test_done = false
 var nonstriker: Node3D
 var run_t = 0.0
 var run_shot_dir = ""
@@ -194,6 +205,7 @@ func _ready():
 		elif a.begins_with("--bot="): bot_mode = a.get_slice("=", 1)
 		elif a.begins_with("--shot-contact="): shot_contact_dir = a.get_slice("=", 1)
 		elif a.begins_with("--run-shots="): run_shot_dir = a.get_slice("=", 1)
+		elif a.begins_with("--swipe-test="): swipe_test = a.get_slice("=", 1)
 		elif a.begins_with("--aim="): force_aim = a.get_slice("=", 1).to_int()
 		elif a.begins_with("--loft="): force_loft = a.get_slice("=", 1).to_int()
 	if ResourceLoader.exists("res://fonts/Bungee-Regular.ttf"):
@@ -763,6 +775,13 @@ func build_hud():
 		start_match()
 	)
 	pv.add_child(prst)
+	swipe_line = Line2D.new()
+	swipe_line.width = 7.0
+	swipe_line.default_color = Color(0.98, 0.78, 0.30, 0.85)
+	swipe_line.begin_cap_mode = Line2D.LINE_CAP_ROUND
+	swipe_line.end_cap_mode = Line2D.LINE_CAP_ROUND
+	swipe_line.visible = false
+	root.add_child(swipe_line)
 
 func start_match():
 	title_panel.visible = false
@@ -856,6 +875,7 @@ func next_ball():
 	runup_t = 0.0
 
 func deliver():
+	use_swipe_ang = false
 	var line_r = rng.randf()
 	var x_t: float
 	if line_r < 0.60:
@@ -909,7 +929,8 @@ func contact():
 	resolved = true
 	var err = (ball_pos.z - Z_CONTACT) / max(ball_vel.z, 0.01)
 	var q = quality_of(err)
-	var ang = AIM_ANGLES[aim_idx]
+	var ang = swipe_ang if use_swipe_ang else AIM_ANGLES[aim_idx]
+	use_swipe_ang = false
 	var dir = Vector3(sin(ang), 0, -cos(ang))
 	var speed = lerp(9.0, 21.0, q)
 	if loft:
@@ -1086,6 +1107,12 @@ func _process(delta):
 	if pose_test != "" and elapsed > 1.0 and swing_age >= 1.0 and elapsed < 1.2:
 		shot_kind = pose_test
 		swing_age = 0.0
+	if swipe_test != "" and state == FLIGHT and ball_live and ball_pos.z > 3.6 and not resolved and swing_age > 0.45 and not swipe_test_done:
+		swipe_test_done = true
+		var sv = swipe_test.split(",")
+		inject_swipe(sv[0].to_float(), sv[1].to_float())
+	if state == BETWEEN:
+		swipe_test_done = false
 	if banner_test and elapsed > 2.0:
 		banner_test = false
 		show_callout("SIX!", COL.gold)
@@ -1156,7 +1183,7 @@ func _process(delta):
 			if chase_t >= (0.15 if fast else 0.6):
 				chase_t = 0.0
 				chase_step()
-	if auto_play and state == FLIGHT and ball_live and not resolved and swing_age > 0.45:
+	if auto_play and bot_mode != "none" and state == FLIGHT and ball_live and not resolved and swing_age > 0.45:
 		if bot_mode == "human":
 			if will_swing and ball_vel.z > 0 and ball_pos.z >= Z_CONTACT + planned_err * ball_vel.z - 0.02:
 				swing_age = 0.0
@@ -1421,8 +1448,71 @@ func _unhandled_input(event):
 			KEY_ESCAPE, KEY_P:
 				_on_pause()
 		return
-	if (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT) or (event is InputEventScreenTouch and event.pressed):
+	var pos := Vector2.ZERO
+	var is_press = false
+	var is_release = false
+	var is_move = false
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		pos = event.position
+		is_press = event.pressed
+		is_release = not event.pressed
+	elif event is InputEventScreenTouch:
+		pos = event.position
+		is_press = event.pressed
+		is_release = not event.pressed
+	elif event is InputEventMouseMotion or event is InputEventScreenDrag:
+		pos = event.position
+		is_move = true
+	if is_press and not ptr_down:
+		ptr_down = true
+		ptr_swiping = false
+		ptr_start = pos
+	elif is_move and ptr_down:
+		var vec = pos - ptr_start
+		if vec.length() >= SWIPE_MIN:
+			ptr_swiping = true
+			swipe_apply(vec)
+			swipe_line.points = PackedVector2Array([ptr_start, pos])
+			swipe_line.visible = true
+	elif is_release and ptr_down:
+		ptr_down = false
+		swipe_line.visible = false
+		if ptr_swiping:
+			swipe_apply(pos - ptr_start)
+		ptr_swiping = false
 		_on_swing()
+
+func swipe_apply(vec: Vector2):
+	# up the screen = straight; sideways = square; down = behind. Long swipe = loft.
+	var a = clamp(atan2(vec.x, -vec.y), -1.45, 1.45)
+	swipe_ang = a
+	use_swipe_ang = true
+	if a < -0.7: aim_idx = 0
+	elif a < -0.2: aim_idx = 1
+	elif a <= 0.2: aim_idx = 2
+	elif a <= 0.7: aim_idx = 3
+	else: aim_idx = 4
+	update_aim_hud()
+	loft = vec.length() >= SWIPE_LOFT
+	if btn_loft:
+		btn_loft.set_pressed_no_signal(loft)
+
+func inject_swipe(dx: float, dy: float):
+	# test helper: synthetic touch press, drag and release
+	var start = Vector2(427, 330)
+	var t = InputEventScreenTouch.new()
+	t.position = start
+	t.pressed = true
+	Input.parse_input_event(t)
+	for i in range(1, 4):
+		await get_tree().create_timer(0.03).timeout
+		var dr = InputEventScreenDrag.new()
+		dr.position = start + Vector2(dx, dy) * (i / 3.0)
+		Input.parse_input_event(dr)
+	var r = InputEventScreenTouch.new()
+	r.position = start + Vector2(dx, dy)
+	r.pressed = false
+	Input.parse_input_event(r)
 
 func save_shot(path: String):
 	await RenderingServer.frame_post_draw
