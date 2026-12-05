@@ -66,3 +66,128 @@ func react(kind: String):
 		"run":
 			m.sfx("clap", -16.0, 1.2)
 	print("[extras] reaction %s" % kind)
+
+# ---------- difficulty ----------
+const DIFFS = ["EASY", "NORMAL", "HARD"]
+const WINDOW_MULT = [1.35, 1.0, 0.8]      # timing window scale
+const CATCH_MULT = [0.7, 1.0, 1.2]        # fielders hold more catches on hard
+const PACE_MULT = [1.12, 1.0, 0.9]        # delivery flight time scale (smaller = faster)
+var diff_i = 1
+var diff_btn: Button
+
+func window_mult() -> float:
+	return WINDOW_MULT[diff_i]
+
+func add_difficulty_button(parent: Control):
+	diff_btn = Button.new()
+	if m.font: diff_btn.add_theme_font_override("font", m.font)
+	diff_btn.add_theme_font_size_override("font_size", 18)
+	diff_btn.add_theme_color_override("font_color", Color.WHITE)
+	diff_btn.position = Vector2(327, 430)
+	diff_btn.size = Vector2(200, 40)
+	var sb = StyleBoxFlat.new()
+	sb.bg_color = Color(0.38, 0.22, 0.45)
+	sb.set_corner_radius_all(10)
+	sb.border_color = Color(0.97, 0.92, 0.80)
+	sb.set_border_width_all(2)
+	diff_btn.add_theme_stylebox_override("normal", sb)
+	diff_btn.add_theme_stylebox_override("hover", sb)
+	diff_btn.add_theme_stylebox_override("pressed", sb)
+	diff_btn.pressed.connect(cycle_difficulty)
+	parent.add_child(diff_btn)
+	_refresh_diff()
+
+func cycle_difficulty():
+	diff_i = (diff_i + 1) % DIFFS.size()
+	_refresh_diff()
+	m.sfx("tap", -12.0)
+
+func _refresh_diff():
+	if diff_btn:
+		diff_btn.text = "LEVEL: " + DIFFS[diff_i]
+
+func set_difficulty(name: String):
+	var i = DIFFS.find(name.to_upper())
+	if i >= 0:
+		diff_i = i
+		_refresh_diff()
+
+func catch_prob(base: float, ball_speed: float) -> float:
+	# faster hits are harder to hold
+	return clamp(base * CATCH_MULT[diff_i] - 0.004 * max(ball_speed - 14.0, 0.0), 0.15, 0.97)
+
+func on_drop():
+	m.show_callout("DROPPED!", m.COL.gold)
+	m.sfx("ooh", -8.0)
+	print("[extras] catch dropped")
+
+# ---------- pitch variety ----------
+var pending_turn = 0.0
+
+func pick_delivery() -> Dictionary:
+	# practice stays plain. Hard difficulty mixes in more variation.
+	if m.flow.mode == "practice":
+		return {"name": "", "pace": PACE_MULT[1], "turn": 0.0}
+	var r = m.rng.randf()
+	var spin_p = [0.10, 0.18, 0.26][diff_i]
+	var seam_p = [0.08, 0.14, 0.20][diff_i]
+	var pace_p = [0.10, 0.14, 0.18][diff_i]
+	var d = {"name": "", "pace": PACE_MULT[diff_i], "turn": 0.0}
+	var sgn = 1.0 if m.rng.randf() < 0.5 else -1.0
+	if r < spin_p:
+		d.name = "SPIN"
+		d.pace = PACE_MULT[diff_i] * 1.18
+		d.turn = sgn * m.rng.randf_range(2.0, 3.6)
+	elif r < spin_p + seam_p:
+		d.name = "SEAM"
+		d.turn = sgn * m.rng.randf_range(0.9, 1.7)
+	elif r < spin_p + seam_p + pace_p:
+		d.name = "FAST"
+		d.pace = PACE_MULT[diff_i] * 0.82
+	pending_turn = d.turn
+	if d.name != "":
+		m.show_timing(d.name + " BALL")
+	return d
+
+func apply_bounce_turn():
+	if pending_turn != 0.0:
+		m.ball_vel.x += pending_turn
+		pending_turn = 0.0
+
+# ---------- scorecard ----------
+var c_balls = 0
+var c_dots = 0
+var c_runs_bat = 0
+var c_extras = 0
+var c_wides = 0
+var c_nb = 0
+var c_boundary_runs = 0
+
+func reset_card():
+	c_balls = 0
+	c_dots = 0
+	c_runs_bat = 0
+	c_extras = 0
+	c_wides = 0
+	c_nb = 0
+	c_boundary_runs = 0
+	pending_turn = 0.0
+
+func record(r: int, legal: bool, extra: int, wicket: bool, wide: bool, noball: bool):
+	c_runs_bat += r
+	c_extras += extra
+	if wide: c_wides += 1
+	if noball: c_nb += 1
+	if legal or noball:
+		# batter faces legal balls and no-balls, not wides
+		c_balls += 1
+		if r == 0 and not wicket:
+			c_dots += 1
+	if r == 4 or r == 6:
+		c_boundary_runs += r
+
+func scorecard_text() -> String:
+	var sr = 0.0
+	if c_balls > 0:
+		sr = 100.0 * c_runs_bat / c_balls
+	return "BALLS %d   DOTS %d   STRIKE RATE %d\nBOUNDARY RUNS %d   EXTRAS %d (W%d NB%d)\nLEVEL: %s" % [c_balls, c_dots, int(sr), c_boundary_runs, c_extras, c_wides, c_nb, DIFFS[diff_i]]

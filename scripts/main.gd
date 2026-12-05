@@ -46,6 +46,7 @@ var cur_wide = false
 var cur_noball = false
 var free_hit = false
 var force_extra = ""
+var level_arg = ""
 var contacted = false
 var bowl_first_test = false
 var practice_test = false
@@ -211,6 +212,7 @@ func _ready():
 		elif a == "--fast": fast = true
 		elif a == "--bowl-first": bowl_first_test = true
 		elif a == "--practice": practice_test = true
+		elif a.begins_with("--level="): level_arg = a.get_slice("=", 1)
 		elif a.begins_with("--force-extra="): force_extra = a.get_slice("=", 1)
 		elif a.begins_with("--ui="): ui_test = a.get_slice("=", 1)
 		elif a == "--quit-at-result": quit_at_result = true
@@ -243,6 +245,9 @@ func _ready():
 	ex.vary_fielders()
 	ui = load("res://scripts/ui_skin.gd").new()
 	ui.setup(self, ui_root)
+	ex.add_difficulty_button(flow.panel_setup)
+	if level_arg != "":
+		ex.set_difficulty(level_arg)
 	for i in range(8):
 		var ap = AudioStreamPlayer.new()
 		add_child(ap)
@@ -762,7 +767,7 @@ func build_hud():
 	result_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	result_lines = label("", 20, COL.cream, rv)
 	result_lines.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	result_stats = label("", 16, COL.teal, rv)
+	result_stats = label("", 14, COL.teal, rv)
 	result_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var rb = Button.new()
 	rb.text = "REMATCH"
@@ -836,6 +841,7 @@ func start_match():
 
 # ---- FLOW SECTION hooks: one innings of the user's batting starts here ----
 func begin_innings():
+	ex.reset_card()
 	free_hit = false
 	flow.set_free_hit(false)
 	title_panel.visible = false
@@ -953,7 +959,7 @@ func finish_practice():
 	result_title.text = "PRACTICE DONE"
 	result_title.add_theme_color_override("font_color", COL.gold)
 	result_lines.text = "%d runs off %d shots\nBest shot: %s" % [runs, flow.PRACTICE_BALLS, "-" if flow.prac_best == 0 else str(flow.prac_best)]
-	result_stats.text = "SIXES %d   FOURS %d   PERFECT %d" % [st_sixes, st_fours, st_perfect]
+	result_stats.text = "SIXES %d   FOURS %d   PERFECT %d\n" % [st_sixes, st_fours, st_perfect] + ex.scorecard_text()
 	result_panel.visible = true
 	sfx("cheer", -8.0)
 	print("[result] PRACTICE runs=%d best=%d" % [runs, flow.prac_best])
@@ -989,7 +995,8 @@ func deliver():
 			cur_noball = true
 			show_callout("NO BALL", COL.rust)
 			ex.react("extra")
-	var T = rng.randf_range(0.85, 1.05)
+	var dl = ex.pick_delivery()
+	var T = rng.randf_range(0.85, 1.05) * dl.pace
 	ball_pos = bowler.global_position + Vector3(0.34, 1.55, 0.4)
 	ball_vel.x = (x_t - ball_pos.x) / T
 	ball_vel.z = (z_t - ball_pos.z) / T
@@ -1012,7 +1019,7 @@ func deliver():
 	ball.visible = true
 	ball_live = true
 	state = FLIGHT
-	print("[ball %d] line_x=%.2f len_z=%.1f pace=%.2f stump_bound=%s" % [balls + 1, x_t, z_t, T, str(stump_bound)])
+	print("[ball %d] line_x=%.2f len_z=%.1f pace=%.2f stump_bound=%s type=%s" % [balls + 1, x_t, z_t, T, str(stump_bound), dl.name])
 
 func _on_swing():
 	if state == FLIGHT and swing_age > 0.45:
@@ -1021,7 +1028,7 @@ func _on_swing():
 		shot_kind = pick_shot_kind()
 
 func quality_of(err: float) -> float:
-	var a = abs(err)
+	var a = abs(err) / ex.window_mult()
 	if a <= 0.08:
 		return 1.0
 	if a <= 0.18:
@@ -1089,6 +1096,7 @@ func end_ball(r: int, wicket: bool, note: String):
 	elif legal:
 		free_hit = false
 	flow.set_free_hit(free_hit)
+	ex.record(r, legal, extra, wicket, cur_wide and not contacted, cur_noball)
 	if wicket:
 		wickets += 1
 	print("  -> %s (+%d, wk=%s) score %d/%d %s" % [note, r, str(wicket), runs, wickets, over_text(balls)])
@@ -1225,7 +1233,7 @@ func finish_match():
 	result_title.text = "VICTORY!" if win else "SO CLOSE!"
 	result_title.add_theme_color_override("font_color", COL.gold if win else COL.rust)
 	result_lines.text = "Sun Chasers %d/%d (%s)\nMonsoon Strikers %d/%d (%s)" % [runs, wickets, over_text(balls), ai_runs, ai_wickets, over_text(ai_balls)]
-	result_stats.text = "SIXES %d   FOURS %d   PERFECT %d   BEST HIT %dm" % [st_sixes, st_fours, st_perfect, int(st_best_dist)]
+	result_stats.text = "SIXES %d   FOURS %d   PERFECT %d   BEST HIT %dm\n" % [st_sixes, st_fours, st_perfect, int(st_best_dist)] + ex.scorecard_text()
 	result_panel.visible = true
 	sfx("cheer", -4.0) if win else sfx("ooh", -8.0)
 	print("[result] %s you=%d/%d ai=%d/%d" % ["WIN" if win else "LOSS", runs, wickets, ai_runs, ai_wickets])
@@ -1247,7 +1255,7 @@ func finish_user_chase():
 		result_title.text = "SO CLOSE!"
 		result_lines.text = "Sun Chasers %d/%d (%s)\nMonsoon Strikers %d/%d (%s)\nLost by %d run%s" % [runs, wickets, over_text(balls), flow.ai_first_runs, flow.ai_first_wkts, over_text(flow.ai_first_balls), flow.chase_target - 1 - runs, "" if flow.chase_target - 1 - runs == 1 else "s"]
 	result_title.add_theme_color_override("font_color", COL.gold if win else COL.rust)
-	result_stats.text = "SIXES %d   FOURS %d   PERFECT %d   BEST HIT %dm" % [st_sixes, st_fours, st_perfect, int(st_best_dist)]
+	result_stats.text = "SIXES %d   FOURS %d   PERFECT %d   BEST HIT %dm\n" % [st_sixes, st_fours, st_perfect, int(st_best_dist)] + ex.scorecard_text()
 	result_panel.visible = true
 	sfx("cheer", -4.0) if win else sfx("ooh", -8.0)
 	print("[result] %s (chasing %d) you=%d/%d" % ["WIN" if win else "LOSS", flow.chase_target, runs, wickets])
@@ -1428,6 +1436,7 @@ func step_ball(d: float):
 			ball_vel.x *= (0.93 if state == FLIGHT else 0.86)
 			ball_vel.z *= (0.93 if state == FLIGHT else 0.86)
 			if state == FLIGHT:
+				ex.apply_bounce_turn()
 				bounced = true
 				dust_puff(ball_pos)
 				sfx("bounce", -12.0, rng.randf_range(0.9, 1.1))
@@ -1458,7 +1467,9 @@ func step_ball(d: float):
 				if not bounced and d2 < 1.5 and ball_pos.y < 2.6 and ball_pos.y > 0.3:
 					var fid = f.get_instance_id()
 					if not catch_rolls.has(fid):
-						catch_rolls[fid] = rng.randf() < (0.62 if ball_pos.y > 1.7 else 0.85)
+						catch_rolls[fid] = rng.randf() < ex.catch_prob((0.62 if ball_pos.y > 1.7 else 0.85), ball_vel.length())
+						if not catch_rolls[fid]:
+							ex.on_drop()
 					if catch_rolls[fid]:
 						freeze_t = 0.06
 						shake_t = 0.3
