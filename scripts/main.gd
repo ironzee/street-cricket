@@ -409,6 +409,10 @@ func build_world():
 	arm_pivot.position = Vector3(0.34, 1.18, 0)
 	bowler.add_child(arm_pivot)
 	add_box(arm_pivot, Vector3(0.12, 0.55, 0.12), Vector3(0, -0.25, 0), COL.skin)
+	if batter.has_meta("chars"):
+		arm_pivot.visible = false
+		bat_pivot.visible = false
+		Chars.set_role(batter, "bat")
 	keeper = build_kid(COL.blue, true)
 	keeper.position = Vector3(-5.2, 0, Z_KEEPER - 1.4)
 	keeper.rotation_degrees.y = 180
@@ -420,6 +424,8 @@ func build_world():
 		add_child(f)
 		f.look_at(Vector3(0, 0, 6), Vector3.UP)
 		fielders.append(f)
+	if keeper.has_meta("chars"):
+		Chars.set_role(keeper, "keeper")
 	for f in fielders:
 		fielder_home.append(f.position)
 	ball = add_sphere(self, 0.16, Vector3(0, 1.5, -8), COL.ball)
@@ -590,7 +596,18 @@ func build_props():
 		add_child(q)
 		clouds.append(q)
 
+const Chars = preload("res://scripts/chars.gd")
+var use_chars = true
+
 func build_kid(shirt: Color, cap: bool) -> Node3D:
+	if use_chars:
+		var ck = Chars.make(cap)
+		if ck:
+			ck.set_meta("shirt0", shirt)
+			return ck
+	return build_kid_old(shirt, cap)
+
+func build_kid_old(shirt: Color, cap: bool) -> Node3D:
 	var k = Node3D.new()
 	k.set_meta("shoes", [add_box(k, Vector3(0.17, 0.08, 0.28), Vector3(-0.11, 0.04, 0.04), Color(0.96, 0.96, 0.94)), add_box(k, Vector3(0.17, 0.08, 0.28), Vector3(0.11, 0.04, 0.04), Color(0.96, 0.96, 0.94))])
 	k.set_meta("stripes", [add_box(k, Vector3(0.03, 0.46, 0.155), Vector3(-0.19, 0.27, 0), Color(1, 0.85, 0.3)), add_box(k, Vector3(0.03, 0.46, 0.155), Vector3(0.19, 0.27, 0), Color(1, 0.85, 0.3))])
@@ -971,6 +988,9 @@ func show_timing(text: String):
 
 func next_ball():
 	ex.adapt_field()
+	for f in fielders:
+		Chars.play(f, "idle")
+	Chars.play(batter, "idle")
 	reset_fielders()
 	ball.visible = false
 	ball_live = false
@@ -1074,6 +1094,7 @@ func deliver():
 func _on_swing():
 	if state == FLIGHT and swing_age > 0.45:
 		swing_age = 0.0
+		Chars.play(batter, "swing", 2.2)
 		sfx("whoosh", -10.0, rng.randf_range(0.95, 1.05))
 		shot_kind = pick_shot_kind()
 
@@ -1985,6 +2006,9 @@ func _apply_kit(k: Node3D, kit: Dictionary):
 	if k.has_meta("torso"):
 		var t: MeshInstance3D = k.get_meta("torso")
 		t.material_override = mat(kit["shirt"])
+	if k.has_meta("chars"):
+		Chars.apply_kit(k, kit)
+		return
 	if k.has_meta("stripes"):
 		for sb in k.get_meta("stripes"):
 			sb.material_override = mat(kit["stripe"])

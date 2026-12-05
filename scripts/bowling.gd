@@ -400,6 +400,8 @@ func restore_controls():
 
 # ---- ANIMATION CALLS (small functions so the 3D rig can replace the capsule kids) ----
 func anim_reset():
+	m.Chars.play(m.bowler, "idle")
+	m.Chars.play(m.batter, "idle")
 	m.bowler.position = Vector3(0, 0, -13.5)
 	m.arm_pivot.rotation = Vector3.ZERO
 	for i in range(min(m.fielders.size(), field_home.size())):
@@ -407,11 +409,15 @@ func anim_reset():
 		m.fielders[i].rotation_degrees.x = 0.0
 
 func anim_bowler_run(rt: float):
+	if rt < 0.06:
+		m.Chars.play(m.bowler, "run", 1.4)
 	var st = clamp(rt / 0.9, 0.0, 1.0)
 	m.bowler.position.z = lerp(-13.5, -8.8, st)
 	m.bowler.position.y = abs(sin(rt * 14.0)) * 0.12
 
 func anim_bowler_arm(at: float):
+	if at < 0.03:
+		m.Chars.play(m.bowler, "bowl", 1.8)
 	m.arm_pivot.rotation_degrees.x = lerp(0.0, 260.0, clamp(at / 0.45, 0.0, 1.0))
 
 func anim_bowler_follow():
@@ -429,6 +435,7 @@ func anim_bat_swing(ang: float, lofted: bool):
 	m.loft = lofted
 	m.shot_kind = m.pick_shot_kind()
 	m.swing_age = 0.0
+	m.Chars.play(m.batter, "swing", 2.2)
 
 # nearest two fielders run to where the ball will land; crowd reacts to big results
 func anim_fielders(dest: Vector3):
@@ -439,6 +446,8 @@ func anim_fielders(dest: Vector3):
 	var n = 1 if outcome == "six" else 2
 	for k in range(min(n, order.size())):
 		var f = m.fielders[order[k]]
+		m.Chars.play(f, "run", 1.3)
+		get_tree().create_timer(1.0).timeout.connect(func(): m.Chars.play(f, "catch", 1.3))
 		var tw = create_tween()
 		tw.tween_property(f, "position:x", dest.x, 1.0).set_trans(Tween.TRANS_SINE)
 		var tw2 = create_tween()
