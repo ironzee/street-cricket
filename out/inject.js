@@ -101,3 +101,20 @@ if ('serviceWorker' in navigator) {
   });
   document.addEventListener('visibilitychange', function () { if (!document.hidden) window.rxiUnlock(); });
 })();
+
+// portrait: the game keeps loading in a landscape layout; this banner floats above it and
+// disappears by itself when the phone is turned
+(function () {
+  var d = null;
+  function chk() {
+    var portrait = window.innerHeight > window.innerWidth * 1.05;
+    if (portrait && !d && document.body) {
+      d = document.createElement('div');
+      d.innerHTML = 'ROTATE YOUR PHONE<br><span style="font-weight:500;font-size:14px">ROOFTOP XI plays sideways</span>';
+      d.style.cssText = 'position:fixed;left:50%;top:calc(10% + env(safe-area-inset-top));transform:translateX(-50%);z-index:60;background:rgba(20,35,63,.92);color:#fff1cc;font:700 20px -apple-system,Arial,sans-serif;padding:12px 22px;border-radius:18px;border:2px solid #f5d68c;text-align:center;pointer-events:none;transition:opacity .3s';
+      document.body.appendChild(d);
+    } else if (!portrait && d) { d.remove(); d = null; }
+  }
+  window.addEventListener('resize', chk); window.addEventListener('orientationchange', function () { setTimeout(chk, 200); });
+  document.addEventListener('DOMContentLoaded', chk); setInterval(chk, 700);
+})();

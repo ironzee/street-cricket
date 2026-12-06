@@ -3843,13 +3843,18 @@ func _build_rotate_overlay():
 	bg.add_child(l)
 	rot_layer.visible = false
 	get_viewport().size_changed.connect(_check_rotate)
+	get_window().size_changed.connect(_check_rotate)
 	_check_rotate()
 
 func _check_rotate():
 	if rot_layer == null:
 		return
-	var sz = get_viewport().get_visible_rect().size
-	rot_layer.visible = sz.y > sz.x * 1.05
+	rot_layer.visible = false
+	# portrait: keep the landscape layout letterboxed (menus stay usable, loading continues);
+	# the page shows a "rotate your phone" banner that disappears when the phone turns
+	var ws = DisplayServer.window_get_size()
+	var portrait = ws.y > ws.x * 1.05
+	get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP if portrait else Window.CONTENT_SCALE_ASPECT_EXPAND
 	_apply_safe_area()
 
 # notch / home-bar insets (web installed app uses viewport-fit=cover)
