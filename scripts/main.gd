@@ -149,6 +149,7 @@ var fast = false
 var quit_at_result = false
 var shot_dir = ""
 var banner_test = false
+var six_test = false
 var pose_test = ""
 var shot_times := []
 var shot_i = 0
@@ -249,6 +250,7 @@ func _ready():
 		elif a.begins_with("--ui="): ui_test = a.get_slice("=", 1)
 		elif a == "--quit-at-result": quit_at_result = true
 		elif a == "--banner": banner_test = true
+		elif a == "--six-test": six_test = true
 		elif a == "--perf": perf_test = true
 		elif a == "--bowled-test": bowled_test = true
 		elif a == "--catch-test": catch_test = true
@@ -2435,6 +2437,9 @@ func _process(delta):
 	if banner_test and elapsed > 2.0:
 		banner_test = false
 		show_callout("SIX!", COL.gold)
+	if six_test and elapsed > 2.5:
+		six_test = false
+		fetch_beat()
 	if pause_at > 0.0 and not pause_done and elapsed >= pause_at:
 		pause_done = true
 		_on_pause()
@@ -2711,6 +2716,7 @@ func step_ball(d: float):
 					st_best_dist = max(st_best_dist, Vector2(ball_pos.x, ball_pos.z - Z_CONTACT).length())
 					pigeon_flutter()
 					spawn_confetti(Vector3(ball_pos.x, 4, ball_pos.z), 24)
+					fetch_beat()
 					cancel_early_runs()
 					end_ball(6, false, "SIX")
 				else:
@@ -2843,6 +2849,21 @@ func spawn_confetti(origin: Vector3, n: int):
 		var old = confetti.pop_front()
 		if is_instance_valid(old):
 			old.queue_free()
+
+# comic beat after a six clears the parapet (the ball is gone over the wall)
+const FETCH_LINES = [
+	"Ball over the wall! Someone go fetch it...",
+	"Kabir suddenly needs to tie his laces.",
+	"Fetch the ball! And mind the plants down there.",
+	"Third ball this week. New ball fund: two rupees each.",
+	"Rehan peers over the edge. It is a long way down.",
+]
+var fetch_i := 0
+
+func fetch_beat():
+	if meta:
+		meta.show_toast(FETCH_LINES[fetch_i % FETCH_LINES.size()])
+	fetch_i += 1
 
 func pigeon_flutter():
 	for pg in pigeons:
