@@ -181,7 +181,7 @@ func start_ambient():
 		ambient.play()
 
 func play_bat(q: float, power := 1.0, air := false, edge := false, defend := false):
-	var pit = m.rng.randf_range(0.96, 1.05)
+	var pit = m.rng.randf_range(0.93, 1.07)
 	if edge:
 		m.sfx("bat_tick", -3.0, pit)
 		return

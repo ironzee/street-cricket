@@ -55,3 +55,36 @@ def crack(dur,ring_hz,ring_dec,thump,brt):
     return snap+click+ring+th
 save('bat_crack',crack(0.5,3100,0.05,1.1,1.0),0.95)
 save('bat_full',crack(0.5,2300,0.06,1.4,0.8),0.95)
+
+# ---- WOODEN BAT on a hard leather ball (overrides the earlier bat sounds) ----
+# wood = a few heavily damped low modes (no sustained high ring), a short dull click, a low body thump.
+def wood(dur, modes, click=1.0, click_lp=0.175, body=1.0, body_hz=105, body_dec=0.05, leather=0.3):
+    n=int(SR*dur); tt=np.arange(n)/SR
+    x=np.zeros(n)
+    for f,a,d in modes:
+        x+=a*np.sin(2*np.pi*f*tt+rng.uniform(0,6.28))*env(n,0.0004,d)
+    c=lp(noise(n),click_lp)*env(n,0.0001,0.0035)*click*6      # short dull click, lowpassed
+    l=lp(noise(n),0.06)*env(n,0.0003,0.012)*leather*4          # leathery slap
+    b=np.sin(2*np.pi*(body_hz*(1+0.5*np.exp(-tt/0.02)))*tt)*env(n,0.0015,body_dec)*body*1.3
+    return x+c+l+b
+# sweet middle: solid, round "tock" with a short crisp front
+M=[(210,0.9,0.040),(430,0.7,0.030),(760,0.45,0.020),(1180,0.25,0.012)]
+save('bat_crack', wood(0.35,M,click=1.2,click_lp=0.200,body=1.2,body_hz=110,body_dec=0.06), 0.95)
+# full power drive: bigger click, deeper body, slightly longer wood ring
+M2=[(180,1.0,0.055),(390,0.8,0.040),(700,0.55,0.026),(1100,0.3,0.015)]
+save('bat_full', wood(0.45,M2,click=1.6,click_lp=0.225,body=1.6,body_hz=95,body_dec=0.08,leather=0.45), 0.98)
+# normal shot
+M3=[(200,0.8,0.035),(410,0.6,0.025),(720,0.35,0.016)]
+save('bat_thwack', wood(0.3,M3,click=0.9,click_lp=0.165,body=1.0,body_hz=105,body_dec=0.05), 0.9)
+# mistimed: dull, low, muffled
+M4=[(150,0.9,0.03),(320,0.5,0.02)]
+save('bat_thud', wood(0.25,M4,click=0.35,click_lp=0.075,body=1.2,body_hz=85,body_dec=0.04,leather=0.2), 0.8)
+# soft tap
+M5=[(230,0.6,0.02),(480,0.35,0.014)]
+save('bat_soft', wood(0.18,M5,click=0.5,click_lp=0.125,body=0.5,body_hz=120,body_dec=0.025,leather=0.2), 0.6)
+# thick edge: woody, nasal "tok" with a touch of mid, short
+M6=[(520,0.9,0.016),(900,0.6,0.011),(1500,0.25,0.008)]
+save('bat_tick', wood(0.14,M6,click=0.9,click_lp=0.250,body=0.35,body_hz=140,body_dec=0.02,leather=0.15), 0.8)
+# defensive block: soft low wooden knock
+M7=[(190,0.7,0.025),(380,0.4,0.016)]
+save('defend_thud', wood(0.2,M7,click=0.3,click_lp=0.100,body=0.9,body_hz=100,body_dec=0.035,leather=0.15), 0.7)
