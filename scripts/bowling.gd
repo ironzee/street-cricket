@@ -74,6 +74,7 @@ func interactive() -> bool:
 	return (not m.auto_play) or bot or touch_test
 
 func start(tgt: int, k: String):
+	m.trace_ball("bowl-start-%s" % k)
 	if not m.ui.bowl_released.is_connected(bowl_release):
 		m.ui.bowl_released.connect(bowl_release)
 	kind = k
@@ -99,6 +100,14 @@ func start(tgt: int, k: String):
 		if saved.size() == field_home.size():
 			for i in range(saved.size()):
 				set_field_spot(i, saved[i])
+	if m.deject_tw and m.deject_tw.is_valid():
+		m.deject_tw.kill()
+	m.batter.position = Vector3(0.55, 0.0, 7.0)
+	m.batter.rotation = Vector3(0, PI, 0)
+	m.nonstriker.position = Vector3(-1.2, 0.0, -8.0)
+	m.nonstriker.rotation = Vector3(0, PI, 0)
+	if m.keeper:
+		m.keeper.position = m.keeper_home
 	m.nonstriker.visible = false
 	hide_bat_controls()
 	build_selector()
@@ -115,6 +124,7 @@ func begin_ball():
 	t = 0.0
 	ball_seq += 1
 	anim_reset()
+	m.trace_ball("bowl-ball-%d" % (r_balls + 1))
 	dir_v = 0.0
 	pow_v = 0.0
 	passed = false
@@ -568,6 +578,16 @@ func anim_reset():
 	m.Chars.play(m.batter, "idle")
 	m.bowler.position = Vector3(0, 0, -13.5)
 	m.arm_pivot.rotation = Vector3.ZERO
+	# the AI batter and keeper drift during a ball (swing follow-through, the
+	# _deject walk-off tween after a wicket); teleport them back to their marks
+	# at every ball start, like the batting innings does
+	if m.deject_tw and m.deject_tw.is_valid():
+		m.deject_tw.kill()
+	m.batter.position = Vector3(0.55, 0.0, 7.0)
+	m.batter.rotation = Vector3(0, PI, 0)
+	if m.keeper:
+		m.keeper.position = m.keeper_home
+		m.keeper.rotation = Vector3.ZERO
 	for i in range(min(m.fielders.size(), field_home.size())):
 		m.fielders[i].position = field_home[i]
 		m.fielders[i].rotation = Vector3.ZERO

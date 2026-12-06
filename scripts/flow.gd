@@ -335,12 +335,18 @@ func after_user_bowled(r, w, b):
 	chase_target = ai_first_runs + 1
 	info_title.text = "MONSOON STRIKERS %d/%d" % [ai_first_runs, ai_first_wkts]
 	info_body.text = "(%s)\nTARGET %d to win off %d balls" % [m.over_text(ai_first_balls), chase_target, m.TOTAL_BALLS]
-	if m.auto_play:
+	if m.auto_play and not m.flow_gap_test:
 		_on_info_go()
 		return
 	panel_info.visible = true
 	m.state = m.FLOWMENU
 	print("[flow] AI first innings %d/%d off %d, target %d" % [ai_first_runs, ai_first_wkts, ai_first_balls, chase_target])
+	if m.flow_gap_test:
+		await get_tree().create_timer(1.5).timeout
+		# mirror the skin's START BATTING button exactly (it hides the flow panel)
+		m.ui.goto("")
+		_on_info_go()
+		print("[flow] gap auto-continued via skin path")
 
 # simulated AI innings, standard ball-by-ball weights with steady aggression
 func sim_ai_innings() -> Array:

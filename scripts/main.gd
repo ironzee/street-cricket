@@ -150,6 +150,23 @@ var quit_at_result = false
 var shot_dir = ""
 var banner_test = false
 var six_test = false
+var trace_on = false
+var flow_gap_test = false
+
+# per-ball position/camera trace for the all-players-reset checks (--trace)
+func trace_ball(tag: String):
+	if not trace_on:
+		return
+	var names = ["BAT", "NS", "KEEP"]
+	var nodes = [batter, nonstriker, keeper]
+	var parts = []
+	for i in range(3):
+		var n = nodes[i]
+		parts.append("%s(%.1f,%.1f)" % [names[i], n.position.x, n.position.z] if n else names[i] + "(none)")
+	for j in range(fielders.size()):
+		var f = fielders[j]
+		parts.append("F%d(%.1f,%.1f)" % [j, f.position.x, f.position.z])
+	print("[trace] %s state=%d cam=(%.1f,%.1f,%.1f) fov=%d | %s" % [tag, state, cam.position.x, cam.position.y, cam.position.z, cam.fov, " ".join(parts)])
 var pose_test = ""
 var shot_times := []
 var shot_i = 0
@@ -251,6 +268,8 @@ func _ready():
 		elif a == "--quit-at-result": quit_at_result = true
 		elif a == "--banner": banner_test = true
 		elif a == "--six-test": six_test = true
+		elif a == "--trace": trace_on = true
+		elif a == "--flow-gap": flow_gap_test = true
 		elif a == "--perf": perf_test = true
 		elif a == "--bowled-test": bowled_test = true
 		elif a == "--catch-test": catch_test = true
@@ -1568,6 +1587,7 @@ func start_match():
 
 # ---- FLOW SECTION hooks: one innings of the user's batting starts here ----
 func begin_innings():
+	trace_ball("bat-innings-start")
 	cam_rig.reset()
 	meta.on_innings_start()
 	ex.reset_card()
@@ -1766,6 +1786,7 @@ func next_ball():
 		bat_tap_t = 0.8
 	Chars.play(batter, "idle")
 	reset_fielders()
+	trace_ball("bat-ball-%d" % (balls + 1))
 	ball.visible = false
 	ball_live = false
 	resolved = false

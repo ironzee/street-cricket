@@ -144,3 +144,12 @@ func reset():
 	slow_token += 1
 	Engine.time_scale = 1.0
 	hold_t = 0.0
+	# hard-snap to the batting view so a new innings never inherits a stale
+	# bowling camera, wherever the previous innings left things
+	was_bowling = false
+	pos = m.cam_base
+	look = m.BAT_LOOK
+	fov = m.BAT_FOV
+	m.cam.position = m.cam_base
+	m.cam.fov = m.BAT_FOV
+	m.cam.look_at(m.BAT_LOOK, Vector3.UP)
