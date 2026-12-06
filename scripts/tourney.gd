@@ -19,6 +19,7 @@ var body: Label
 var act_btn: Button
 var title_lbl: Label
 var pending_open = false
+var shown_opp = 0
 
 func setup(meta_node, main_node):
 	meta = meta_node
@@ -217,6 +218,7 @@ func _on_act():
 		start_new()
 		refresh()
 		return
+	shown_opp = current_opp()
 	panel.visible = false
 	m.ui.goto("")
 	m.flow._on_play_match()

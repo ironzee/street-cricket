@@ -1179,6 +1179,12 @@ func set_art(on: bool):
 		art_btn.text = "BACKDROP: ART" if on else "BACKDROP: 3D"
 		art_btn.queue_redraw()
 
+func opp_name() -> String:
+	var t = m.meta.tour if m.meta else null
+	if t and t.active and t.shown_opp > 0:
+		return t.TEAMS[t.shown_opp]
+	return "Midnight Kites"
+
 func goto(nm: String):
 	cur_screen = nm
 	for k in screens:
@@ -1213,7 +1219,7 @@ func build_title():
 	mk(st, tg, Vector2(796, 12), Vector2(44, 44))
 	var tb = mk_btn(st, "TOURNAMENT", "teal", "", Vector2(14, 404), Vector2(150, 34), 13)
 	tb.pressed.connect(func(): m.meta.tour.open())
-	var v = lab(st, "v1.1 build integration-39", 13, Color(1, 1, 1, 0.6))
+	var v = lab(st, "v1.1 build integration-40", 13, Color(1, 1, 1, 0.6))
 	v.position = Vector2(14, 446)
 	s.gui_input.connect(func(e):
 		if ((e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed)) and U.tap_ok("title_tap", 400):
@@ -1429,7 +1435,7 @@ func open_toss_screen():
 	toss_phase = "call"
 	toss_banner.text = "TOSS TIME"
 	toss_banner.queue_redraw()
-	toss_sub.text = "Sun Chasers vs Midnight Kites. Call it!"
+	toss_sub.text = "Sun Chasers vs %s. Call it!" % opp_name().capitalize()
 	toss_sub.queue_redraw()
 	toss_coin.spinning = true
 	toss_coin.speed = 0.6
@@ -1466,7 +1472,7 @@ func _toss_call(heads_called: bool):
 			toss_phase = "lost"
 			var ai_bats = m.rng.randf() < 0.5
 			m.flow.user_bats_first = not ai_bats
-			toss_banner.text = "MIDNIGHT KITES WON"
+			toss_banner.text = opp_name().to_upper() + " WON"
 			toss_sub.text = "They chose to %s first, so you %s first." % ["bat" if ai_bats else "bowl", "bowl" if ai_bats else "bat"]
 			_toss_buttons(["cont"])
 		toss_banner.queue_redraw()
@@ -1600,9 +1606,9 @@ func _process(delta):
 		goto("toss")
 	if fl.panel_info.visible:
 		fl.panel_info.visible = false
-		info_head.text = fl.info_title.text.replace("MONSOON STRIKERS", "MIDNIGHT KITES")
+		info_head.text = fl.info_title.text.replace("MONSOON STRIKERS", opp_name().to_upper())
 		info_head.queue_redraw()
-		info_body.text = fl.info_body.text.replace("MONSOON STRIKERS", "MIDNIGHT KITES")
+		info_body.text = fl.info_body.text.replace("MONSOON STRIKERS", opp_name().to_upper())
 		goto("info")
 	for l in [fl.target_lbl, fl.tip_lbl, fl.prac_lbl, fl.fh_lbl]:
 		if l != null:
@@ -1640,8 +1646,8 @@ func _process(delta):
 		var win = m.result_title.text.begins_with("VICT")
 		result_brush.fill = PURPLE if win else Color(0.62, 0.20, 0.12)
 		result_brush.queue_redraw()
-	m.result_lines.text = m.result_lines.text.replace("Monsoon Strikers", "Midnight Kites")
-	m.pause_score.text = m.pause_score.text.replace("Monsoon Strikers", "Midnight Kites")
+	m.result_lines.text = m.result_lines.text.replace("Monsoon Strikers", opp_name().capitalize())
+	m.pause_score.text = m.pause_score.text.replace("Monsoon Strikers", opp_name().capitalize())
 	# practice tutorial overlay driven by the real flow logic
 	var prac = (fl.mode == "practice" and show_hud) or preview == "tutorial"
 	if prac:
