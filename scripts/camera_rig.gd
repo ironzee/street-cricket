@@ -73,6 +73,16 @@ func update(dt: float, shake: Vector3) -> bool:
 		pos = m.cam_base
 		look = m.BAT_LOOK
 		fov = m.BAT_FOV
+	if m.state == m.TITLE or m.state == m.FLOWMENU:
+		# photo-style intro: slow sweep across the skyline that settles on the roof
+		var k = clamp(m.elapsed / 13.0, 0.0, 1.0)
+		k = k * k * (3.0 - 2.0 * k)
+		pos = Vector3(-24.0, 10.5, 26.0).lerp(m.cam_base, k)
+		look = Vector3(-34.0, 11.0, -34.0).lerp(m.BAT_LOOK, k)
+		m.cam.position = pos + shake
+		m.cam.fov = lerp(56.0, m.BAT_FOV, k)
+		m.cam.look_at(look, Vector3.UP)
+		return true
 	if cine_t > 0.0:
 		cine_t -= dt / maxf(Engine.time_scale, 0.1)
 		pos = pos.lerp(cine_pos, _damp(6.0, dt))
