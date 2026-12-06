@@ -468,6 +468,10 @@ func ball_result():
 			txt = "SIX"
 			col = m.COL.gold
 			m.sfx("cheer", -8.0)
+			if m.flow.street_rules:
+				txt = "SIX AND OUT!"
+				col = m.COL.red
+				r_wkts += 1
 		"bowled":
 			txt = "BOWLED!"
 			col = m.COL.red

@@ -653,6 +653,7 @@ var toss_btns := {}
 var toss_called_heads = true
 var toss_phase = "call"
 var over_pill: Pill
+var rules_pill: Pill
 
 var score_pill: Control
 var score_sym: Label
@@ -1210,7 +1211,7 @@ func build_title():
 	tg.icon = "gear"
 	tg.pressed.connect(func(): m.meta.toggle_panel())
 	mk(st, tg, Vector2(796, 12), Vector2(44, 44))
-	var v = lab(st, "v1.1 build integration-36", 13, Color(1, 1, 1, 0.6))
+	var v = lab(st, "v1.1 build integration-37", 13, Color(1, 1, 1, 0.6))
 	v.position = Vector2(14, 446)
 	s.gui_input.connect(func(e):
 		if ((e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed)) and U.tap_ok("title_tap", 400):
@@ -1258,15 +1259,16 @@ func build_lobby():
 	mk_pill(st, "MIDNIGHT LIGHTS", Vector2(364, 100), Vector2(124, 24), CREAM, 11, TEAL_D, CREAM_D).head = true
 	var v = Venue.new()
 	mk(st, v, Vector2(364, 128), Vector2(124, 120))
-	m.flow.overs_i = 2
-	over_pill = mk_pill(st, "3 OVERS", Vector2(372, 256), Vector2(108, 28), CREAM, 16, Color(0.35, 0.22, 0.05), Color(0.82, 0.62, 0.30))
+	if not m.flow.overs_forced:
+		m.flow.overs_i = 2
+	over_pill = mk_pill(st, "%d OVERS" % m.flow.OVERS_CHOICES[m.flow.overs_i], Vector2(372, 256), Vector2(108, 28), CREAM, 16, Color(0.35, 0.22, 0.05), Color(0.82, 0.62, 0.30))
 	wk_pill = mk_pill(st, "%d WICKETS" % m.flow.wkts, Vector2(372, 290), Vector2(108, 26), CREAM, 13, Color(0.35, 0.22, 0.05), Color(0.82, 0.62, 0.30))
 	var wc = Control.new()
 	wc.mouse_filter = Control.MOUSE_FILTER_STOP
 	mk(st, wc, Vector2(364, 286), Vector2(124, 34))
 	wc.gui_input.connect(func(e):
 		if ((e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed)) and U.tap_ok("wk_pill", 300):
-			m.flow.wkts = m.flow.wkts % 5 + 1
+			m.flow.wkts = m.flow.wkts % m.flow.MAX_WICKETS + 1
 			m.sfx("tap", -12.0)
 			wk_pill.text = "%d WICKET%s" % [m.flow.wkts, "" if m.flow.wkts == 1 else "S"]
 			wk_pill.queue_redraw())
@@ -1279,6 +1281,18 @@ func build_lobby():
 			m.sfx("tap", -12.0)
 			over_pill.text = "%d OVER%s" % [m.flow.OVERS_CHOICES[m.flow.overs_i], "" if m.flow.OVERS_CHOICES[m.flow.overs_i] == 1 else "S"]
 			over_pill.queue_redraw())
+	# street rules toggle (rules in flow.gd: street_rules)
+	rules_pill = mk_pill(st, "STREET RULES: " + ("ON" if m.flow.street_rules else "OFF"), Vector2(327, 404), Vector2(200, 34), Color(0.98, 0.78, 0.30) if m.flow.street_rules else CREAM, 15, Color(0.35, 0.22, 0.05), Color(0.82, 0.62, 0.30))
+	var rc = Control.new()
+	rc.mouse_filter = Control.MOUSE_FILTER_STOP
+	mk(st, rc, Vector2(327, 404), Vector2(200, 34))
+	rc.gui_input.connect(func(e):
+		if ((e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed)) and U.tap_ok("rules_pill", 300):
+			m.flow.street_rules = not m.flow.street_rules
+			m.sfx("tap", -12.0)
+			rules_pill.text = "STREET RULES: " + ("ON" if m.flow.street_rules else "OFF")
+			rules_pill.bg = Color(0.98, 0.78, 0.30) if m.flow.street_rules else CREAM
+			rules_pill.queue_redraw())
 	var inv = mk_btn(st, "INVITE FRIENDS", "cream", "people", Vector2(140, 334), Vector2(280, 52), 20)
 	var rdy = mk_btn(st, "READY", "orange", "check", Vector2(448, 330), Vector2(270, 58), 26)
 	rdy.pressed.connect(func(): goto("finding"))
