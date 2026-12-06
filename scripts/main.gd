@@ -76,6 +76,9 @@ var clouds: Array = []
 var cloths: Array = []
 var pigeons: Array = []
 var ghosts: Array = []
+var ghost_cap := 24
+var low_fps_t := 0.0
+var quality_dropped := false
 var confetti: Array = []
 
 var hud_score: Label
@@ -1747,6 +1750,7 @@ func deliver():
 	ball.visible = true
 	ball_live = true
 	state = FLIGHT
+	release_flash(ball_pos)
 	show_timing("%s  %d km/h  %s" % [dd.label, int(dd.kmh), ph.LENGTH_NAMES[dd.length]])
 	print("[ball %d] line_x=%.2f len_z=%.1f tp=%.2f stump_bound=%s type=%s kmh=%d len=%s ws=%s sa=%.2f res=%s" % [balls + 1, x_t, z_t, T, str(stump_bound), dd.type, int(dd.kmh), dd.length, str(will_swing), swing_age, str(resolved)])
 
@@ -2173,6 +2177,20 @@ func finish_user_chase():
 		get_tree().quit()
 
 func _process(delta):
+	if not quality_dropped:
+		if Engine.get_frames_per_second() < 40.0:
+			low_fps_t += delta
+			if low_fps_t > 3.0:
+				quality_dropped = true
+				ghost_cap = 8
+				if skyfx and is_instance_valid(skyfx):
+					for b in skyfx.birds:
+						b.visible = false
+					for k in skyfx.kites:
+						k.visible = false
+				print("[perf] fps low, quality step: fewer particles, no birds/kites")
+		else:
+			low_fps_t = 0.0
 	elapsed += delta
 	_flicker(delta)
 	if pose_test != "" and state == TITLE and elapsed > 0.4:
@@ -2553,13 +2571,22 @@ func reset_fielders():
 			fielders[i].rotate_y(PI)
 
 func spawn_ghost(p: Vector3):
-	if ghosts.size() >= 24:
+	if ghosts.size() >= ghost_cap:
 		var old = ghosts.pop_front()
 		if is_instance_valid(old):
 			old.queue_free()
 	var g = add_sphere(self, 0.13, p, COL.gold, true)
 	g.material_override = mat(COL.gold, true, true, 0.5)
 	ghosts.append(g)
+
+
+func release_flash(p: Vector3):
+	var f = add_sphere(self, 0.16, p, Color(1.0, 0.95, 0.7), true)
+	f.material_override = mat(Color(1.0, 0.95, 0.7), true, true, 0.85)
+	ghosts.append(f)
+	var f2 = add_sphere(self, 0.30, p, Color(1.0, 0.9, 0.55), true)
+	f2.material_override = mat(Color(1.0, 0.9, 0.55), true, true, 0.35)
+	ghosts.append(f2)
 
 func dust_puff(p: Vector3):
 	var g = add_sphere(self, 0.18, p, COL.cream)
@@ -2916,6 +2943,18 @@ func _cat_wander():
 	tw.tween_callback(_cat_wander)
 
 func build_night_props():
+	# wall lamps on the shed, pergola and bulkhead - warm halos for the night roof
+	var lamp_spots = [
+		Vector3(-18.5, 2.2, -16.6), Vector3(-15.5, 2.3, 1.6), Vector3(-15.5, 2.3, -3.6), Vector3(20.2, 2.0, -8.0),
+	]
+	for lp in lamp_spots:
+		add_box(self, Vector3(0.16, 0.10, 0.12), lp, Color(0.25, 0.22, 0.20))
+		var lb = add_sphere(self, 0.09, lp + Vector3(0, -0.12, 0), Color(1.0, 0.85, 0.55), true)
+		lb.material_override = glow_mat(Color(1.0, 0.85, 0.55))
+		night_nodes.append(lb)
+		var halo = add_sphere(self, 0.34, lp + Vector3(0, -0.12, 0), Color(1.0, 0.82, 0.45), true)
+		halo.material_override = mat(Color(1.0, 0.82, 0.45), true, true, 0.22)
+		night_nodes.append(halo)
 	var glow = Color(1.0, 0.85, 0.5)
 	var lantern_cols = [Color(1.0, 0.85, 0.45), Color(1.0, 0.6, 0.35), Color(1.0, 0.92, 0.7)]
 	for i in range(34):
