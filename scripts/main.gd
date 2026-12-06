@@ -81,6 +81,7 @@ var cloths: Array = []
 var pigeons: Array = []
 var ghosts: Array = []
 var ghost_cap := 24
+var quality := 2
 var bat_tap_t := 0.0
 var low_fps_t := 0.0
 var quality_dropped := false
@@ -2201,19 +2202,27 @@ func finish_user_chase():
 		await get_tree().create_timer(0.5).timeout
 		get_tree().quit()
 
+func apply_quality(q: int):
+	quality = clamp(q, 0, 2)
+	ghost_cap = 24 if quality == 2 else (12 if quality == 1 else 8)
+	if skyfx and is_instance_valid(skyfx):
+		for b in skyfx.birds:
+			b.visible = quality == 2
+		for k in skyfx.kites:
+			k.visible = quality >= 1
+	for i in range(rain_nodes.size()):
+		var st = rain_nodes[i]
+		if is_instance_valid(st):
+			st.visible = rain_on and (quality == 2 or (quality == 1 and i % 2 == 0) or (quality == 0 and i % 3 == 0))
+	print("[perf] quality set to %d" % quality)
+
 func _process(delta):
 	if not quality_dropped:
 		if Engine.get_frames_per_second() < 40.0:
 			low_fps_t += delta
 			if low_fps_t > 3.0:
 				quality_dropped = true
-				ghost_cap = 8
-				if skyfx and is_instance_valid(skyfx):
-					for b in skyfx.birds:
-						b.visible = false
-					for k in skyfx.kites:
-						k.visible = false
-				print("[perf] fps low, quality step: fewer particles, no birds/kites")
+				apply_quality(quality - 1)
 		else:
 			low_fps_t = 0.0
 	elapsed += delta
@@ -2660,6 +2669,7 @@ func dust_puff(p: Vector3):
 	ghosts.append(g)
 
 func spawn_confetti(origin: Vector3, n: int):
+	n = max(1, int(n * (1.0 if quality == 2 else (0.65 if quality == 1 else 0.35))))
 	var cols = [COL.gold, COL.teal, COL.rust, COL.cream, COL.plum]
 	for i in range(n):
 		var cf = add_box(self, Vector3(0.12, 0.02, 0.18), origin + Vector3(rng.randf_range(-2.5, 2.5), rng.randf_range(0, 2.5), rng.randf_range(-2.5, 2.5)), cols[i % cols.size()], true)
@@ -3142,10 +3152,9 @@ func set_time_of_day(tod: String):
 
 func set_team_kits(bat: String, field: String):
 	rain_on = bat == "monsoon" or field == "monsoon"
-	for st in rain_nodes:
-		st.visible = rain_on
 	if wet_shine:
 		wet_shine.visible = rain_on
+	apply_quality(quality)
 	bat_team = bat
 	field_team = field
 	for k in [batter, nonstriker]:

@@ -1004,11 +1004,30 @@ func set_lefty(v: bool):
 	cfg.set_value("ui", "lefty", lefty)
 	cfg.save("user://rooftop.cfg")
 
+var quality_btn: Btn
+const QUALITY_NAMES = ["LOW", "MED", "HIGH"]
+func cycle_quality():
+	var q = (m.quality + 2) % 3
+	m.apply_quality(q)
+	var cfg = ConfigFile.new()
+	cfg.load("user://rooftop.cfg")
+	cfg.set_value("ui", "quality", q)
+	cfg.save("user://rooftop.cfg")
+	sync_quality_btn()
+
+func sync_quality_btn():
+	if quality_btn and m:
+		quality_btn.text = "QUALITY: " + QUALITY_NAMES[clamp(m.quality, 0, 2)]
+
 func load_lefty():
 	var cfg = ConfigFile.new()
 	cfg.load("user://rooftop.cfg")
 	if cfg.get_value("ui", "lefty", false):
 		set_lefty(true)
+	var q = int(cfg.get_value("ui", "quality", 2))
+	if q != 2:
+		m.apply_quality(q)
+	sync_quality_btn()
 
 func build_tutorial():
 	tut_group = Control.new()
@@ -1184,7 +1203,7 @@ func build_title():
 	tg.icon = "gear"
 	tg.pressed.connect(func(): m.meta.toggle_panel())
 	mk(st, tg, Vector2(796, 12), Vector2(44, 44))
-	var v = lab(st, "v1.1 build integration-22", 13, Color(1, 1, 1, 0.6))
+	var v = lab(st, "v1.1 build integration-23", 13, Color(1, 1, 1, 0.6))
 	v.position = Vector2(14, 446)
 	s.gui_input.connect(func(e):
 		if ((e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed)) and U.tap_ok("title_tap", 400):
@@ -1533,6 +1552,9 @@ func build_result_pause():
 	lefty_btn.pressed.connect(func(): set_lefty(not lefty))
 	if lefty:
 		lefty_btn.text = "LEFTY: ON"
+	quality_btn = mk_btn(st2, "QUALITY: HIGH", "teal_d", "", Vector2(307, 414), Vector2(240, 54), 20)
+	quality_btn.pressed.connect(func(): cycle_quality())
+	sync_quality_btn()
 	var pg = RoundBtn.new()
 	pg.icon = "gear"
 	pg.pressed.connect(func(): m.meta.toggle_panel())
