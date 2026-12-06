@@ -271,7 +271,7 @@ func resolve_shot(ctx: Dictionary) -> Dictionary:
 	var err: float = ctx.err
 	var h: float = ctx.ball_pos.y
 	var bx: float = ctx.ball_pos.x
-	var name = choose_shot(ctx.aim, ctx.loft, ctx.tapped, d, h)
+	var name = ctx.force if ctx.get("force", "") != "" else choose_shot(ctx.aim, ctx.loft, ctx.tapped, d, h)
 	var spec = SHOTS[name]
 	# timing: smooth bell, scaled by the level window; perfect inside ~0.08 s
 	var sigma = 0.11 * ctx.window
@@ -311,6 +311,9 @@ func resolve_shot(ctx: Dictionary) -> Dictionary:
 	var p_edge = clamp((0.6 - Q) * 0.75 * spec.risk, 0.0, 0.55)
 	if d.moves > 0.5:
 		p_edge *= 1.25
+	var forced = ctx.get("force", "") != ""
+	if forced:
+		p_edge *= 0.2   # a deliberate block rarely finds the edge
 	var r2 = rng.randf()
 	if r2 < p_edge:
 		res.type = "edge"
@@ -346,6 +349,8 @@ func resolve_shot(ctx: Dictionary) -> Dictionary:
 		vel.y = 0.5 + spec.lift * (1.0 + 3.8 * (1.0 - Q)) * rng.randf_range(0.6, 1.2)
 		if name == "DEFENCE":
 			vel.y = 0.3
+		if forced:
+			vel.y = -2.5   # dead bat: the ball drops at the feet, no catch
 	res.vel = vel
 	if not res.has("label"):
 		res.label = ""
