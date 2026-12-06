@@ -12,6 +12,7 @@ var music_vol = 0.5
 var stats = {"matches": 0, "wins": 0, "streak": 0, "best_streak": 0, "best_score": 0, "total_runs": 0, "sixes": 0, "fours": 0, "super_wins": 0, "xp": 0, "daily_best": 0, "daily_date": "", "daily_plays": 0}
 var unlocked: Array = []
 var tour: Node = null
+var history: Array = []
 
 var layer: CanvasLayer
 var root: Control
@@ -85,6 +86,7 @@ func load_all():
 		for k in stats.keys():
 			stats[k] = cfg.get_value("stats", k, stats[k])
 		unlocked = cfg.get_value("ach", "unlocked", [])
+		history = cfg.get_value("ach", "history", [])
 		print("[meta] loaded stats %s unlocked=%d" % [str(stats), unlocked.size()])
 		m.ex.set_difficulty(cfg.get_value("settings", "level", "NORMAL")) if m.ex else null
 		tod_mode = cfg.get_value("settings", "tod", "auto")
@@ -102,6 +104,7 @@ func save_all():
 	for k in stats.keys():
 		cfg.set_value("stats", k, stats[k])
 	cfg.set_value("ach", "unlocked", unlocked)
+	cfg.set_value("ach", "history", history)
 	cfg.save(PATH)
 
 # ---------- audio ----------
@@ -417,6 +420,11 @@ func on_match_end(win: bool, tie: bool, super_win := false):
 		var ub = m.TOTAL_BALLS if m.wickets >= m.TOTAL_WICKETS else m.balls
 		if ow >= m.TOTAL_WICKETS: ob = m.TOTAL_BALLS
 		tour.record(win, m.runs, ub, orr, ob, so)
+	if m.flow.mode != "practice":
+		var hr = m.flow.ai_first_runs if m.flow.chasing else m.ai_runs
+		history.append("%s %d - %d%s" % ["TIE" if tie else ("WIN" if win else "LOSS"), m.runs, hr, " (SO)" if m.flow.super_over else ""])
+		if history.size() > 8:
+			history.pop_front()
 	stats.matches += 1
 	stats.total_runs += m.runs
 	stats.sixes += m.st_sixes
