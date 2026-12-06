@@ -11,6 +11,7 @@ var sfx_vol = 1.0
 var music_vol = 0.5
 var stats = {"matches": 0, "wins": 0, "streak": 0, "best_streak": 0, "best_score": 0, "total_runs": 0, "sixes": 0, "fours": 0, "super_wins": 0, "xp": 0, "daily_best": 0, "daily_date": "", "daily_plays": 0}
 var unlocked: Array = []
+var tour: Node = null
 
 var layer: CanvasLayer
 var root: Control
@@ -57,6 +58,9 @@ func setup(main_node):
 	_build_gear()
 	_build_panel()
 	_build_toast()
+	tour = load("res://scripts/tourney.gd").new()
+	add_child(tour)
+	tour.setup(self, m)
 	ambient = AudioStreamPlayer.new()
 	var st: AudioStreamWAV = m.SFX["ambient"].duplicate()
 	st.loop_mode = AudioStreamWAV.LOOP_FORWARD
@@ -405,6 +409,14 @@ func on_match_end(win: bool, tie: bool, super_win := false):
 		if m.runs > stats.daily_best:
 			stats.daily_best = m.runs
 			show_toast("DAILY BEST: %d" % m.runs)
+	if tour and tour.active and tour.round_i < 4 and m.flow.mode != "practice":
+		var so = m.flow.super_over
+		var orr = m.flow.ai_first_runs if m.flow.chasing else m.ai_runs
+		var ob = m.flow.ai_first_balls if m.flow.chasing else m.ai_balls
+		var ow = m.flow.ai_first_wkts if m.flow.chasing else m.ai_wickets
+		var ub = m.TOTAL_BALLS if m.wickets >= m.TOTAL_WICKETS else m.balls
+		if ow >= m.TOTAL_WICKETS: ob = m.TOTAL_BALLS
+		tour.record(win, m.runs, ub, orr, ob, so)
 	stats.matches += 1
 	stats.total_runs += m.runs
 	stats.sixes += m.st_sixes
