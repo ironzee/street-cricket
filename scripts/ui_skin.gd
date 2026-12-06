@@ -665,6 +665,8 @@ var timing: TimingBar
 var pause_btn: RoundBtn
 var bat_btn: BatBtn
 var stick: Stick
+var lefty := false
+var lefty_btn: Btn
 var banner: Brush
 var banner_tw: Tween
 var tut_group: Control
@@ -977,6 +979,36 @@ func build_hud():
 	banner.pivot_offset = Vector2(165, 44)
 	build_tutorial()
 	build_bowl()
+	load_lefty()
+
+func set_lefty(v: bool):
+	lefty = v
+	if stick == null or bat_btn == null:
+		return
+	stick.get_parent().remove_child(stick)
+	bat_btn.get_parent().remove_child(bat_btn)
+	if lefty:
+		hud_r.add_child(stick)
+		stick.position = Vector2(150 - 84 - 14, 150 - 84 - 14)
+		hud_l.add_child(bat_btn)
+		bat_btn.position = Vector2(14, 150 - 84 - 14)
+	else:
+		hud_l.add_child(stick)
+		stick.position = Vector2(14, 150 - 84 - 14)
+		hud_r.add_child(bat_btn)
+		bat_btn.position = Vector2(150 - 84 - 14, 150 - 84 - 14)
+	if lefty_btn:
+		lefty_btn.text = "LEFTY: ON" if lefty else "LEFTY: OFF"
+	var cfg = ConfigFile.new()
+	cfg.load("user://rooftop.cfg")
+	cfg.set_value("ui", "lefty", lefty)
+	cfg.save("user://rooftop.cfg")
+
+func load_lefty():
+	var cfg = ConfigFile.new()
+	cfg.load("user://rooftop.cfg")
+	if cfg.get_value("ui", "lefty", false):
+		set_lefty(true)
 
 func build_tutorial():
 	tut_group = Control.new()
@@ -1152,7 +1184,7 @@ func build_title():
 	tg.icon = "gear"
 	tg.pressed.connect(func(): m.meta.toggle_panel())
 	mk(st, tg, Vector2(796, 12), Vector2(44, 44))
-	var v = lab(st, "v1.1 build integration-18", 13, Color(1, 1, 1, 0.6))
+	var v = lab(st, "v1.1 build integration-22", 13, Color(1, 1, 1, 0.6))
 	v.position = Vector2(14, 446)
 	s.gui_input.connect(func(e):
 		if ((e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed)) and U.tap_ok("title_tap", 400):
@@ -1482,7 +1514,7 @@ func build_result_pause():
 	st2.offset_bottom = 240
 	ps.add_child(st2)
 	var pn2 = Panel2.new()
-	mk(st2, pn2, Vector2(277, 90), Vector2(300, 310))
+	mk(st2, pn2, Vector2(277, 90), Vector2(300, 378))
 	mk_brush(st2, "PAUSED", Vector2(292, 60), Vector2(270, 66), 36, TEAL_D)
 	m.pause_score = lab(st2, "", 17, Color(0.14, 0.2, 0.22), false)
 	m.pause_score.position = Vector2(287, 150)
@@ -1497,6 +1529,10 @@ func build_result_pause():
 		m.sfx("tap", -10.0)
 		m.flow.hide_hud()
 		m.flow.open_setup())
+	lefty_btn = mk_btn(st2, "LEFTY: OFF", "teal_d", "", Vector2(307, 350), Vector2(240, 54), 20)
+	lefty_btn.pressed.connect(func(): set_lefty(not lefty))
+	if lefty:
+		lefty_btn.text = "LEFTY: ON"
 	var pg = RoundBtn.new()
 	pg.icon = "gear"
 	pg.pressed.connect(func(): m.meta.toggle_panel())

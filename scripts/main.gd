@@ -73,6 +73,9 @@ var keeper: Node3D
 var fielders: Array = []
 var ball: MeshInstance3D
 var ball_shadow: MeshInstance3D
+var rain_nodes: Array = []
+var rain_on := false
+var wet_shine: MeshInstance3D = null
 var clouds: Array = []
 var cloths: Array = []
 var pigeons: Array = []
@@ -533,7 +536,19 @@ func build_world():
 	ball_shadow.scale = Vector3(1, 0.06, 1)
 	ball_shadow.material_override = mat(Color(0, 0, 0), false, true, 0.3)
 	ball.visible = false
+	build_rain()
 	build_scene_looks()
+
+func build_rain():
+	wet_shine = add_box(self, Vector3(46, 0.01, 38), Vector3(0, 0.015, -6), Color(0.62, 0.76, 0.92))
+	wet_shine.material_override = mat(Color(0.62, 0.76, 0.92), false, false, 0.14)
+	wet_shine.visible = false
+	for i in range(42):
+		var st = add_box(self, Vector3(0.035, 0.8, 0.035), Vector3(rng.randf_range(-24, 24), rng.randf_range(0, 12), rng.randf_range(-26, 12)), Color(0.62, 0.72, 0.95))
+		st.rotation_degrees.z = 14.0
+		st.material_override = mat(Color(0.62, 0.72, 0.95), false, true, 0.65)
+		st.visible = false
+		rain_nodes.append(st)
 
 func build_palms():
 	for p in [Vector3(-16, 0, -12), Vector3(17, 0, -9), Vector3(-18, 0, 2), Vector3(19, 0, 6), Vector3(23, 0, -19)]:
@@ -2360,6 +2375,16 @@ func _process(delta):
 		var bh = clamp(ball_pos.y, 0.0, 12.0)
 		var bsc = lerp(1.0, 0.35, bh / 12.0)
 		ball_shadow.scale = Vector3(bsc, 0.06, bsc)
+	if rain_on:
+		for st in rain_nodes:
+			if not is_instance_valid(st):
+				continue
+			st.position.y -= d * 15.0
+			st.position.x += d * 3.5
+			if st.position.y < 0.0:
+				st.position.y = 12.0
+				st.position.x = rng.randf_range(-24, 24)
+				st.position.z = rng.randf_range(-26, 12)
 	for i in range(confetti.size() - 1, -1, -1):
 		var cf = confetti[i]
 		if not is_instance_valid(cf):
@@ -3116,6 +3141,11 @@ func set_time_of_day(tod: String):
 			cm.albedo_color = Color(p["cloud"].r, p["cloud"].g, p["cloud"].b, p["cloud_a"])
 
 func set_team_kits(bat: String, field: String):
+	rain_on = bat == "monsoon" or field == "monsoon"
+	for st in rain_nodes:
+		st.visible = rain_on
+	if wet_shine:
+		wet_shine.visible = rain_on
 	bat_team = bat
 	field_team = field
 	for k in [batter, nonstriker]:
