@@ -2121,6 +2121,9 @@ func contact():
 	elif res.label != "":
 		label_txt = res.label
 	release_flash(ball_pos)
+	var fit_txt = "RIGHT SHOT" if res.fit > 0.7 else ("RISKY SHOT" if res.fit > 0.4 else "WRONG SHOT")
+	if shot_kind != "defend":
+		label_txt += "  |  " + fit_txt
 	show_timing(shot_name + "  " + label_txt)
 	if shot_contact_dir != "":
 		contact_shots()
@@ -2556,9 +2559,16 @@ func _process(delta):
 			low_fps_t = 0.0
 	elapsed += delta
 	_flicker(delta)
+	if pose_test == "loop" and state != TITLE and fmod(elapsed, 2.0) < 0.03:
+		for i in range(8):
+			var kk = i / 7.0
+			_trail_dot(lerp(-55.0, 105.0, kk), lerp(30.0, -10.0, kk), kk, 8.0)
+	if pose_test == "loop" and state != TITLE and fmod(elapsed, 1.0) < 0.03 and swing_age > 0.9:
+		shot_kind = "cover_drive"
+		swing_age = 0.0
 	if pose_test != "" and state == TITLE and elapsed > 0.4:
 		start_match()
-	if pose_test != "" and elapsed > 1.0 and swing_age >= 1.0 and elapsed < 1.2:
+	if pose_test != "" and pose_test != "loop" and elapsed > 1.0 and swing_age >= 1.0 and elapsed < 1.2:
 		shot_kind = pose_test
 		swing_age = 0.0
 	if swipe_test != "" and state == FLIGHT and ball_live and ball_pos.z > 3.6 and not resolved and swing_age > 0.45 and not swipe_test_done:
@@ -2802,6 +2812,31 @@ func pick_shot_kind(use_name := false) -> String:
 		return "cut"
 	return "drive"
 
+var trail_mat: StandardMaterial3D = null
+func _trail_dot(ay: float, az: float, st: float, life := 0.22):
+	if batter == null:
+		return
+	if trail_mat == null:
+		trail_mat = StandardMaterial3D.new()
+		trail_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		trail_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		trail_mat.albedo_color = Color(1.0, 0.95, 0.65, 0.75)
+	var a = deg_to_rad(ay)
+	var loc = Vector3(0.30 + 1.35 * sin(a), 1.25 + 0.35 * sin(deg_to_rad(az)), -0.15 - 1.35 * cos(a))
+	var mi = MeshInstance3D.new()
+	var sph = SphereMesh.new()
+	sph.radius = 0.13
+	sph.height = 0.26
+	mi.mesh = sph
+	mi.material_override = trail_mat.duplicate()
+	add_child(mi)
+	mi.global_position = batter.to_global(loc)
+	var tw = create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(mi, "scale", Vector3(0.2, 0.2, 0.2), life)
+	tw.tween_property(mi.material_override, "albedo_color:a", 0.0, life)
+	tw.chain().tween_callback(mi.queue_free)
+
 func update_batter_pose(d: float):
 	if batter and meta != null:
 		batter.scale.x = -1.0 if meta.lefty else 1.0
@@ -2822,6 +2857,8 @@ func update_batter_pose(d: float):
 	var k = st * (1.0 - back)
 	bat_pivot.rotation_degrees.y = lerp(-55.0, p["y"], k)
 	bat_pivot.rotation_degrees.z = lerp(30.0, p["z"], k)
+	if k > 0.06 and back <= 0.0 and swing_age < 0.5 and not fast:
+		_trail_dot(bat_pivot.rotation_degrees.y, bat_pivot.rotation_degrees.z, st)
 	if batter:
 		batter.rotation_degrees.y = 180.0 + p["body_yaw"] * k
 		batter.rotation_degrees.x = p["lean"] * k
