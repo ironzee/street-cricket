@@ -321,6 +321,8 @@ func _apply_limits():
 
 func launch_match():
 	super_over = false
+	if m.meta and m.meta.daily_on:
+		m.rng.seed = m.meta.daily_seed()
 	m.arc_reset()
 	_apply_limits()
 	chasing = false

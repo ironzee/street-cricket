@@ -9,7 +9,7 @@ const PATH = "user://rooftopxi.cfg"
 var cfg := ConfigFile.new()
 var sfx_vol = 1.0
 var music_vol = 0.5
-var stats = {"matches": 0, "wins": 0, "streak": 0, "best_streak": 0, "best_score": 0, "total_runs": 0, "sixes": 0, "fours": 0, "super_wins": 0}
+var stats = {"matches": 0, "wins": 0, "streak": 0, "best_streak": 0, "best_score": 0, "total_runs": 0, "sixes": 0, "fours": 0, "super_wins": 0, "xp": 0, "daily_best": 0, "daily_date": "", "daily_plays": 0}
 var unlocked: Array = []
 
 var layer: CanvasLayer
@@ -45,6 +45,8 @@ func setup(main_node):
 	m = main_node
 	U.load_fonts()
 	load_all()
+	if "--daily" in OS.get_cmdline_user_args():
+		daily_on = true
 	layer = CanvasLayer.new()
 	layer.layer = 9
 	add_child(layer)
@@ -82,6 +84,7 @@ func load_all():
 		print("[meta] loaded stats %s unlocked=%d" % [str(stats), unlocked.size()])
 		m.ex.set_difficulty(cfg.get_value("settings", "level", "NORMAL")) if m.ex else null
 		tod_mode = cfg.get_value("settings", "tod", "auto")
+		daily_on = cfg.get_value("settings", "daily", false)
 		weather_mode = cfg.get_value("settings", "weather", "auto")
 		call_deferred("_apply_modes")
 
@@ -90,6 +93,7 @@ func save_all():
 	cfg.set_value("settings", "music", music_vol)
 	cfg.set_value("settings", "level", m.ex.DIFFS[m.ex.diff_i] if m.ex else "NORMAL")
 	cfg.set_value("settings", "tod", tod_mode)
+	cfg.set_value("settings", "daily", daily_on)
 	cfg.set_value("settings", "weather", weather_mode)
 	for k in stats.keys():
 		cfg.set_value("stats", k, stats[k])
@@ -119,6 +123,8 @@ var tod_mode := "auto"      # auto, day, sunset, night
 var weather_mode := "auto"  # auto (team-based), clear, rain
 var session_tod := "sunset"
 var tod_btn: Button = null
+var daily_btn: Button = null
+var daily_on = false
 var wx_btn: Button = null
 
 # ---------- settings UI ----------
@@ -173,7 +179,7 @@ func _build_panel():
 	sb.set_border_width_all(5)
 	box.add_theme_stylebox_override("panel", sb)
 	box.position = Vector2(207, 40)
-	box.size = Vector2(440, 400)
+	box.size = Vector2(440, 490)
 	panel.add_child(box)
 	var t = _lab("SETTINGS", 30, Color(0.06, 0.27, 0.29), box, true)
 	t.position = Vector2(0, 8)
@@ -198,11 +204,13 @@ func _build_panel():
 	row += 52
 	tod_btn = _btn(box, "", 16, Vector2(40, row), Vector2(170, 40), func(): _cycle_tod(), Color(0.16, 0.28, 0.52))
 	wx_btn = _btn(box, "", 16, Vector2(230, row), Vector2(170, 40), func(): _cycle_wx(), Color(0.20, 0.42, 0.50))
+	row += 52
+	daily_btn = _btn(box, "", 16, Vector2(100, row), Vector2(240, 40), func(): _toggle_daily(), Color(0.80, 0.36, 0.10))
 	lbl_stats = _lab("", 15, Color(0.06, 0.27, 0.29), box)
 	lbl_stats.position = Vector2(20, row + 50)
-	lbl_stats.size = Vector2(400, 76)
+	lbl_stats.size = Vector2(400, 100)
 	lbl_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_btn(box, "CLOSE", 20, Vector2(150, 346), Vector2(140, 40), toggle_panel, Color(0.95, 0.48, 0.09))
+	_btn(box, "CLOSE", 20, Vector2(150, 436), Vector2(140, 40), toggle_panel, Color(0.95, 0.48, 0.09))
 
 func toggle_panel():
 	m.sfx("tap", -12.0)
@@ -222,6 +230,27 @@ func _vol(which: String, d: float):
 	apply_volumes()
 	m.sfx("tap", -8.0)
 	refresh_panel()
+
+# DAILY CHALLENGE: one seed per calendar day for everyone, so the same deliveries come up for all players
+func daily_key() -> String:
+	var d = Time.get_date_dict_from_system()
+	return "%04d-%02d-%02d" % [d.year, d.month, d.day]
+
+func daily_seed() -> int:
+	return hash("rooftopxi-" + daily_key()) & 0x7fffffff
+
+func _toggle_daily():
+	daily_on = not daily_on
+	m.sfx("tap", -12.0)
+	refresh_panel()
+
+# XP and levels: 1 level per rising step, shown in settings and as a toast on level-up
+func level_of(xp: int) -> int:
+	return 1 + int(sqrt(float(xp) / 40.0))
+
+func xp_to_next() -> int:
+	var lv = level_of(stats.xp)
+	return lv * lv * 40 - stats.xp
 
 func _cycle_level():
 	m.ex.cycle_difficulty()
@@ -290,7 +319,9 @@ func refresh_panel():
 		tod_btn.text = "TIME: " + tod_mode.to_upper()
 	if wx_btn:
 		wx_btn.text = "WEATHER: " + weather_mode.to_upper()
-	lbl_stats.text = "MATCHES %d   WINS %d   WIN STREAK %d (BEST %d)\nBEST SCORE %d   CAREER RUNS %d\nSIXES %d   FOURS %d\nACHIEVEMENTS %d / %d" % [stats.matches, stats.wins, stats.streak, stats.best_streak, stats.best_score, stats.total_runs, stats.sixes, stats.fours, unlocked.size(), ACH.size()]
+	if daily_btn:
+		daily_btn.text = "DAILY CHALLENGE: " + ("ON" if daily_on else "OFF")
+	lbl_stats.text = "LEVEL %d  XP %d (%d TO NEXT)\nDAILY BEST %d\n" % [level_of(stats.xp), stats.xp, xp_to_next(), stats.daily_best if stats.daily_date == daily_key() else 0] + "MATCHES %d   WINS %d   WIN STREAK %d (BEST %d)\nBEST SCORE %d   CAREER RUNS %d\nSIXES %d   FOURS %d\nACHIEVEMENTS %d / %d" % [stats.matches, stats.wins, stats.streak, stats.best_streak, stats.best_score, stats.total_runs, stats.sixes, stats.fours, unlocked.size(), ACH.size()]
 
 # ---------- toasts ----------
 func _build_toast():
@@ -362,6 +393,18 @@ func on_practice():
 	save_all()
 
 func on_match_end(win: bool, tie: bool, super_win := false):
+	var lv0 = level_of(stats.xp)
+	stats.xp += m.runs + (30 if win else 8) + 4 * m.st_sixes + 2 * m.st_fours
+	if level_of(stats.xp) > lv0:
+		show_toast("LEVEL UP: %d" % level_of(stats.xp))
+	if daily_on:
+		stats.daily_plays += 1
+		if stats.daily_date != daily_key():
+			stats.daily_date = daily_key()
+			stats.daily_best = 0
+		if m.runs > stats.daily_best:
+			stats.daily_best = m.runs
+			show_toast("DAILY BEST: %d" % m.runs)
 	stats.matches += 1
 	stats.total_runs += m.runs
 	stats.sixes += m.st_sixes
