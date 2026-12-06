@@ -209,7 +209,7 @@ func predict_at_stumps(d: Dictionary, release: Vector3) -> Vector3:
 # ---------- shot choice ----------
 # kinds: DEFENCE, STRAIGHT DRIVE, COVER DRIVE, ON DRIVE, SQUARE CUT, PULL, HOOK, LEG GLANCE, SWEEP,
 # LOFTED DRIVE, LOFTED COVER, LOFTED ON, LOFTED PULL, UPPER CUT
-func choose_shot(aim: float, loft: bool, tapped: bool, d: Dictionary, h: float) -> String:
+func choose_shot(aim: float, loft: bool, tapped: bool, d: Dictionary, h: float, power := 1.0) -> String:
 	var spin = abs(d.turn) > 0.5
 	var high = h > 1.3
 	var very_high = h > 1.8
@@ -219,11 +219,14 @@ func choose_shot(aim: float, loft: bool, tapped: bool, d: Dictionary, h: float) 
 			return "STRAIGHT DRIVE"
 		return "DEFENCE"
 	if loft:
+		if power > 1.6 and h < 0.9 and d.length in ["yorker", "full"] and abs(aim) <= 0.35: return "HELICOPTER"
+		if h < 0.5 and aim < -0.2 and aim >= -0.9: return "SCOOP"
 		if aim < -0.7: return "LOFTED PULL"
 		if aim < -0.2: return "LOFTED ON"
 		if aim <= 0.2: return "LOFTED DRIVE"
 		if aim <= 0.7: return "LOFTED COVER"
 		return "UPPER CUT"
+	if aim > 0.7 and spin and h < 1.1 and not high: return "REVERSE SWEEP"
 	if aim < -0.7:
 		if very_high: return "HOOK"
 		if high: return "PULL"
@@ -249,6 +252,9 @@ const SHOTS = {
 	"HOOK": {"p": 0.95, "h": [1.6, 2.4], "x": [-0.9, 0.5], "ang": -1.3, "lift": 1.2, "risk": 1.8, "air": false},
 	"LEG GLANCE": {"p": 0.6, "h": [0.1, 1.0], "x": [-1.0, 0.1], "ang": -0.85, "lift": 0.3, "risk": 0.9, "air": false},
 	"SWEEP": {"p": 0.8, "h": [0.1, 1.15], "x": [-0.8, 0.4], "ang": -1.05, "lift": 0.45, "risk": 1.25, "air": false},
+	"REVERSE SWEEP": {"p": 0.75, "h": [0.1, 1.0], "x": [-0.2, 0.9], "ang": 1.3, "lift": 0.45, "risk": 1.5, "air": false},
+	"SCOOP": {"p": 0.8, "h": [0.0, 0.6], "x": [-0.7, 0.4], "ang": -1.7, "lift": 1.0, "risk": 1.5, "air": true},
+	"HELICOPTER": {"p": 1.05, "h": [0.0, 0.9], "x": [-0.3, 0.5], "ang": -0.35, "lift": 1.1, "risk": 1.6, "air": true},
 	"LOFTED DRIVE": {"p": 1.0, "h": [0.1, 1.0], "x": [-0.45, 0.8], "ang": 0.0, "lift": 1.0, "risk": 1.3, "air": true},
 	"LOFTED COVER": {"p": 1.0, "h": [0.1, 1.0], "x": [0.15, 1.3], "ang": 0.5, "lift": 1.0, "risk": 1.35, "air": true},
 	"LOFTED ON": {"p": 1.0, "h": [0.1, 0.95], "x": [-1.0, 0.35], "ang": -0.5, "lift": 1.0, "risk": 1.35, "air": true},
@@ -271,7 +277,7 @@ func resolve_shot(ctx: Dictionary) -> Dictionary:
 	var err: float = ctx.err
 	var h: float = ctx.ball_pos.y
 	var bx: float = ctx.ball_pos.x
-	var name = ctx.force if ctx.get("force", "") != "" else choose_shot(ctx.aim, ctx.loft, ctx.tapped, d, h)
+	var name = ctx.force if ctx.get("force", "") != "" else choose_shot(ctx.aim, ctx.loft, ctx.tapped, d, h, ctx.get("power", 1.0))
 	var spec = SHOTS[name]
 	# timing: smooth bell, scaled by the level window; perfect inside ~0.08 s
 	var pwr: float = ctx.get("power", 1.0)

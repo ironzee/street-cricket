@@ -2745,6 +2745,9 @@ const SHOT_POSES = {
 	"hook": {"y": 178.0, "z": -100.0, "body_yaw": 62.0, "lean": 14.0, "hop": 0.1, "dur": 0.2},
 	"glance": {"y": 58.0, "z": -34.0, "body_yaw": 36.0, "lean": -2.0, "hop": 0.0, "dur": 0.2},
 	"sweep": {"y": 150.0, "z": -42.0, "body_yaw": 34.0, "lean": 28.0, "hop": -0.06, "dur": 0.26},
+	"reverse_sweep": {"y": 20.0, "z": -48.0, "body_yaw": -34.0, "lean": 30.0, "hop": -0.07, "dur": 0.26},
+	"scoop": {"y": 175.0, "z": 150.0, "body_yaw": 20.0, "lean": 24.0, "hop": -0.04, "dur": 0.24},
+	"helicopter": {"y": 330.0, "z": 120.0, "body_yaw": 90.0, "lean": -10.0, "hop": 0.14, "dur": 0.34},
 	"slog": {"y": 200.0, "z": 145.0, "body_yaw": 55.0, "lean": -18.0, "hop": 0.16, "dur": 0.3},
 	"loft_cover": {"y": 112.0, "z": 122.0, "body_yaw": -34.0, "lean": -12.0, "hop": 0.12, "dur": 0.3},
 	"upper_cut": {"y": 12.0, "z": 150.0, "body_yaw": -36.0, "lean": -10.0, "hop": 0.1, "dur": 0.24},
@@ -2761,6 +2764,9 @@ func kind_from_name(n: String) -> String:
 		"HOOK": return "hook"
 		"LEG GLANCE": return "glance"
 		"SWEEP": return "sweep"
+		"REVERSE SWEEP": return "reverse_sweep"
+		"SCOOP": return "scoop"
+		"HELICOPTER": return "helicopter"
 		"DEFENCE": return "defend"
 		"LOFTED DRIVE": return "loft"
 		"LOFTED COVER": return "loft_cover"
