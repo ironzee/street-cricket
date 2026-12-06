@@ -94,6 +94,11 @@ func start(tgt: int, k: String):
 		field_default.append(f.position)
 	if pending_preset != "":
 		set_field_preset(pending_preset)
+	elif m.meta:
+		var saved = m.meta.load_field()
+		if saved.size() == field_home.size():
+			for i in range(saved.size()):
+				set_field_spot(i, saved[i])
 	m.nonstriker.visible = false
 	hide_bat_controls()
 	build_selector()

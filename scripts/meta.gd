@@ -256,6 +256,25 @@ func _apply_weather():
 		m.wet_shine.visible = m.rain_on
 	m.apply_quality(m.quality)
 
+func save_field(home: Array):
+	var arr: Array = []
+	for h in home:
+		arr.append([h.x, h.z])
+	cfg.set_value("settings", "field_spots", arr)
+	cfg.save(PATH)
+
+func load_field() -> Array:
+	var out: Array = []
+	var arr: Array = cfg.get_value("settings", "field_spots", [])
+	for p in arr:
+		if p is Array and p.size() == 2:
+			out.append(Vector2(float(p[0]), float(p[1])))
+	return out
+
+func clear_field():
+	cfg.set_value("settings", "field_spots", [])
+	cfg.save(PATH)
+
 func _apply_modes():
 	session_tod = m.tod_name
 	_apply_tod()

@@ -11,6 +11,13 @@ browser on a phone. Free, no ads, no accounts.
 The Surge link is where new work lands for testing. Nothing here replaces the
 live site without an explicit go.
 
+## Where the work is
+
+`main` is the old stable game behind the GitHub Pages site and is untouched on
+purpose. All current Rooftop XI work is on the newest numbered branch (latest:
+`integration-30`). On GitHub, use the branch picker (top left, says "main") and
+switch to the newest `integration-N` branch to see the current code.
+
 ## Build
 
 Requirements: Godot 4.7.2 (Linux/macOS/Windows editor or headless binary) with

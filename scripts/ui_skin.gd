@@ -1762,6 +1762,9 @@ func build_field_panel():
 	var rb = mk_btn(field_panel, "RESET", "teal_d", "", Vector2(197, 410), Vector2(120, 36), 15)
 	rb.pressed.connect(func():
 		m.bowl.reset_field_default()
+		m.meta.clear_field()
 		field_map.queue_redraw())
 	var db = mk_btn(field_panel, "DONE", "orange", "", Vector2(537, 410), Vector2(120, 36), 15)
-	db.pressed.connect(func(): toggle_field_panel())
+	db.pressed.connect(func():
+		m.meta.save_field(m.bowl.field_home)
+		toggle_field_panel())
