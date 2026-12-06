@@ -313,7 +313,9 @@ func open_records():
 	var champs = 0
 	for l in log_lines:
 		if l == "FINAL: WON": champs += 1
-	rec_lbl.text = "LEVEL %d   XP %d\nMATCHES %d   WINS %d   WIN RATE %d%%\nBEST WIN STREAK %d   (NOW %d)\nBEST SCORE %d   CAREER RUNS %d\nSIXES %d   FOURS %d\nSUPER OVER WINS %d\nACHIEVEMENTS %d / %d\nTOURNAMENT: %s" % [meta.level_of(s.xp), s.xp, s.matches, s.wins, wr, s.best_streak, s.streak, s.best_score, s.total_runs, s.sixes, s.fours, s.super_wins, meta.unlocked.size(), meta.ACH.size(), ("CHAMPIONS" if champion == 0 else "IN PROGRESS") if active else "NOT STARTED"]
+	var econ = "-" if s.bowl_balls == 0 else "%.1f" % (6.0 * s.bowl_runs / s.bowl_balls)
+	var bestf = "-" if s.bowl_balls == 0 else "%d/%d" % [s.bowl_best_w, s.bowl_best_r]
+	rec_lbl.text = "LEVEL %d   XP %d\nMATCHES %d   WINS %d   WIN RATE %d%%\nBEST WIN STREAK %d (NOW %d)   SUPER WINS %d\nBEST SCORE %d   CAREER RUNS %d\nSIXES %d   FOURS %d\nBOWLING: WICKETS %d   ECONOMY %s   BEST %s\nBALLS BOWLED %d   3+ WICKET HAULS %d\nACHIEVEMENTS %d / %d   TOURNAMENT: %s" % [meta.level_of(s.xp), s.xp, s.matches, s.wins, wr, s.best_streak, s.streak, s.super_wins, s.best_score, s.total_runs, s.sixes, s.fours, s.bowl_wkts, econ, bestf, s.bowl_balls, s.bowl_hauls, meta.unlocked.size(), meta.ACH.size(), ("CHAMPIONS" if champion == 0 else "IN PROGRESS") if active else "NOT STARTED"]
 	meta.check_week()
 	var ms = ""
 	for i in meta.MISSIONS.size():

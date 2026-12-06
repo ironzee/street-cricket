@@ -10,7 +10,7 @@ const PATH = "user://rooftopxi.cfg"
 var cfg := ConfigFile.new()
 var sfx_vol = 1.0
 var music_vol = 0.5
-var stats = {"matches": 0, "wins": 0, "streak": 0, "best_streak": 0, "best_score": 0, "total_runs": 0, "sixes": 0, "fours": 0, "super_wins": 0, "xp": 0, "daily_best": 0, "daily_date": "", "daily_plays": 0}
+var stats = {"matches": 0, "wins": 0, "streak": 0, "best_streak": 0, "best_score": 0, "total_runs": 0, "sixes": 0, "fours": 0, "super_wins": 0, "xp": 0, "daily_best": 0, "daily_date": "", "daily_plays": 0, "bowl_wkts": 0, "bowl_runs": 0, "bowl_balls": 0, "bowl_best_w": 0, "bowl_best_r": 0, "bowl_hauls": 0}
 var unlocked: Array = []
 var tour: Node = null
 var history: Array = []
@@ -525,6 +525,18 @@ func on_match_end(win: bool, tie: bool, super_win := false):
 		history.append("%s %d - %d%s" % ["TIE" if tie else ("WIN" if win else "LOSS"), m.runs, hr, " (SO)" if m.flow.super_over else ""])
 		if history.size() > 8:
 			history.pop_front()
+	if m.flow.mode != "practice":
+		var bw = m.flow.ai_first_wkts if m.flow.chasing else m.ai_wickets
+		var br = m.flow.ai_first_runs if m.flow.chasing else m.ai_runs
+		var bb = m.flow.ai_first_balls if m.flow.chasing else m.ai_balls
+		stats.bowl_wkts += bw
+		stats.bowl_runs += br
+		stats.bowl_balls += bb
+		if bw > stats.bowl_best_w or (bw == stats.bowl_best_w and br < stats.bowl_best_r):
+			stats.bowl_best_w = bw
+			stats.bowl_best_r = br
+		if bw >= 3:
+			stats.bowl_hauls += 1
 	stats.matches += 1
 	stats.total_runs += m.runs
 	stats.sixes += m.st_sixes
