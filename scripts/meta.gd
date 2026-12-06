@@ -13,6 +13,33 @@ var stats = {"matches": 0, "wins": 0, "streak": 0, "best_streak": 0, "best_score
 var unlocked: Array = []
 var tour: Node = null
 var history: Array = []
+var coins = 0
+var week_key_s = ""
+var week_base = {"fours": 0, "sixes": 0, "wins": 0}
+var week_done: Array = []
+const MISSIONS = [["fours", 10, "HIT 10 FOURS", 40], ["sixes", 5, "HIT 5 SIXES", 50], ["wins", 3, "WIN 3 MATCHES", 60]]
+
+func week_key() -> String:
+	var d = int(Time.get_unix_time_from_system() / 86400.0)
+	return "w%d" % int((d + 3) / 7)
+
+func check_week():
+	if week_key_s != week_key():
+		week_key_s = week_key()
+		week_base = {"fours": stats.fours, "sixes": stats.sixes, "wins": stats.wins}
+		week_done = []
+
+func mission_progress(i: int) -> int:
+	check_week()
+	var k = MISSIONS[i][0]
+	return min(MISSIONS[i][1], stats[k] - week_base[k])
+
+func check_missions():
+	for i in MISSIONS.size():
+		if mission_progress(i) >= MISSIONS[i][1] and not week_done.has(i):
+			week_done.append(i)
+			coins += MISSIONS[i][3]
+			show_toast("MISSION DONE +%d COINS" % MISSIONS[i][3])
 
 var layer: CanvasLayer
 var root: Control
@@ -47,6 +74,7 @@ func setup(main_node):
 	m = main_node
 	U.load_fonts()
 	load_all()
+	check_week()
 	if "--daily" in OS.get_cmdline_user_args():
 		daily_on = true
 	layer = CanvasLayer.new()
@@ -87,6 +115,10 @@ func load_all():
 			stats[k] = cfg.get_value("stats", k, stats[k])
 		unlocked = cfg.get_value("ach", "unlocked", [])
 		history = cfg.get_value("ach", "history", [])
+		coins = cfg.get_value("ach", "coins", 0)
+		week_key_s = cfg.get_value("ach", "week", "")
+		week_base = cfg.get_value("ach", "week_base", week_base)
+		week_done = cfg.get_value("ach", "week_done", [])
 		print("[meta] loaded stats %s unlocked=%d" % [str(stats), unlocked.size()])
 		m.ex.set_difficulty(cfg.get_value("settings", "level", "NORMAL")) if m.ex else null
 		tod_mode = cfg.get_value("settings", "tod", "auto")
@@ -105,6 +137,10 @@ func save_all():
 		cfg.set_value("stats", k, stats[k])
 	cfg.set_value("ach", "unlocked", unlocked)
 	cfg.set_value("ach", "history", history)
+	cfg.set_value("ach", "coins", coins)
+	cfg.set_value("ach", "week", week_key_s)
+	cfg.set_value("ach", "week_base", week_base)
+	cfg.set_value("ach", "week_done", week_done)
 	cfg.save(PATH)
 
 # ---------- audio ----------
@@ -448,5 +484,10 @@ func on_match_end(win: bool, tie: bool, super_win := false):
 		stats.best_score = m.runs
 	if stats.total_runs >= 100:
 		unlock("career_100")
+	if m.flow.mode != "practice":
+		var earn = m.runs / 2 + (10 if win else 2)
+		coins += earn
+		show_toast("+%d COINS" % earn)
+		check_missions()
 	save_all()
 	print("[meta] saved stats %s" % str(stats))

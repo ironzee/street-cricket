@@ -275,8 +275,8 @@ func build_records():
 	t.position = Vector2(0, 4)
 	t.size = Vector2(500, 40)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rec_lbl = meta._lab("", 18, Color(0.06, 0.27, 0.29), box)
-	rec_lbl.position = Vector2(30, 56)
+	rec_lbl = meta._lab("", 16, Color(0.06, 0.27, 0.29), box)
+	rec_lbl.position = Vector2(30, 50)
 	rec_lbl.size = Vector2(440, 340)
 	meta._btn(box, "CLOSE", 20, Vector2(175, 402), Vector2(150, 48), func():
 		m.sfx("tap", -12.0)
@@ -291,6 +291,11 @@ func open_records():
 	for l in log_lines:
 		if l == "FINAL: WON": champs += 1
 	rec_lbl.text = "LEVEL %d   XP %d\nMATCHES %d   WINS %d   WIN RATE %d%%\nBEST WIN STREAK %d   (NOW %d)\nBEST SCORE %d   CAREER RUNS %d\nSIXES %d   FOURS %d\nSUPER OVER WINS %d\nACHIEVEMENTS %d / %d\nTOURNAMENT: %s" % [meta.level_of(s.xp), s.xp, s.matches, s.wins, wr, s.best_streak, s.streak, s.best_score, s.total_runs, s.sixes, s.fours, s.super_wins, meta.unlocked.size(), meta.ACH.size(), ("CHAMPIONS" if champion == 0 else "IN PROGRESS") if active else "NOT STARTED"]
+	meta.check_week()
+	var ms = ""
+	for i in meta.MISSIONS.size():
+		ms += "\n  %s %d/%d%s" % [meta.MISSIONS[i][2], meta.mission_progress(i), meta.MISSIONS[i][1], " OK" if meta.week_done.has(i) else ""]
+	rec_lbl.text += "\nCOINS %d   WEEKLY MISSIONS:" % meta.coins + ms
 	rec_lbl.text += "\nRECENT: " + (", ".join(meta.history.slice(max(0, meta.history.size() - 4))) if meta.history.size() > 0 else "NONE YET")
 	m.sfx("tap", -12.0)
 	rec_panel.visible = true
