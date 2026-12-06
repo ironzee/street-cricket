@@ -83,6 +83,7 @@ var ghosts: Array = []
 var ghost_cap := 24
 var quality := 2
 var bat_tap_t := 0.0
+var deject_tw: Tween = null
 var low_fps_t := 0.0
 var quality_dropped := false
 var confetti: Array = []
@@ -517,7 +518,7 @@ func build_world():
 		bat_pivot.visible = false
 		Chars.set_role(batter, "bat")
 	keeper = build_kid(COL.blue, true)
-	keeper.position = Vector3(-5.2, 0, Z_KEEPER - 1.4)
+	keeper.position = Vector3(0.15, 0, Z_KEEPER - 1.4)
 	keeper.rotation_degrees.y = 180
 	add_child(keeper)
 	var fpos = [Vector3(-8, 0, -4), Vector3(8, 0, -5), Vector3(-12, 0, -2), Vector3(12, 0, -1), Vector3(-3, 0, -14), Vector3(6, 0, -13)]
@@ -1584,8 +1585,8 @@ func show_callout(text: String, c: Color):
 			spawn_reaction(["WOW!", "HUGE!", "MASSIVE!"][randi() % 3])
 	elif text.begins_with("BOWLED") or text.begins_with("CAUGHT") or text.begins_with("RUN OUT") or text.begins_with("WICKET"):
 		_celebrate([bowler, keeper] + fielders)
-	_deject(batter)
-	spawn_reaction(["OHH!", "GONE!", "OUT!"][randi() % 3])
+		_deject(batter)
+		spawn_reaction(["OHH!", "GONE!", "OUT!"][randi() % 3])
 	if ui != null:
 		ui.show_banner(text, c)
 		return
@@ -1628,6 +1629,8 @@ func next_ball():
 	runs_started = false
 	run_elapsed = 0.0
 	run_twins.clear()
+	if deject_tw and deject_tw.is_valid():
+		deject_tw.kill()
 	restore_stumps()
 	if keeper_home != Vector3.ZERO and keeper:
 		keeper.position = keeper_home
@@ -1639,6 +1642,9 @@ func next_ball():
 	if batter:
 		batter.position = Vector3(0.55, 0.0, 7.0)
 		batter.rotation = Vector3(0, PI, 0)
+	if nonstriker:
+		nonstriker.position = Vector3(-1.2, 0.0, -8.0)
+		nonstriker.rotation = Vector3.ZERO
 	if rng.randf() < 0.5:
 		bat_tap_t = 0.8
 	Chars.play(batter, "idle")
@@ -1713,6 +1719,7 @@ func deliver():
 		var er = rng.randf()
 		if force_extra == "noball" and balls % 3 == 0 and not free_hit: er = 0.10
 		elif force_extra == "noball": er = 0.9
+		elif force_extra == "wide": er = 0.05
 		if er < 0.07:
 			cur_wide = true
 			x_t = rng.randf_range(1.5, 2.1) * (1.0 if rng.randf() < 0.5 else -1.0)
@@ -2985,8 +2992,10 @@ func _deject(k: Node3D):
 	if k == null or not is_instance_valid(k) or not k.has_meta("chars"):
 		return
 	Chars.play(k, "dejected", 0.85)
-	var tw = create_tween()
-	tw.tween_property(k, "position", k.position + Vector3(2.4, 0, 2.4), 2.5).set_trans(Tween.TRANS_SINE)
+	if deject_tw and deject_tw.is_valid():
+		deject_tw.kill()
+	deject_tw = create_tween()
+	deject_tw.tween_property(k, "position", k.position + Vector3(2.4, 0, 2.4), 2.5).set_trans(Tween.TRANS_SINE)
 
 
 var cat_node: Node3D
