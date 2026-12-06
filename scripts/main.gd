@@ -2075,7 +2075,7 @@ func contact():
 		m_vel = Vector3(-ball_vel.x, ball_vel.y, ball_vel.z)
 		m_dd = dd.duplicate()
 		if m_dd.has("turn"): m_dd["turn"] = -m_dd["turn"]
-	var res = ph.resolve_shot({"power": pw, "err": err, "aim": ang, "loft": loft, "tapped": tapped, "ball_pos": m_pos, "ball_vel": m_vel, "d": m_dd, "window": ex.window_mult() * asst.window_boost(), "force": asst.forced_shot()})
+	var res = ph.resolve_shot({"power": pw, "err": err, "aim": ang, "loft": loft, "tapped": tapped, "ball_pos": m_pos, "ball_vel": m_vel, "d": m_dd, "window": ex.window_mult() * asst.window_boost(), "force": asst.forced_shot(), "slog": is_slog()})
 	if res.type == "miss":
 		swing_missed = true
 		resolved = false
@@ -2813,6 +2813,17 @@ func pick_shot_kind(use_name := false) -> String:
 	return "drive"
 
 var trail_mat: StandardMaterial3D = null
+var slog_shown = false
+func is_slog() -> bool:
+	var on = flow.mode == "match" and TOTAL_BALLS >= 18 and balls >= TOTAL_BALLS - 12 and not flow.super_over
+	if on and not slog_shown:
+		slog_shown = true
+		print("[slog] on at ball %d" % balls)
+		show_callout("SLOG OVERS: BIGGER HITS, MORE RISK", COL.gold)
+	if not on and balls < 3:
+		slog_shown = false
+	return on
+
 func _trail_dot(ay: float, az: float, st: float, life := 0.22):
 	if batter == null:
 		return

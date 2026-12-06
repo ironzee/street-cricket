@@ -281,6 +281,8 @@ func resolve_shot(ctx: Dictionary) -> Dictionary:
 	var spec = SHOTS[name]
 	# timing: smooth bell, scaled by the level window; perfect inside ~0.08 s
 	var pwr: float = ctx.get("power", 1.0)
+	if ctx.get("slog", false):
+		pwr *= 1.12   # slog mode: harder hits, more risk
 	var sigma = 0.11 * ctx.window / (1.0 + 0.5 * (pwr - 1.0))
 	var qt = exp(-pow(err / sigma, 2.0) * 0.8)
 	# how well does this shot suit this ball (height, line, loft against yorkers etc.)
@@ -316,6 +318,8 @@ func resolve_shot(ctx: Dictionary) -> Dictionary:
 		return res
 	# edge: late = outside edge (slips/keeper), early = inside edge (leg side / onto the pads)
 	var p_edge = clamp((0.6 - Q) * 0.75 * spec.risk * (1.0 + 1.5 * (pwr - 1.0)), 0.0, 0.55)
+	if ctx.get("slog", false):
+		p_edge *= 1.3
 	if d.moves > 0.5:
 		p_edge *= 1.25
 	var forced = ctx.get("force", "") != ""
