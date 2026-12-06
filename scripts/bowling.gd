@@ -37,6 +37,8 @@ var hit_t = 0.0
 var saved_cam_base = Vector3.ZERO
 var hidden_nodes: Array = []
 var field_home: Array = []
+var move_tweens: Array = []
+var ball_seq := 0
 var arm_t = 0.0
 var run_shot = false
 var dd: Dictionary = {}
@@ -91,6 +93,7 @@ func start(tgt: int, k: String):
 func begin_ball():
 	phase = "dir"
 	t = 0.0
+	ball_seq += 1
 	anim_reset()
 	dir_v = 0.0
 	pow_v = 0.0
@@ -503,13 +506,20 @@ func restore_controls():
 
 # ---- ANIMATION CALLS (small functions so the 3D rig can replace the capsule kids) ----
 func anim_reset():
+	for tw in move_tweens:
+		if tw and tw.is_valid():
+			tw.kill()
+	move_tweens.clear()
 	m.Chars.play(m.bowler, "idle")
 	m.Chars.play(m.batter, "idle")
 	m.bowler.position = Vector3(0, 0, -13.5)
 	m.arm_pivot.rotation = Vector3.ZERO
 	for i in range(min(m.fielders.size(), field_home.size())):
 		m.fielders[i].position = field_home[i]
-		m.fielders[i].rotation_degrees.x = 0.0
+		m.fielders[i].rotation = Vector3.ZERO
+		m.fielders[i].look_at(Vector3(0, 0, 6), Vector3.UP)
+		m.fielders[i].rotate_y(PI)
+		m.Chars.play(m.fielders[i], "keeper_ready", 0.6, m.rng.randf() * 0.5)
 
 func anim_bowler_run(rt: float):
 	if rt < 0.06:
@@ -528,6 +538,7 @@ func anim_bowler_follow():
 	m.bowler.position.y = 0.0
 	var tw = create_tween()
 	tw.tween_property(m.bowler, "position:x", -1.6, 0.5)
+	move_tweens.append(tw)
 
 func anim_bat_swing(ang: float, lofted: bool):
 	if ang < -0.7: m.aim_idx = 0
@@ -550,11 +561,14 @@ func anim_fielders(dest: Vector3):
 	for k in range(min(n, order.size())):
 		var f = m.fielders[order[k]]
 		m.Chars.play(f, "run", 1.3)
-		get_tree().create_timer(1.0).timeout.connect(func(): m.Chars.play(f, "catch", 1.3))
+		var seq = ball_seq
+		get_tree().create_timer(1.0).timeout.connect(func(): if seq == ball_seq: m.Chars.play(f, "catch", 1.3))
 		var tw = create_tween()
 		tw.tween_property(f, "position:x", dest.x, 1.0).set_trans(Tween.TRANS_SINE)
 		var tw2 = create_tween()
 		tw2.tween_property(f, "position:z", dest.z, 1.0).set_trans(Tween.TRANS_SINE)
+		move_tweens.append(tw)
+		move_tweens.append(tw2)
 	if outcome == "six" or outcome == "four":
 		m.ex.react(outcome)
 	elif outcome == "caught":
