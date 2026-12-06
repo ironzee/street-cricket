@@ -84,6 +84,7 @@ var ghost_cap := 24
 var quality := 2
 var bat_tap_t := 0.0
 var deject_tw: Tween = null
+var aim_ring: MeshInstance3D = null
 var low_fps_t := 0.0
 var quality_dropped := false
 var confetti: Array = []
@@ -521,6 +522,7 @@ func build_world():
 	keeper.position = Vector3(0.15, 0, Z_KEEPER - 1.4)
 	keeper.rotation_degrees.y = 180
 	add_child(keeper)
+	keeper_home = keeper.position
 	var fpos = [Vector3(-8, 0, -4), Vector3(8, 0, -5), Vector3(-12, 0, -2), Vector3(12, 0, -1), Vector3(-3, 0, -14), Vector3(6, 0, -13)]
 	for p in fpos:
 		var f = build_kid(COL.rust if fielders.size() % 2 == 0 else COL.blue, fielders.size() % 2 == 1)
@@ -538,6 +540,9 @@ func build_world():
 	ball_shadow.scale = Vector3(1, 0.06, 1)
 	ball_shadow.material_override = mat(Color(0, 0, 0), false, true, 0.3)
 	ball.visible = false
+	aim_ring = add_cyl(self, 0.55, 0.02, Vector3(0, 0.03, 2.6), COL.gold)
+	aim_ring.material_override = mat(COL.gold, false, true, 0.5)
+	aim_ring.visible = false
 	build_rain()
 	build_scene_looks()
 
@@ -1628,7 +1633,7 @@ func next_ball():
 	decided_runs = -1
 	runs_started = false
 	run_elapsed = 0.0
-	run_twins.clear()
+	kill_run_tweens()
 	if deject_tw and deject_tw.is_valid():
 		deject_tw.kill()
 	restore_stumps()
@@ -1654,6 +1659,8 @@ func next_ball():
 	resolved = false
 	bounced = false
 	trail_on = false
+	if aim_ring:
+		aim_ring.visible = false
 	swing_age = 99.0
 	bowler.position = Vector3(0, 0, -13.5)
 	arm_pivot.rotation = Vector3.ZERO
@@ -1748,6 +1755,12 @@ func deliver():
 	keeper_rolled = false
 	bounced = false
 	z_t = dd.z_t
+	if aim_ring:
+		if ex.diff_i == 0:
+			aim_ring.position = Vector3(dd.x_t, 0.03, dd.z_t)
+			aim_ring.visible = true
+		else:
+			aim_ring.visible = false
 	var T = dd.tp
 	if bot_mode == "human":
 		planned_err = clamp(rng.randfn(0.0, 0.11), -0.38, 0.38)
@@ -1817,6 +1830,8 @@ func contact():
 		print("  MISS err=%dms shot=%s h=%.2f x=%.2f" % [int(err * 1000), res.name, ball_pos.y, ball_pos.x])
 		return
 	contacted = true
+	if aim_ring:
+		aim_ring.visible = false
 	ball_vel = res.vel
 	edge_flag = res.type == "edge"
 	shot_name = res.name
@@ -1916,10 +1931,13 @@ func end_ball(r: int, wicket: bool, note: String):
 		if runs_started:
 			# the batters set off at contact; just finish the strike swap here
 			runs_started = false
-			run_twins.clear()
+			kill_run_tweens()
 			between_t = -max(0.5 * r - run_elapsed, 0.0)
 			if r % 2 == 1:
 				swap_strike()
+			else:
+				batter.position = Vector3(0.55, 0.0, 7.0)
+				nonstriker.position = Vector3(-1.2, 0.0, -8.0)
 		else:
 			run_between_wickets(r)
 		if run_shot_dir != "" and r >= 2:
@@ -1989,8 +2007,11 @@ func cancel_early_runs():
 	run_twins.clear()
 	runs_started = false
 	run_t = 0.0
-	create_tween().tween_property(batter, "position:z", 7.0, 0.35)
-	create_tween().tween_property(nonstriker, "position:z", -8.0, 0.35)
+	var rb = create_tween()
+	var rn = create_tween()
+	rb.tween_property(batter, "position:z", 7.0, 0.35)
+	rn.tween_property(nonstriker, "position:z", -8.0, 0.35)
+	run_twins = [rb, rn]
 
 func hold_ball_with(f):
 	if f == null:
@@ -2019,6 +2040,7 @@ func run_between_wickets(r: int):
 	var z_far = -8.0
 	var ts = create_tween()
 	var tn = create_tween()
+	run_twins = [ts, tn]
 	var at_far_s = false
 	for i in range(r):
 		var dest_s = z_far if not at_far_s else z_near
@@ -2039,7 +2061,14 @@ func run_shots():
 		await save_shot("%s/r%d.png" % [run_shot_dir, i + 1])
 	get_tree().quit()
 
+func kill_run_tweens():
+	for tw in run_twins:
+		if tw and tw.is_valid():
+			tw.kill()
+	run_twins.clear()
+
 func swap_strike():
+	kill_run_tweens()
 	var old = batter
 	batter = nonstriker
 	nonstriker = old
@@ -2391,6 +2420,9 @@ func _process(delta):
 		var bh = clamp(ball_pos.y, 0.0, 12.0)
 		var bsc = lerp(1.0, 0.35, bh / 12.0)
 		ball_shadow.scale = Vector3(bsc, 0.06, bsc)
+	if aim_ring and aim_ring.visible:
+		var ap = 1.0 + 0.12 * sin(anim_t * 9.0)
+		aim_ring.scale = Vector3(ap, 1.0, ap)
 	if rain_on:
 		for st in rain_nodes:
 			if not is_instance_valid(st):
@@ -2478,10 +2510,14 @@ func step_ball(d: float):
 				ball_vel.z *= 0.86
 			if state == FLIGHT:
 				bounced = true
+				if aim_ring:
+					aim_ring.visible = false
 				dust_puff(ball_pos)
 				sfx("bounce", -12.0, rng.randf_range(0.9, 1.1))
 			else:
 				bounced = true
+				if aim_ring:
+					aim_ring.visible = false
 		if auto_play and bot_mode == "human" and state == FLIGHT and not resolved and swing_age > 0.45 and will_swing and ball_vel.z > 0 and ball_pos.z >= Z_CONTACT + planned_err * ball_vel.z - 0.02:
 			swing_age = 0.0
 			sfx("whoosh", -10.0)
