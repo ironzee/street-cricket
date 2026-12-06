@@ -618,6 +618,8 @@ func _skyline_edges():
 # ---- NYC-style skyline: textured brick/stone facades with window grids, cornices, setbacks,
 # water towers, fire escapes. Windows live in the texture (one emission map) so it stays light on phones.
 var neon_nodes: Array = []
+var beacon_nodes: Array = []
+var glow_cache := {}
 var back_mats: Dictionary = {}
 var flick_t = 0.0
 var tod_glow = 0.5
@@ -646,14 +648,15 @@ func make_facade_tex(kind: int, emit: bool) -> ImageTexture:
 				var cy = y % 64
 				var fx = int(x / 64)
 				var fy = int(y / 64)
-				var lit = fract2(sin(float(fx * 7 + fy * 13 + kind * 29) * 12.9898) * 43758.5) > 0.55
+				var lit = fract2(sin(float(fx * 7 + fy * 13 + kind * 29) * 12.9898) * 43758.5) > 0.42
+				var warm = fract2(sin(float(fx * 5 + fy * 11 + kind * 17) * 7.77) * 913.7) > 0.45
 				var inwin = cx >= 17 and cx < 47 and cy >= 14 and cy < 52
 				var frame = cx >= 14 and cx < 50 and cy >= 11 and cy < 55
 				var sill = cx >= 13 and cx < 51 and cy >= 52 and cy < 56
 				if sill:
 					out = Color(0.86, 0.82, 0.74)
 				elif inwin:
-					out = (Color(0.46, 0.54, 0.68) if lit else Color(0.12, 0.17, 0.25))
+					out = ((Color(0.78, 0.60, 0.36) if warm else Color(0.46, 0.54, 0.68)) if lit else Color(0.12, 0.17, 0.25))
 					if cx == 32 or cy == 33:
 						out = Color(0.85, 0.85, 0.85) if lit else Color(0.30, 0.30, 0.32)
 				elif frame:
@@ -661,7 +664,7 @@ func make_facade_tex(kind: int, emit: bool) -> ImageTexture:
 				else:
 					out = c
 				if emit:
-					out = out if (inwin and lit and cx != 32 and cy != 33) else Color(0, 0, 0)
+					out = (Color(1.0, 0.70, 0.38) if warm else Color(0.72, 0.84, 1.0)) if (inwin and lit and cx != 32 and cy != 33) else Color(0, 0, 0)
 			elif kind <= 3:
 				# glass curtain wall: reflective panes with a sky gradient per floor, dark spandrel bands,
 				# thin mullions and a warm sun glint streak
@@ -671,7 +674,7 @@ func make_facade_tex(kind: int, emit: bool) -> ImageTexture:
 				var gy = int(y / 64)
 				var mull = px < 1
 				var spand = py < 4
-				var lit = fract2(sin(float(gx * 11 + gy * 17 + kind * 31) * 12.9898) * 43758.5) > 0.82
+				var lit = fract2(sin(float(gx * 11 + gy * 17 + kind * 31) * 12.9898) * 43758.5) > 0.68
 				var top = [Color(0.80, 0.93, 1.0), Color(0.58, 0.80, 0.98)][kind - 2]
 				var bot = [Color(0.28, 0.52, 0.82), Color(0.18, 0.36, 0.64)][kind - 2]
 				var t = clamp(float(y % 256) / 256.0, 0.0, 1.0)
@@ -686,19 +689,19 @@ func make_facade_tex(kind: int, emit: bool) -> ImageTexture:
 					c = Color(0.20, 0.23, 0.28)
 				out = c
 				if emit:
-					out = Color(0.70, 0.84, 1.0) if (lit and not mull and not spand) else Color(0, 0, 0)
+					out = (Color(1.0, 0.74, 0.42) if fract2(sin(float(gx * 5 + gy * 3 + kind * 7) * 9.31) * 437.5) > 0.72 else Color(0.70, 0.84, 1.0)) if (lit and not mull and not spand) else Color(0, 0, 0)
 			elif kind == 4:
 				# concrete with continuous ribbon windows, one band per floor
 				var py = y % 64
 				var gx = int(x / 16)
 				var gy = int(y / 64)
 				var band = py >= 18 and py < 48
-				var lit = fract2(sin(float(gx * 5 + gy * 19) * 12.9898) * 43758.5) > 0.6
+				var lit = fract2(sin(float(gx * 5 + gy * 19) * 12.9898) * 43758.5) > 0.45
 				var cell = (x % 16) < 1
 				if band:
 					out = Color(0.44, 0.52, 0.66) if (lit and not cell) else (Color(0.22, 0.32, 0.45) if not cell else Color(0.45, 0.45, 0.47))
 					if emit:
-						out = Color(0.70, 0.84, 1.0) if (lit and not cell) else Color(0, 0, 0)
+						out = (Color(1.0, 0.72, 0.40) if fract2(sin(float(gx * 3 + gy * 9) * 6.17) * 811.3) > 0.6 else Color(0.70, 0.84, 1.0)) if (lit and not cell) else Color(0, 0, 0)
 				else:
 					out = (Color(0.62, 0.63, 0.65) * (0.96 + n * 0.06)) if not emit else Color(0, 0, 0)
 			else:
@@ -707,12 +710,13 @@ func make_facade_tex(kind: int, emit: bool) -> ImageTexture:
 				var cy = y % 64
 				var gx = int(x / 32)
 				var gy = int(y / 64)
-				var lit = fract2(sin(float(gx * 13 + gy * 7) * 12.9898) * 43758.5) > 0.6
+				var lit = fract2(sin(float(gx * 13 + gy * 7) * 12.9898) * 43758.5) > 0.45
 				var inwin = cx >= 7 and cx < 25 and cy >= 12 and cy < 54
 				if inwin:
-					out = Color(0.44, 0.50, 0.62) if lit else Color(0.14, 0.20, 0.28)
+					var warm2 = fract2(sin(float(gx * 7 + gy * 3) * 8.53) * 617.9) > 0.5
+					out = (Color(0.72, 0.56, 0.34) if warm2 else Color(0.44, 0.50, 0.62)) if lit else Color(0.14, 0.20, 0.28)
 					if emit:
-						out = Color(0.70, 0.84, 1.0) if lit else Color(0, 0, 0)
+						out = (Color(1.0, 0.70, 0.38) if warm2 else Color(0.70, 0.84, 1.0)) if lit else Color(0, 0, 0)
 				else:
 					out = (Color(0.84, 0.80, 0.70) * (0.96 + n * 0.06)) if not emit else Color(0, 0, 0)
 			img.set_pixel(x, y, out)
@@ -770,6 +774,9 @@ func _flicker(delta: float):
 		facade_mats[i].emission_energy_multiplier = tod_glow * (1.0 + 0.10 * sin(t * 1.7 + i * 2.3) + 0.05 * sin(t * 5.3 + i))
 	for j in range(neon_nodes.size()):
 		neon_nodes[j].visible = (fract2(sin(floor(t * 3.0) * 12.9 + j * 7.7) * 4375.5) > 0.12) and (tod_name != "day" and tod_name != "golden")
+	for b2 in range(beacon_nodes.size()):
+		if is_instance_valid(beacon_nodes[b2]):
+			beacon_nodes[b2].visible = tod_name == "day" or (int(t * 1.4 + b2 * 0.7) % 2 == 0)
 
 var batch_on := false
 var batch_data := {}
@@ -825,7 +832,7 @@ func _box_m(parent, size: Vector3, pos: Vector3, m: Material, batch := true) -> 
 	return mi
 
 func _building(x: float, z: float, w: float, h: float, row: int, sgn: float):
-	var d = 4.0
+	var d = rng.randf_range(5.0, 10.0) if row <= 1 else rng.randf_range(4.0, 7.5)
 	var kr = rng.randf()
 	var kind = (rng.randi() % 2) if kr < 0.2 else ([2, 3][rng.randi() % 2] if kr < 0.55 else (4 if kr < 0.75 else 5))
 	var glass = kind == 2 or kind == 3
@@ -859,6 +866,14 @@ func _building(x: float, z: float, w: float, h: float, row: int, sgn: float):
 			top += 2.0
 			_box_m(self, Vector3(0.12, 3.2, 0.12), Vector3(cx, top + 1.6, z - sgn * 0.3), iron_mat)
 			top += 3.0
+	if row <= 1 and h > 12.0 and rng.randf() < 0.45:
+		# extra stepped crown: shrinking tier + antenna
+		var w4 = w * rng.randf_range(0.35, 0.5)
+		var h4 = rng.randf_range(1.5, 2.5)
+		_box_m(self, Vector3(w4, h4, d * 0.5), Vector3(cx, top + h4 / 2.0, z), fm)
+		top += h4
+		_box_m(self, Vector3(0.14, 2.4, 0.14), Vector3(cx, top + 1.2, z), iron_mat)
+		top += 2.4
 	if row >= 1 and (not glass) and rng.randf() < 0.12:
 		# wooden water tower on a steel frame
 		var tx = cx + rng.randf_range(-w * 0.25, w * 0.25)
@@ -909,6 +924,82 @@ func _building(x: float, z: float, w: float, h: float, row: int, sgn: float):
 		_box_m(self, Vector3(0.06, floors * 3.0, 0.06), Vector3(fx - 0.9, floors * 1.5, fz), iron_mat)
 		_box_m(self, Vector3(0.06, floors * 3.0, 0.06), Vector3(fx + 0.9, floors * 1.5, fz), iron_mat)
 
+func _spire(cx: float, top: float, z: float, h: float):
+	_box_m(self, Vector3(0.3, h, 0.3), Vector3(cx, top + h / 2.0, z), iron_mat)
+	var b = add_sphere(self, 0.35, Vector3(cx, top + h + 0.3, z), Color(1.0, 0.15, 0.15), true)
+	beacon_nodes.append(b)
+
+func _hero_empire(x: float, zm: float, sgn: float):
+	# Empire State style: tiered art deco limestone tower, gold floodlit crown, spire
+	var z = sgn * zm
+	var fm = facade_emit[5][0]
+	var y = 0.0
+	for t in [[16.0, 20.0, 11.0], [12.0, 11.0, 9.0], [8.5, 7.0, 7.0], [5.5, 5.0, 5.5], [3.0, 3.5, 3.5]]:
+		_box_m(self, Vector3(t[0], t[1], t[2]), Vector3(x, y + t[1] / 2.0, z), fm)
+		y += t[1]
+	var gold = glow_c(Color(1.0, 0.72, 0.30))
+	_box_m(self, Vector3(3.4, 0.7, 3.9), Vector3(x, y - 1.2, z), gold)
+	_box_m(self, Vector3(3.2, 0.7, 3.7), Vector3(x, y - 2.6, z), gold)
+	_box_m(self, Vector3(2.2, 1.6, 2.6), Vector3(x, y + 0.8, z), gold)
+	_spire(x, y + 1.6, z, 7.0)
+
+func _hero_wtc(x: float, zm: float, sgn: float):
+	# One WTC style: tapered glass needle with a tall spire
+	var z = sgn * zm
+	var fm = facade_emit[2][0]
+	var y = 0.0
+	var w = 9.0
+	for i in range(7):
+		_box_m(self, Vector3(w, 6.0, w * 0.9), Vector3(x, y + 3.0, z), fm)
+		y += 6.0
+		w *= 0.9
+	_spire(x, y, z, 9.0)
+
+func _hero_chrysler(x: float, zm: float, sgn: float):
+	# Chrysler style: brick shaft with a terraced bright steel crown and spire
+	var z = sgn * zm
+	var fm = facade_emit[0][1]
+	_box_m(self, Vector3(8.0, 24.0, 7.0), Vector3(x, 12.0, z), fm)
+	var y = 24.0
+	var steel = glow_c(Color(0.72, 0.80, 0.92))
+	var w = 7.0
+	for i in range(5):
+		var hh = 1.2 - i * 0.12
+		_box_m(self, Vector3(w, hh, w * 0.85), Vector3(x, y + hh / 2.0, z), steel)
+		y += hh
+		w *= 0.72
+	_spire(x, y, z, 6.0)
+
+func _hero_pencil(x: float, zm: float, sgn: float, hh: float):
+	# slim supertall pencil tower
+	var z = sgn * zm
+	var fm = facade_emit[3][0]
+	_box_m(self, Vector3(3.0, hh, 3.4), Vector3(x, hh / 2.0, z), fm)
+	_box_m(self, Vector3(2.2, 1.4, 2.6), Vector3(x, hh + 0.7, z), fm)
+
+func _billboards(x: float, zm: float, sgn: float):
+	# Times Square style stacked neon billboards on a near building face
+	var z = sgn * zm
+	_box_m(self, Vector3(13.0, 16.0, 6.0), Vector3(x, 8.0, z), facade_emit[0][3])
+	var fz = z - sgn * 3.1
+	var cols = [Color(1.0, 0.25, 0.55), Color(0.2, 0.9, 1.0), Color(1.0, 0.7, 0.2), Color(0.55, 1.0, 0.45), Color(1.0, 0.35, 0.25), Color(0.7, 0.5, 1.0)]
+	for i in range(6):
+		var bw = rng.randf_range(2.2, 4.2)
+		var bh = rng.randf_range(0.9, 1.8)
+		_box_m(self, Vector3(bw, bh, 0.18), Vector3(x + rng.randf_range(-3.0, 3.0), 2.0 + i * rng.randf_range(1.7, 2.3), fz), glow_c(cols[i % cols.size()]))
+	var nb = _box_m(self, Vector3(4.6, 2.2, 0.2), Vector3(x, 13.5, fz), glow_mat(Color(1.0, 0.85, 0.3)), false)
+	neon_nodes.append(nb)
+
+func _street_glow(sgn: float):
+	# warm lit streets between the rows, below the towers
+	var sg = glow_c(Color(1.0, 0.62, 0.25))
+	for zm in [70.0, 54.0, 40.0]:
+		var sx2 = -100.0
+		while sx2 < 100.0:
+			var sw = rng.randf_range(6.0, 14.0)
+			_box_m(self, Vector3(sw, 0.5, 0.3), Vector3(sx2 + sw / 2.0, 0.6, sgn * zm), sg)
+			sx2 += sw + rng.randf_range(4.0, 10.0)
+
 func _skyline_side(sgn: float):
 	if facade_mats.is_empty():
 		build_facade_mats()
@@ -929,6 +1020,19 @@ func _skyline_side(sgn: float):
 				h *= 1.6
 			_building(x, z, w, h, row, sgn)
 			x += w + rng.randf_range(0.3, 1.6)
+	# Manhattan heroes: Empire State style + Chrysler crown + WTC needle + pencil towers
+	if sgn < 0.0:
+		_hero_empire(-32.0, 66.0, sgn)
+		_hero_chrysler(18.0, 66.0, sgn)
+		_hero_wtc(48.0, 68.0, sgn)
+		_hero_pencil(-55.0, 62.0, sgn, rng.randf_range(42.0, 52.0))
+		_hero_pencil(66.0, 60.0, sgn, rng.randf_range(38.0, 48.0))
+		_billboards(-6.0, 33.0, sgn)
+	else:
+		_hero_wtc(-16.0, 66.0, sgn)
+		_hero_chrysler(34.0, 64.0, sgn)
+		_hero_pencil(58.0, 62.0, sgn, rng.randf_range(40.0, 50.0))
+	_street_glow(sgn)
 	if sgn < 0.0:
 		for sx in [-30.0, 30.0]:
 			var h = rng.randf_range(5.0, 7.0)
@@ -2972,6 +3076,12 @@ func glow_mat(c: Color) -> StandardMaterial3D:
 	m.disable_fog = true
 	return m
 
+func glow_c(c: Color) -> Material:
+	var k = c.to_html()
+	if not glow_cache.has(k):
+		glow_cache[k] = glow_mat(c)
+	return glow_cache[k]
+
 # extra lived-in dressing (integration-15): second tank, stair shed with AC units and
 # pipes, a right-side laundry line, and pennant bunting on the near parapet
 func build_dressing_extras():
@@ -3076,9 +3186,13 @@ func _cat_wander():
 	var dst = spots[randi() % spots.size()]
 	var tw = create_tween()
 	tw.tween_interval(randf_range(2.0, 5.0))
-	tw.tween_callback(func(): cat_node.look_at(Vector3(dst.x, 0, dst.z)))
+	tw.tween_callback(_cat_face.bind(dst))
 	tw.tween_property(cat_node, "position", dst, 4.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	tw.tween_callback(_cat_wander)
+
+func _cat_face(dst: Vector3):
+	if cat_node != null and is_instance_valid(cat_node) and cat_node.position.distance_to(dst) > 0.05:
+		cat_node.look_at(Vector3(dst.x, 0, dst.z))
 
 func build_night_props():
 	# wall lamps on the shed, pergola and bulkhead - warm halos for the night roof
