@@ -848,7 +848,7 @@ func setup(main_node: Node, root: Control):
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# hide the old placeholder HUD but keep the nodes: main.gd still writes to them
-	var keep = [m.hud_callout, m.hud_timing, m.chase_ticker, m.swipe_line]
+	var keep = [m.hud_callout, m.hud_timing, m.hud_delivery, m.chase_ticker, m.swipe_line]
 	for ch in root.get_children():
 		if ch == self or ch in keep:
 			continue
@@ -856,6 +856,8 @@ func setup(main_node: Node, root: Control):
 	m.hud_timing.position = Vector2(187, 150)
 	m.hud_timing.add_theme_font_override("font", U.F_BODY)
 	m.hud_timing.add_theme_font_size_override("font_size", 22)
+	m.hud_delivery.add_theme_font_override("font", U.F_BODY)
+	m.hud_delivery.add_theme_font_size_override("font_size", 15)
 	m.hud_callout.visible = false
 	m.chase_ticker.add_theme_font_override("font", U.F_BODY)
 	for a0 in OS.get_cmdline_user_args():
@@ -1222,7 +1224,7 @@ func build_title():
 	tb.pressed.connect(func(): m.meta.tour.open())
 	var rb = mk_btn(st, "RECORDS", "purple", "", Vector2(14, 366), Vector2(150, 34), 13)
 	rb.pressed.connect(func(): m.meta.tour.open_records())
-	var v = lab(st, "v1.1 build integration-47", 13, Color(1, 1, 1, 0.6))
+	var v = lab(st, "v1.1 build integration-48", 13, Color(1, 1, 1, 0.6))
 	v.position = Vector2(14, 446)
 	s.gui_input.connect(func(e):
 		if ((e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed)) and U.tap_ok("title_tap", 400):

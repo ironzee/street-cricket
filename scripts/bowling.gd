@@ -244,7 +244,7 @@ func deliver():
 	m.ball.visible = true
 	m.ball.position = pos
 	m.sfx("whoosh", -12.0, 0.8)
-	m.show_timing("%s  %d km/h  %s" % [dd.label, int(dd.kmh), m.ph.LENGTH_NAMES[dd.length]])
+	m.show_delivery("%s  %d km/h  %s" % [dd.label, int(dd.kmh), m.ph.LENGTH_NAMES[dd.length]])
 	phase = "fly"
 	t = 0.0
 	passed = false

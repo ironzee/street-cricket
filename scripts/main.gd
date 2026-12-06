@@ -98,6 +98,8 @@ var hud_score: Label
 var hud_target: Label
 var hud_callout: Label
 var hud_timing: Label
+var hud_delivery: Label
+var deliv_tw: Tween
 var hud_aim: Array = []
 var tb_marker: ColorRect
 var btn_loft: Button
@@ -1455,6 +1457,11 @@ func build_hud():
 	hud_timing.size = Vector2(480, 40)
 	hud_timing.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hud_timing.modulate.a = 0.0
+	hud_delivery = label("", 14, COL.cream, root)
+	hud_delivery.position = Vector2(187, 88)
+	hud_delivery.size = Vector2(480, 22)
+	hud_delivery.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hud_delivery.modulate.a = 0.0
 	chase_ticker = label("", 22, COL.cream, root)
 	chase_ticker.position = Vector2(187, 215)
 	chase_ticker.size = Vector2(480, 40)
@@ -1823,6 +1830,15 @@ func move_marker(err: float):
 	tw.tween_property(tb_marker, "modulate:a", 0.35, 0.3)
 	tw.tween_property(tb_marker, "offset_left", -2.0, 0.0)
 
+func show_delivery(text: String):
+	hud_delivery.text = text
+	hud_delivery.modulate.a = 1.0
+	if deliv_tw and deliv_tw.is_valid():
+		deliv_tw.kill()
+	deliv_tw = create_tween()
+	deliv_tw.tween_interval(2.6)
+	deliv_tw.tween_property(hud_delivery, "modulate:a", 0.0, 0.4)
+
 func show_timing(text: String):
 	hud_timing.text = text
 	hud_timing.modulate.a = 1.0
@@ -2005,7 +2021,7 @@ func deliver():
 	ball_live = true
 	state = FLIGHT
 	release_flash(ball_pos)
-	show_timing("%s  %d km/h  %s" % [dd.label, int(dd.kmh), ph.LENGTH_NAMES[dd.length]])
+	show_delivery("%s  %d km/h  %s" % [dd.label, int(dd.kmh), ph.LENGTH_NAMES[dd.length]])
 	print("[ball %d] line_x=%.2f len_z=%.1f tp=%.2f stump_bound=%s type=%s kmh=%d len=%s ws=%s sa=%.2f res=%s" % [balls + 1, x_t, z_t, T, str(stump_bound), dd.type, int(dd.kmh), dd.length, str(will_swing), swing_age, str(resolved)])
 
 func _on_swing():
