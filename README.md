@@ -5,18 +5,17 @@ browser on a phone. Free, no ads, no accounts.
 
 ## Play
 
-- Preview build (latest integration branch): https://rooftopxi-a6167cb728e6.surge.sh
-- Live game (stable, GitHub Pages): https://ironzee.github.io/street-cricket/
+- Live game (GitHub Pages): https://ironzee.github.io/street-cricket/
+- Preview build (newest integration branch): https://rooftopxi-a6167cb728e6.surge.sh
 
-The Surge link is where new work lands for testing. Nothing here replaces the
-live site without an explicit go.
+Rooftop XI replaced the old game on `main` in December 2026 with the owner's
+go. The old game is kept at the tag `old-game-backup` if it is ever needed.
 
 ## Where the work is
 
-`main` is the old stable game behind the GitHub Pages site and is untouched on
-purpose. All current Rooftop XI work is on the newest numbered branch (latest:
-`integration-30`). On GitHub, use the branch picker (top left, says "main") and
-switch to the newest `integration-N` branch to see the current code.
+`main` is the current game. New work lands on numbered `integration-N`
+branches and tags first (latest: `integration-30`), gets tested on the Surge
+preview link, and only then merges to `main`.
 
 ## Build
 
