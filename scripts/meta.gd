@@ -81,11 +81,16 @@ func load_all():
 		unlocked = cfg.get_value("ach", "unlocked", [])
 		print("[meta] loaded stats %s unlocked=%d" % [str(stats), unlocked.size()])
 		m.ex.set_difficulty(cfg.get_value("settings", "level", "NORMAL")) if m.ex else null
+		tod_mode = cfg.get_value("settings", "tod", "auto")
+		weather_mode = cfg.get_value("settings", "weather", "auto")
+		call_deferred("_apply_modes")
 
 func save_all():
 	cfg.set_value("settings", "sfx", sfx_vol)
 	cfg.set_value("settings", "music", music_vol)
 	cfg.set_value("settings", "level", m.ex.DIFFS[m.ex.diff_i] if m.ex else "NORMAL")
+	cfg.set_value("settings", "tod", tod_mode)
+	cfg.set_value("settings", "weather", weather_mode)
 	for k in stats.keys():
 		cfg.set_value("stats", k, stats[k])
 	cfg.set_value("ach", "unlocked", unlocked)
@@ -109,6 +114,12 @@ func start_ambient():
 func play_bat(q: float):
 	var nm = "bat_crack" if q >= 1.0 else ("bat_thwack" if q > 0.5 else "bat_thud")
 	m.sfx(nm, -4.0, m.rng.randf_range(0.94, 1.08))
+
+var tod_mode := "auto"      # auto, day, sunset, night
+var weather_mode := "auto"  # auto (team-based), clear, rain
+var session_tod := "sunset"
+var tod_btn: Button = null
+var wx_btn: Button = null
 
 # ---------- settings UI ----------
 func _style(b: Button, col: Color):
@@ -184,9 +195,12 @@ func _build_panel():
 		row += 52
 	var lv = _btn(box, "", 18, Vector2(130, row), Vector2(180, 40), func(): _cycle_level(), Color(0.31, 0.16, 0.42))
 	lv.name = "lvbtn"
+	row += 52
+	tod_btn = _btn(box, "", 16, Vector2(40, row), Vector2(170, 40), func(): _cycle_tod(), Color(0.16, 0.28, 0.52))
+	wx_btn = _btn(box, "", 16, Vector2(230, row), Vector2(170, 40), func(): _cycle_wx(), Color(0.20, 0.42, 0.50))
 	lbl_stats = _lab("", 15, Color(0.06, 0.27, 0.29), box)
 	lbl_stats.position = Vector2(20, row + 50)
-	lbl_stats.size = Vector2(400, 150)
+	lbl_stats.size = Vector2(400, 76)
 	lbl_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_btn(box, "CLOSE", 20, Vector2(150, 346), Vector2(140, 40), toggle_panel, Color(0.95, 0.48, 0.09))
 
@@ -213,11 +227,50 @@ func _cycle_level():
 	m.ex.cycle_difficulty()
 	refresh_panel()
 
+func _cycle_tod():
+	var order = ["auto", "day", "sunset", "night"]
+	tod_mode = order[(order.find(tod_mode) + 1) % order.size()]
+	m.sfx("tap", -12.0)
+	_apply_tod()
+	refresh_panel()
+
+func _cycle_wx():
+	var order = ["auto", "clear", "rain"]
+	weather_mode = order[(order.find(weather_mode) + 1) % order.size()]
+	m.sfx("tap", -12.0)
+	_apply_weather()
+	refresh_panel()
+
+func _apply_tod():
+	if tod_mode == "auto":
+		m.set_time_of_day(session_tod)
+	else:
+		m.set_time_of_day(tod_mode)
+
+func _apply_weather():
+	if weather_mode == "auto":
+		m.rain_on = m.bat_team == "monsoon" or m.field_team == "monsoon"
+	else:
+		m.rain_on = weather_mode == "rain"
+	if m.wet_shine:
+		m.wet_shine.visible = m.rain_on
+	m.apply_quality(m.quality)
+
+func _apply_modes():
+	session_tod = m.tod_name
+	_apply_tod()
+	_apply_weather()
+	refresh_panel()
+
 func refresh_panel():
 	lbl_sfx.text = "%d%%" % int(round(sfx_vol * 100))
 	lbl_music.text = "%d%%" % int(round(music_vol * 100))
 	var b: Button = panel.get_child(1).get_node("lvbtn")
 	b.text = "LEVEL: " + m.ex.DIFFS[m.ex.diff_i]
+	if tod_btn:
+		tod_btn.text = "TIME: " + tod_mode.to_upper()
+	if wx_btn:
+		wx_btn.text = "WEATHER: " + weather_mode.to_upper()
 	lbl_stats.text = "MATCHES %d   WINS %d   WIN STREAK %d (BEST %d)\nBEST SCORE %d   CAREER RUNS %d\nSIXES %d   FOURS %d\nACHIEVEMENTS %d / %d" % [stats.matches, stats.wins, stats.streak, stats.best_streak, stats.best_score, stats.total_runs, stats.sixes, stats.fours, unlocked.size(), ACH.size()]
 
 # ---------- toasts ----------

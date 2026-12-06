@@ -3331,6 +3331,8 @@ func set_team_kits(bat: String, field: String):
 	if wet_shine:
 		wet_shine.visible = rain_on
 	apply_quality(quality)
+	if meta and meta.has_method("_apply_weather"):
+		meta._apply_weather()
 	bat_team = bat
 	field_team = field
 	for k in [batter, nonstriker]:
