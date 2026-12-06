@@ -118,6 +118,7 @@ var ai_runs = 0
 var ai_wickets = 0
 var ai_balls = 0
 var target = 0
+var cm   # commentary.gd
 
 var ball_pos := Vector3.ZERO
 var ball_vel := Vector3.ZERO
@@ -316,6 +317,9 @@ func _ready():
 	add_child(ex)
 	ex.setup(self)
 	ex.vary_fielders()
+	cm = load("res://scripts/commentary.gd").new()
+	add_child(cm)
+	cm.setup(self)
 	ui = load("res://scripts/ui_skin.gd").new()
 	ui.setup(self, ui_root)
 	_build_rotate_overlay()
@@ -1600,6 +1604,7 @@ func begin_innings():
 	meta.on_innings_start()
 	ex.reset_card()
 	ex.reset_summary()
+	cm.reset_innings()
 	ex.apply_field()
 	free_hit = false
 	flow.set_free_hit(false)
@@ -2101,6 +2106,7 @@ func end_ball(r: int, wicket: bool, note: String):
 	flow.set_free_hit(free_hit)
 	ex.record(r, legal, extra, wicket, cur_wide and not contacted, cur_noball)
 	ex.record_ball_token(r, legal, wicket, cur_wide and not contacted, cur_noball)
+	cm.on_ball(r, wicket, "run out" if run_out else note, cur_wide and not contacted, cur_noball, free_hit)
 	if contacted:
 		ex.record_shot(r, wicket, ball_pos)
 	if wicket:
@@ -2355,6 +2361,7 @@ func chase_step():
 		_:
 			ai_wickets += 1
 			note = "WICKET!"
+	cm.on_ai_ball(note)
 	chase_ticker.text = "MONSOON STRIKERS %d/%d  %s  (need %d off %d)" % [ai_runs, ai_wickets, over_text(ai_balls), max(0, target - ai_runs), TOTAL_BALLS - ai_balls]
 	print("[chase] %s -> %d/%d %s (aggr=%.2f skill=%.2f)" % [note, ai_runs, ai_wickets, over_text(ai_balls), aggr, skill])
 	if ai_runs >= target or ai_balls >= TOTAL_BALLS or ai_wickets >= TOTAL_WICKETS:
