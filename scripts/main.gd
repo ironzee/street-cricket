@@ -2065,7 +2065,17 @@ func contact():
 	if force_power > 0: asst.pow_mode = force_power
 	var pw = asst.power_value(swipe_len, swiped_now)
 	swiped_now = false
-	var res = ph.resolve_shot({"power": pw, "err": err, "aim": ang, "loft": loft, "tapped": tapped, "ball_pos": ball_pos, "ball_vel": ball_vel, "d": dd, "window": ex.window_mult() * asst.window_boost(), "force": asst.forced_shot()})
+	var lefty = meta != null and meta.lefty
+	var m_pos = ball_pos
+	var m_vel = ball_vel
+	var m_dd = dd
+	if lefty:
+		ang = -ang
+		m_pos = Vector3(2.0 * ph.BAT_X - ball_pos.x, ball_pos.y, ball_pos.z)
+		m_vel = Vector3(-ball_vel.x, ball_vel.y, ball_vel.z)
+		m_dd = dd.duplicate()
+		if m_dd.has("turn"): m_dd["turn"] = -m_dd["turn"]
+	var res = ph.resolve_shot({"power": pw, "err": err, "aim": ang, "loft": loft, "tapped": tapped, "ball_pos": m_pos, "ball_vel": m_vel, "d": m_dd, "window": ex.window_mult() * asst.window_boost(), "force": asst.forced_shot()})
 	if res.type == "miss":
 		swing_missed = true
 		resolved = false
@@ -2078,6 +2088,8 @@ func contact():
 	if aim_ring:
 		aim_ring.visible = false
 	ball_vel = res.vel
+	if lefty:
+		ball_vel.x = -ball_vel.x
 	edge_flag = res.type == "edge"
 	shot_name = res.name
 	if pw < 0.85: shot_name = "SOFT " + res.name
@@ -2791,6 +2803,8 @@ func pick_shot_kind(use_name := false) -> String:
 	return "drive"
 
 func update_batter_pose(d: float):
+	if batter and meta != null:
+		batter.scale.x = -1.0 if meta.lefty else 1.0
 	if swing_age >= 1.0:
 		var tapx = 0.0
 		if bat_tap_t > 0.0:

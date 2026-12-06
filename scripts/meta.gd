@@ -86,6 +86,8 @@ func setup(main_node):
 	U.load_fonts()
 	load_all()
 	check_week()
+	if "--lefty" in OS.get_cmdline_user_args():
+		lefty = true
 	if "--rich" in OS.get_cmdline_user_args():
 		coins = 500
 		bat_owned = [0, 1]
@@ -136,6 +138,7 @@ func load_all():
 		coins = cfg.get_value("ach", "coins", 0)
 		bat_owned = cfg.get_value("ach", "bat_owned", [0])
 		bat_sel = cfg.get_value("ach", "bat_sel", 0)
+		lefty = cfg.get_value("ach", "lefty", false)
 		week_key_s = cfg.get_value("ach", "week", "")
 		week_base = cfg.get_value("ach", "week_base", week_base)
 		week_done = cfg.get_value("ach", "week_done", [])
@@ -160,6 +163,7 @@ func save_all():
 	cfg.set_value("ach", "coins", coins)
 	cfg.set_value("ach", "bat_owned", bat_owned)
 	cfg.set_value("ach", "bat_sel", bat_sel)
+	cfg.set_value("ach", "lefty", lefty)
 	cfg.set_value("ach", "week", week_key_s)
 	cfg.set_value("ach", "week_base", week_base)
 	cfg.set_value("ach", "week_done", week_done)
@@ -209,6 +213,8 @@ var session_tod := "sunset"
 var tod_btn: Button = null
 var daily_btn: Button = null
 var voice_btn: Button = null
+var lefty_btn: Button = null
+var lefty := false
 var daily_on = false
 var wx_btn: Button = null
 
@@ -298,12 +304,16 @@ func _build_panel():
 	lbl_stats.position = Vector2(20, row + 44)
 	lbl_stats.size = Vector2(400, 130)
 	lbl_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_btn(box, "SOUND TEST", 16, Vector2(40, 424), Vector2(170, 40), func():
+	_btn(box, "SOUND TEST", 14, Vector2(12, 424), Vector2(135, 40), func():
 		if OS.has_feature("web"):
 			JavaScriptBridge.eval("window.rxiBeep && window.rxiBeep()", true)
 		m.sfx("bat_crack", 0.0)
 		m.sfx("cheer", -6.0), Color(0.16, 0.42, 0.50))
-	_btn(box, "CLOSE", 20, Vector2(250, 424), Vector2(140, 40), toggle_panel, Color(0.95, 0.48, 0.09))
+	lefty_btn = _btn(box, "", 14, Vector2(153, 424), Vector2(135, 40), func():
+		lefty = not lefty
+		save_all()
+		refresh_panel(), Color(0.31, 0.16, 0.42))
+	_btn(box, "CLOSE", 18, Vector2(294, 424), Vector2(134, 40), toggle_panel, Color(0.95, 0.48, 0.09))
 
 func toggle_panel():
 	m.sfx("tap", -12.0)
@@ -414,6 +424,8 @@ func refresh_panel():
 		wx_btn.text = "WEATHER: " + weather_mode.to_upper()
 	if daily_btn:
 		daily_btn.text = "DAILY CHALLENGE: " + ("ON" if daily_on else "OFF")
+	if lefty_btn:
+		lefty_btn.text = "BATTER: " + ("LEFT" if lefty else "RIGHT")
 	if voice_btn and m.cm:
 		voice_btn.text = "COMMENTARY: " + ("ON" if m.cm.mode == 2 else "OFF")
 	lbl_stats.text = "LEVEL %d  XP %d (%d TO NEXT)\nDAILY BEST %d\n" % [level_of(stats.xp), stats.xp, xp_to_next(), stats.daily_best if stats.daily_date == daily_key() else 0] + "MATCHES %d   WINS %d   WIN STREAK %d (BEST %d)\nBEST SCORE %d   CAREER RUNS %d\nSIXES %d   FOURS %d\nACHIEVEMENTS %d / %d" % [stats.matches, stats.wins, stats.streak, stats.best_streak, stats.best_score, stats.total_runs, stats.sixes, stats.fours, unlocked.size(), ACH.size()]
