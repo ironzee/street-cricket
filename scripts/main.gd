@@ -1618,6 +1618,10 @@ func over_text(b: int) -> String:
 func update_score_hud():
 	hud_score.text = "%d/%d" % [runs, wickets]
 	hud_target.text = over_text(balls)
+	if wall_score:
+		wall_score.text = "SUN %d/%d   %s" % [runs, wickets, over_text(balls)]
+	if wall_sub:
+		wall_sub.text = "NEED %d OFF %d" % [max(0, target - runs), max(0, TOTAL_BALLS - balls)] if target > 0 else "chalk one up for the street"
 	if flow: flow.update_target_hud()
 
 var catcher: Node3D = null
@@ -3035,6 +3039,8 @@ var field_team = "kites"
 var night_nodes: Array = []
 var string_bulbs: Array = []
 var neighbor_kids: Array = []
+var wall_score: Label3D = null
+var wall_sub: Label3D = null
 var moon_node: MeshInstance3D
 var night_lights: Array = []
 var win_nodes: Array = []
@@ -3076,6 +3082,7 @@ func build_scene_looks():
 	build_rooftop_set()
 	build_planters()
 	build_dressing_extras()
+	build_score_wall()
 	merge_flush()
 	build_neighbors()
 	build_cat()
@@ -3142,6 +3149,38 @@ func glow_c(c: Color) -> Material:
 
 # extra lived-in dressing (integration-15): second tank, stair shed with AC units and
 # pipes, a right-side laundry line, and pennant bunting on the near parapet
+func build_score_wall():
+	# chalk scoreboard painted on a low brick wall behind the bowler, left of center
+	# so the skyline stays open (rooftop list: scoreboard painted on the wall)
+	var wz = -ROOF_HALF + 0.75
+	add_box(self, Vector3(5.2, 3.0, 0.5), Vector3(-7.0, 1.5, wz), Color(0.50, 0.31, 0.23))
+	add_box(self, Vector3(5.4, 0.16, 0.62), Vector3(-7.0, 3.08, wz), Color(0.36, 0.22, 0.16))
+	for i in range(3):
+		add_cyl(self, 0.22, 0.34, Vector3(-8.6 + i * 1.6, 3.33, wz), Color(0.55, 0.30, 0.18))
+		add_sphere(self, 0.30, Vector3(-8.6 + i * 1.6, 3.65, wz), Color(0.24, 0.44, 0.26))
+	wall_score = Label3D.new()
+	wall_score.text = "ROOFTOP XI"
+	if font:
+		wall_score.font = font
+	wall_score.font_size = 64
+	wall_score.pixel_size = 0.0095
+	wall_score.modulate = Color(0.99, 0.94, 0.82)
+	wall_score.outline_size = 10
+	wall_score.outline_modulate = Color(0.16, 0.08, 0.05)
+	wall_score.shaded = false
+	wall_score.double_sided = false
+	wall_score.position = Vector3(-7.0, 2.0, wz + 0.28)
+	add_child(wall_score)
+	wall_sub = Label3D.new()
+	wall_sub.text = "chalk one up for the street"
+	wall_sub.font_size = 40
+	wall_sub.pixel_size = 0.0075
+	wall_sub.modulate = Color(0.95, 0.88, 0.70, 0.85)
+	wall_sub.shaded = false
+	wall_sub.double_sided = false
+	wall_sub.position = Vector3(-7.0, 1.25, wz + 0.28)
+	add_child(wall_sub)
+
 func build_dressing_extras():
 	# second water tank, right back corner, smaller and rustier
 	var t2 = Vector3(23.5, 0, -18.0)

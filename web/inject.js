@@ -44,3 +44,11 @@
     }
   }
 })();
+
+// versioned offline caching: sw.js is generated per build by post_export.py,
+// cache name embeds the build so a new publish never serves a stale game
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+  });
+}
