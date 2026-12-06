@@ -9,6 +9,21 @@ const LOOPING = ["idle", "run", "keeper_ready"]
 const SCALE = 2.0
 static var scene: PackedScene
 static var counter := 0
+static var bat_tint := Color(0, 0, 0, 0)
+
+static func tint_bat(n: Node):
+	if n == null or bat_tint.a == 0.0:
+		return
+	var q = [n]
+	while not q.is_empty():
+		var x = q.pop_back()
+		for c in x.get_children():
+			q.append(c)
+		if x is MeshInstance3D:
+			var mt = StandardMaterial3D.new()
+			mt.albedo_color = bat_tint
+			mt.roughness = 0.5
+			x.material_override = mt
 
 const Teen = preload("res://scripts/teen.gd")
 const USE_TEEN = true
@@ -101,7 +116,9 @@ static func set_role(k: Node3D, role: String):
 	if k.has_meta("teen"):
 		var tm: Node3D = k.get_meta("model")
 		var bt0 = k.get_meta("bat")
-		if bt0: bt0.visible = (role == "bat")
+		if bt0:
+			bt0.visible = (role == "bat")
+			if role == "bat": tint_bat(bt0)
 		for g in tm.get_meta("glove_nodes"):
 			g.visible = (role == "keeper")
 		if role == "bat":
@@ -112,7 +129,9 @@ static func set_role(k: Node3D, role: String):
 			play(k, "keeper_ready")
 		return
 	var bt = k.get_meta("bat")
-	if bt: bt.visible = (role == "bat")
+	if bt:
+		bt.visible = (role == "bat")
+		if role == "bat": tint_bat(bt)
 	var gl = k.get_meta("gloves")
 	if gl: gl.visible = (role == "keeper")
 	if role == "keeper":

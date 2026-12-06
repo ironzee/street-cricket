@@ -5,6 +5,7 @@ extends Node
 
 var m
 const U = preload("res://scripts/ui_util.gd")
+const CharsS = preload("res://scripts/chars.gd")
 const PATH = "user://rooftopxi.cfg"
 var cfg := ConfigFile.new()
 var sfx_vol = 1.0
@@ -14,6 +15,16 @@ var unlocked: Array = []
 var tour: Node = null
 var history: Array = []
 var coins = 0
+const BATS = [["CLASSIC", Color(0, 0, 0, 0), 0], ["RED", Color(0.85, 0.12, 0.10), 80], ["BLUE", Color(0.15, 0.35, 0.90), 80], ["NEON GREEN", Color(0.30, 0.95, 0.25), 120], ["GOLD", Color(0.95, 0.75, 0.15), 200]]
+var bat_owned: Array = [0]
+var bat_sel = 0
+var bat_view = 0
+
+func apply_bat():
+	CharsS.bat_tint = BATS[bat_sel][1]
+	var b = m.get("batter") if m else null
+	if b != null and b.has_meta("bat"):
+		CharsS.tint_bat(b.get_meta("bat"))
 var week_key_s = ""
 var week_base = {"fours": 0, "sixes": 0, "wins": 0}
 var week_done: Array = []
@@ -75,6 +86,13 @@ func setup(main_node):
 	U.load_fonts()
 	load_all()
 	check_week()
+	if "--rich" in OS.get_cmdline_user_args():
+		coins = 500
+		bat_owned = [0, 1]
+		bat_sel = 1
+		bat_view = 1
+		pass
+	apply_bat()
 	if "--daily" in OS.get_cmdline_user_args():
 		daily_on = true
 	layer = CanvasLayer.new()
@@ -116,6 +134,8 @@ func load_all():
 		unlocked = cfg.get_value("ach", "unlocked", [])
 		history = cfg.get_value("ach", "history", [])
 		coins = cfg.get_value("ach", "coins", 0)
+		bat_owned = cfg.get_value("ach", "bat_owned", [0])
+		bat_sel = cfg.get_value("ach", "bat_sel", 0)
 		week_key_s = cfg.get_value("ach", "week", "")
 		week_base = cfg.get_value("ach", "week_base", week_base)
 		week_done = cfg.get_value("ach", "week_done", [])
@@ -138,6 +158,8 @@ func save_all():
 	cfg.set_value("ach", "unlocked", unlocked)
 	cfg.set_value("ach", "history", history)
 	cfg.set_value("ach", "coins", coins)
+	cfg.set_value("ach", "bat_owned", bat_owned)
+	cfg.set_value("ach", "bat_sel", bat_sel)
 	cfg.set_value("ach", "week", week_key_s)
 	cfg.set_value("ach", "week_base", week_base)
 	cfg.set_value("ach", "week_done", week_done)

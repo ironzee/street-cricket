@@ -251,6 +251,24 @@ func load_state():
 # ---------- CAREER RECORDS ----------
 var rec_panel: Control
 var rec_lbl: Label
+var bat_btn: Button
+
+func _bat_action():
+	var i = meta.bat_view
+	var cost = meta.BATS[i][2]
+	if meta.bat_owned.has(i):
+		meta.bat_sel = i
+	elif meta.coins >= cost:
+		meta.coins -= cost
+		meta.bat_owned.append(i)
+		meta.bat_sel = i
+	else:
+		m.sfx("ooh", -12.0)
+		return
+	meta.apply_bat()
+	meta.save_all()
+	m.sfx("tap", -8.0)
+	open_records()
 
 func build_records():
 	rec_panel = Control.new()
@@ -278,7 +296,12 @@ func build_records():
 	rec_lbl = meta._lab("", 16, Color(0.06, 0.27, 0.29), box)
 	rec_lbl.position = Vector2(30, 50)
 	rec_lbl.size = Vector2(440, 340)
-	meta._btn(box, "CLOSE", 20, Vector2(175, 402), Vector2(150, 48), func():
+	meta._btn(box, "NEXT BAT", 17, Vector2(30, 402), Vector2(130, 48), func():
+		meta.bat_view = (meta.bat_view + 1) % meta.BATS.size()
+		m.sfx("tap", -12.0)
+		open_records(), Color(0.16, 0.28, 0.52))
+	bat_btn = meta._btn(box, "", 17, Vector2(175, 402), Vector2(150, 48), _bat_action, Color(0.95, 0.48, 0.09))
+	meta._btn(box, "CLOSE", 17, Vector2(340, 402), Vector2(130, 48), func():
 		m.sfx("tap", -12.0)
 		rec_panel.visible = false, Color(0.38, 0.22, 0.45))
 
@@ -296,6 +319,9 @@ func open_records():
 	for i in meta.MISSIONS.size():
 		ms += "\n  %s %d/%d%s" % [meta.MISSIONS[i][2], meta.mission_progress(i), meta.MISSIONS[i][1], " OK" if meta.week_done.has(i) else ""]
 	rec_lbl.text += "\nCOINS %d   WEEKLY MISSIONS:" % meta.coins + ms
+	var bi = meta.bat_view
+	rec_lbl.text += "\nBAT SHOP: %s%s" % [meta.BATS[bi][0], " (IN USE)" if meta.bat_sel == bi else (" (OWNED)" if meta.bat_owned.has(bi) else " - %d COINS" % meta.BATS[bi][2])]
+	bat_btn.text = "USE" if meta.bat_owned.has(bi) else "BUY %d" % meta.BATS[bi][2]
 	rec_lbl.text += "\nRECENT: " + (", ".join(meta.history.slice(max(0, meta.history.size() - 4))) if meta.history.size() > 0 else "NONE YET")
 	m.sfx("tap", -12.0)
 	rec_panel.visible = true
