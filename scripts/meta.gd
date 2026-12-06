@@ -180,9 +180,28 @@ func start_ambient():
 	if music_vol > 0.001 and not ambient.playing:
 		ambient.play()
 
-func play_bat(q: float):
+func play_bat(q: float, power := 1.0, air := false, edge := false, defend := false):
+	var pit = m.rng.randf_range(0.96, 1.05)
+	if edge:
+		m.sfx("bat_tick", -3.0, pit)
+		return
+	if defend:
+		m.sfx("defend_thud", -3.0, pit)
+		return
 	var nm = "bat_crack" if q >= 1.0 else ("bat_thwack" if q > 0.5 else "bat_thud")
-	m.sfx(nm, -4.0, m.rng.randf_range(0.94, 1.08))
+	if power < 0.85 and q < 1.0:
+		nm = "bat_soft"
+	elif power > 1.2 and q > 0.5:
+		nm = "bat_full" if q < 1.0 else "bat_crack"
+	m.sfx(nm, -2.0 if q >= 1.0 else -4.0, pit)
+	if q >= 1.0 and power > 1.2:
+		m.sfx("bat_full", -9.0, pit * 0.9)
+	if air:
+		m.sfx("loft_whoosh", -11.0, pit)
+	elif q > 0.3:
+		get_tree().create_timer(0.14).timeout.connect(func(): m.sfx("skid", -14.0, pit))
+	if q >= 1.0:
+		get_tree().create_timer(0.25).timeout.connect(func(): m.sfx("swell", -14.0))
 
 var tod_mode := "auto"      # auto, day, sunset, night
 var weather_mode := "auto"  # auto (team-based), clear, rain

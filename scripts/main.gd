@@ -249,6 +249,16 @@ const SFX = {
 	"bat_crack": preload("res://sounds/bat_crack.wav"),
 	"bat_thwack": preload("res://sounds/bat_thwack.wav"),
 	"bat_thud": preload("res://sounds/bat_thud.wav"),
+	"bat_soft": preload("res://sounds/bat_soft.wav"),
+	"bat_full": preload("res://sounds/bat_full.wav"),
+	"bat_tick": preload("res://sounds/bat_tick.wav"),
+	"defend_thud": preload("res://sounds/defend_thud.wav"),
+	"skid": preload("res://sounds/skid.wav"),
+	"loft_whoosh": preload("res://sounds/loft_whoosh.wav"),
+	"leave_whoosh": preload("res://sounds/leave_whoosh.wav"),
+	"rope": preload("res://sounds/rope.wav"),
+	"stumps_rattle": preload("res://sounds/stumps_rattle.wav"),
+	"swell": preload("res://sounds/swell.wav"),
 	"ambient": preload("res://sounds/ambient.wav"),
 }
 var sfx_pool := []
@@ -2103,7 +2113,7 @@ func contact():
 	if shot_contact_dir != "":
 		contact_shots()
 	move_marker(err)
-	meta.play_bat(q)
+	meta.play_bat(q, pw, loft, edge_flag, shot_kind == "defend")
 	print("  contact err=%dms q=%.2f aim=%.2f loft=%s shot=%s %s h=%.2f" % [int(err * 1000), q, ang, str(loft), res.name, res.type, ball_pos.y])
 
 func end_ball(r: int, wicket: bool, note: String):
@@ -2126,7 +2136,7 @@ func end_ball(r: int, wicket: bool, note: String):
 		show_callout("HIT WICKET!", COL.red)
 		break_stumps(Z_STUMPS, Vector3(0, 0, 1))
 		cam_rig.stump_cut(Vector3(0, 0, Z_STUMPS), Vector3(0, 0, 1))
-		sfx("stumps", -5.0)
+		sfx("stumps_rattle", -4.0)
 	if flow.test_six and contacted and r >= 1 and r < 6: r = 6  # test hook: --force-six
 	if flow.street_rules and flow.mode == "match" and r == 6 and not wicket:
 		wicket = true  # street rule: over the roof wall, six and out
@@ -2568,7 +2578,7 @@ func _process(delta):
 		show_callout("BOWLED!", COL.red)
 		break_stumps(Z_STUMPS, Vector3(0, 0, 1))
 		cam_rig.stump_cut(Vector3(0, 0, Z_STUMPS), Vector3(0, 0, 1))
-		sfx("stumps", -5.0)
+		sfx("stumps_rattle", -4.0)
 	if catch_test and (state == BETWEEN or bowl.active):
 		print("[testhook] catch fired state=%d active=%s" % [state, str(bowl.active)])
 		catch_test = false
@@ -2848,7 +2858,7 @@ func step_ball(d: float):
 				show_callout("BOWLED!", COL.red)
 				break_stumps(Z_STUMPS, Vector3(0, 0, 1))
 				cam_rig.stump_cut(Vector3(0, 0, Z_STUMPS), Vector3(0, 0, 1))
-				sfx("stumps", -5.0)
+				sfx("stumps_rattle", -4.0)
 				sfx("ooh", -7.0)
 				end_ball(0, true, "bowled")
 			elif flow.mode == "match" and not contacted and not cur_wide and (call_boost or rng.randf() < 0.12):
@@ -2908,6 +2918,7 @@ func step_ball(d: float):
 					shake_t = 0.35
 					show_callout("SIX!", COL.gold)
 					sfx("cheer", -6.0)
+					sfx("swell", -6.0)
 					st_sixes += 1
 					st_best_dist = max(st_best_dist, Vector2(ball_pos.x, ball_pos.z - Z_CONTACT).length())
 					pigeon_flutter()
@@ -2919,6 +2930,8 @@ func step_ball(d: float):
 					freeze_t = 0.06
 					shake_t = 0.2
 					show_callout("FOUR!", COL.teal)
+					sfx("rope", -6.0)
+					sfx("swell", -10.0, 1.1)
 					sfx("cheer", -12.0, 1.15)
 					st_fours += 1
 					st_best_dist = max(st_best_dist, Vector2(ball_pos.x, ball_pos.z - Z_CONTACT).length())

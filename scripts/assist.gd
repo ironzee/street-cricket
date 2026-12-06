@@ -116,7 +116,7 @@ func press_leave():
 	leaving = true
 	block_next = false
 	m.show_timing("LEAVE")
-	m.sfx("tap", -12.0)
+	m.sfx("leave_whoosh", -8.0)
 
 func press_block():
 	if not can_act():
