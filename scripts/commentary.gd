@@ -11,7 +11,8 @@ var panel: Panel
 var comm_label: Label
 var chant_label: Label
 var cc_btn: Button
-var mode = 1
+var mode_default = 2
+var mode = 2
 var tw: Tween
 var chant_tw: Tween
 var last_line = {}
@@ -61,7 +62,7 @@ func setup(main_node):
 	m = main_node
 	var cf = ConfigFile.new()
 	if cf.load(CFG) == OK:
-		mode = int(cf.get_value("c", "mode", 1))
+		mode = int(cf.get_value("c", "voice", 2))
 	for a in OS.get_cmdline_user_args():
 		if a == "--no-comm": mode = 0
 		elif a == "--comm-voice": mode = 2
@@ -112,6 +113,7 @@ func setup(main_node):
 	cc_btn.offset_bottom = 58
 	cc_btn.add_theme_font_size_override("font_size", 15)
 	cc_btn.pressed.connect(cycle_mode)
+	cc_btn.visible = false
 	root.add_child(cc_btn)
 	_refresh_btn()
 	player = AudioStreamPlayer.new()
@@ -129,10 +131,10 @@ func _mk_label(sz: int, c: Color) -> Label:
 	return l
 
 func cycle_mode():
-	var n = 3 if OS.has_feature("web") else 2
-	mode = (mode + 1) % n
+	mode = 0 if mode == 2 else 2
 	var cf = ConfigFile.new()
-	cf.set_value("c", "mode", mode)
+	cf.load(CFG)
+	cf.set_value("c", "voice", mode)
 	cf.save(CFG)
 	_refresh_btn()
 	if mode == 0 and panel:
@@ -140,7 +142,7 @@ func cycle_mode():
 	m.sfx("tap", -10.0)
 
 func _refresh_btn():
-	cc_btn.text = ["CC OFF", "CC ON", "CC+VOICE"][mode]
+	cc_btn.text = "VOICE ON" if mode == 2 else "VOICE OFF"
 
 func _pick(cat: String) -> String:
 	var arr: Array = L[cat]
@@ -227,29 +229,8 @@ func on_ai_ball(note: String):
 func show_line(line: String, chant: String, cat: String):
 	lines_log.append(line)
 	print("[commentary] %s%s" % [line, ("  | chant: " + chant) if chant != "" else ""])
-	if mode == 0 or panel == null:
-		return
-	comm_label.text = line
-	chant_label.text = ("\u266A " + chant + " \u266A") if chant != "" else ""
-	chant_label.visible = chant != ""
-	panel.visible = true
-	panel.modulate.a = 0.0
-	if tw != null and tw.is_valid():
-		tw.kill()
-	tw = create_tween()
-	tw.tween_property(panel, "modulate:a", 1.0, 0.18)
-	tw.tween_interval(3.4)
-	tw.tween_property(panel, "modulate:a", 0.0, 0.4)
-	tw.tween_callback(func(): panel.visible = false)
 	if chant != "":
 		_play_chant(cat)
-		if chant_tw != null and chant_tw.is_valid():
-			chant_tw.kill()
-		chant_label.pivot_offset = chant_label.size / 2.0
-		chant_label.scale = Vector2.ONE
-		chant_tw = create_tween().set_loops(3)
-		chant_tw.tween_property(chant_label, "scale", Vector2(1.1, 1.1), 0.18)
-		chant_tw.tween_property(chant_label, "scale", Vector2.ONE, 0.18)
 	if mode == 2 and OS.has_feature("web"):
 		var js = "try{var u=new SpeechSynthesisUtterance(%s);u.rate=1.05;u.volume=0.9;speechSynthesis.cancel();speechSynthesis.speak(u);}catch(e){}" % JSON.stringify(line)
 		JavaScriptBridge.eval(js, true)

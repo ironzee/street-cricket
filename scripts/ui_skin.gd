@@ -658,6 +658,7 @@ var rules_pill: Pill
 var score_pill: Control
 var score_sym: Label
 var s_team: Label
+var team_saved = ""
 var s_score: Label
 var s_ov: Pill
 var s_target: Pill
@@ -1221,7 +1222,7 @@ func build_title():
 	tb.pressed.connect(func(): m.meta.tour.open())
 	var rb = mk_btn(st, "RECORDS", "purple", "", Vector2(14, 366), Vector2(150, 34), 13)
 	rb.pressed.connect(func(): m.meta.tour.open_records())
-	var v = lab(st, "v1.1 build integration-46", 13, Color(1, 1, 1, 0.6))
+	var v = lab(st, "v1.1 build integration-47", 13, Color(1, 1, 1, 0.6))
 	v.position = Vector2(14, 446)
 	s.gui_input.connect(func(e):
 		if ((e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed)) and U.tap_ok("title_tap", 400):
@@ -1637,6 +1638,33 @@ func _process(delta):
 	need_lbl.visible = chasing and show_hud
 	if chasing:
 		need_lbl.text = "NEED %d OFF %d" % [max(0, fl.chase_target - m.runs), max(0, m.TOTAL_BALLS - m.balls)]
+	# opponent's innings (user bowling): the old floating ticker text moves into this scoreboard
+	m.chase_ticker.modulate.a = 0.0
+	var tick = m.chase_ticker.visible and show_hud and m.chase_ticker.text != ""
+	if tick:
+		var rx = RegEx.new()
+		rx.compile("^(.*?) (\\d+)/(\\d+)\\s+(\\S+)(?:.*need (\\d+) off (\\d+))?")
+		var mt = rx.search(m.chase_ticker.text)
+		if mt:
+			if team_saved == "":
+				team_saved = s_team.text
+			s_team.text = opp_name().to_upper().substr(0, 3)
+			s_score.text = "%s/%s" % [mt.get_string(2), mt.get_string(3)]
+			s_ov.text = mt.get_string(4) + " OV"
+			s_ov.queue_redraw()
+			var need_s = mt.get_string(5)
+			if need_s != "":
+				var need_i = need_s.to_int()
+				s_target.visible = true
+				s_target.text = "TARGET %d" % (mt.get_string(2).to_int() + need_i)
+				s_target.queue_redraw()
+				need_lbl.visible = true
+				need_lbl.text = "NEED %d OFF %s" % [need_i, mt.get_string(6)]
+			s_live.visible = false
+	elif team_saved != "":
+		s_team.text = team_saved
+		s_team.add_theme_font_size_override("font_size", 24)
+		team_saved = ""
 	fh_pill.visible = fl.fh_lbl != null and fl.fh_lbl.visible and show_hud
 	# timing marker mirrors the old proxy
 	timing.marker = clamp((m.tb_marker.offset_left + 2.0) / 128.0, -1.0, 1.0)

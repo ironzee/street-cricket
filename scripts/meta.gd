@@ -189,6 +189,7 @@ var weather_mode := "auto"  # auto (team-based), clear, rain
 var session_tod := "sunset"
 var tod_btn: Button = null
 var daily_btn: Button = null
+var voice_btn: Button = null
 var daily_on = false
 var wx_btn: Button = null
 
@@ -270,7 +271,10 @@ func _build_panel():
 	tod_btn = _btn(box, "", 16, Vector2(40, row), Vector2(170, 40), func(): _cycle_tod(), Color(0.16, 0.28, 0.52))
 	wx_btn = _btn(box, "", 16, Vector2(230, row), Vector2(170, 40), func(): _cycle_wx(), Color(0.20, 0.42, 0.50))
 	row += 44
-	daily_btn = _btn(box, "", 16, Vector2(100, row), Vector2(240, 40), func(): _toggle_daily(), Color(0.80, 0.36, 0.10))
+	daily_btn = _btn(box, "", 14, Vector2(30, row), Vector2(200, 40), func(): _toggle_daily(), Color(0.80, 0.36, 0.10))
+	voice_btn = _btn(box, "", 14, Vector2(240, row), Vector2(170, 40), func():
+		m.cm.cycle_mode()
+		refresh_panel(), Color(0.16, 0.42, 0.50))
 	lbl_stats = _lab("", 15, Color(0.06, 0.27, 0.29), box)
 	lbl_stats.position = Vector2(20, row + 44)
 	lbl_stats.size = Vector2(400, 130)
@@ -386,6 +390,8 @@ func refresh_panel():
 		wx_btn.text = "WEATHER: " + weather_mode.to_upper()
 	if daily_btn:
 		daily_btn.text = "DAILY CHALLENGE: " + ("ON" if daily_on else "OFF")
+	if voice_btn and m.cm:
+		voice_btn.text = "COMMENTARY: " + ("ON" if m.cm.mode == 2 else "OFF")
 	lbl_stats.text = "LEVEL %d  XP %d (%d TO NEXT)\nDAILY BEST %d\n" % [level_of(stats.xp), stats.xp, xp_to_next(), stats.daily_best if stats.daily_date == daily_key() else 0] + "MATCHES %d   WINS %d   WIN STREAK %d (BEST %d)\nBEST SCORE %d   CAREER RUNS %d\nSIXES %d   FOURS %d\nACHIEVEMENTS %d / %d" % [stats.matches, stats.wins, stats.streak, stats.best_streak, stats.best_score, stats.total_runs, stats.sixes, stats.fours, unlocked.size(), ACH.size()]
 
 # ---------- toasts ----------
