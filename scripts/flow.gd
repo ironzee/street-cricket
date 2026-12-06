@@ -23,7 +23,11 @@ var target_lbl: Label
 var tip_lbl: Label
 var prac_lbl: Label
 
-const OVERS_CHOICES = [1, 2, 3, 5]
+const OVERS_CHOICES = [1, 2, 3, 5, 10]
+const MAX_WICKETS = 10
+var overs_forced = false
+var test_six = false
+var street_rules = false      # street rules: no wides/no-balls, and a six over the roof is out (runs count)
 var overs_i = 1
 var wkts = 3
 var mode = "match"            # "match" or "practice"
@@ -40,6 +44,13 @@ const PRACTICE_BALLS = 5
 
 func setup(main_node):
 	m = main_node
+	for a in OS.get_cmdline_user_args():  # test flags: --street-rules --overs=N --wkts=N
+		if a == "--street-rules": street_rules = true
+		elif a == "--force-six": test_six = true
+		elif a.begins_with("--overs="):
+			overs_forced = true
+			overs_i = max(OVERS_CHOICES.find(a.get_slice("=", 1).to_int()), 0)
+		elif a.begins_with("--wkts="): wkts = clamp(a.get_slice("=", 1).to_int(), 1, MAX_WICKETS)
 	layer = CanvasLayer.new()
 	layer.layer = 5
 	add_child(layer)
@@ -169,7 +180,7 @@ func _step_overs(d):
 	m.sfx("tap", -12.0)
 
 func _step_wkts(d):
-	wkts = clamp(wkts + d, 1, 5)
+	wkts = clamp(wkts + d, 1, MAX_WICKETS)
 	_refresh_setup()
 	m.sfx("tap", -12.0)
 
@@ -384,7 +395,9 @@ func sim_ai_innings() -> Array:
 			1: r += 1
 			2: r += 2
 			3: r += 4
-			4: r += 6
+			4:
+				r += 6
+				if street_rules: w += 1
 			5: w += 1
 	return [r, w, b]
 

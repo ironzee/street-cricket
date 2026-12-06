@@ -1855,7 +1855,7 @@ func deliver():
 	cur_wide = false
 	cur_noball = false
 	contacted = false
-	if flow.mode == "match":
+	if flow.mode == "match" and not flow.street_rules:
 		var er = rng.randf()
 		if force_extra == "noball" and balls % 3 == 0 and not free_hit: er = 0.10
 		elif force_extra == "noball": er = 0.9
@@ -2014,6 +2014,10 @@ func end_ball(r: int, wicket: bool, note: String):
 		show_callout("RUN OUT!", COL.red)
 		break_stumps(-8.6, Vector3(0, 0, -1))
 		cam_rig.stump_cut(Vector3(0, 0, -8.6), Vector3(0, 0, -1))
+	if flow.test_six and contacted and r >= 1 and r < 6: r = 6  # test hook: --force-six
+	if flow.street_rules and flow.mode == "match" and r == 6 and not wicket:
+		wicket = true  # street rule: over the roof wall, six and out
+		show_callout("SIX AND OUT!", COL.red)
 	if cur_wide and not contacted:
 		extra = 1
 		legal = false
@@ -2286,6 +2290,9 @@ func chase_step():
 		4:
 			ai_runs += 6
 			note = "SIX!"
+			if flow.street_rules:
+				ai_wickets += 1
+				note = "SIX AND OUT!"
 		_:
 			ai_wickets += 1
 			note = "WICKET!"
