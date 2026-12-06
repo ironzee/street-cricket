@@ -298,7 +298,12 @@ func _build_panel():
 	lbl_stats.position = Vector2(20, row + 44)
 	lbl_stats.size = Vector2(400, 130)
 	lbl_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_btn(box, "CLOSE", 20, Vector2(150, 424), Vector2(140, 40), toggle_panel, Color(0.95, 0.48, 0.09))
+	_btn(box, "SOUND TEST", 16, Vector2(40, 424), Vector2(170, 40), func():
+		if OS.has_feature("web"):
+			JavaScriptBridge.eval("window.rxiBeep && window.rxiBeep()", true)
+		m.sfx("bat_crack", 0.0)
+		m.sfx("cheer", -6.0), Color(0.16, 0.42, 0.50))
+	_btn(box, "CLOSE", 20, Vector2(250, 424), Vector2(140, 40), toggle_panel, Color(0.95, 0.48, 0.09))
 
 func toggle_panel():
 	m.sfx("tap", -12.0)

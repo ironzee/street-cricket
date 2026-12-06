@@ -52,3 +52,52 @@ if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').catch(function () {});
   });
 }
+
+// iOS audio unlock: track every AudioContext Godot makes, resume them on real
+// gestures, route web audio as "playback" (ignores the silent switch) and prime speech.
+(function () {
+  var ctxs = [];
+  ['AudioContext', 'webkitAudioContext'].forEach(function (n) {
+    var Orig = window[n]; if (!Orig || Orig.__rxi) return;
+    var W = function (o) { var c = new Orig(o); ctxs.push(c); return c; };
+    W.prototype = Orig.prototype; W.__rxi = true;
+    try { window[n] = W; } catch (e) {}
+  });
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+  var el = null, speechPrimed = false;
+  function mkSilent() {
+    // 0.1s silent wav in a looping <audio>: makes iOS treat the page as media playback
+    var n = 4410, b = new ArrayBuffer(44 + n * 2), v = new DataView(b);
+    var w = function (o, s) { for (var i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+    w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true);
+    v.setUint16(22, 1, true); v.setUint32(24, 44100, true); v.setUint32(28, 88200, true); v.setUint16(32, 2, true);
+    v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+    var a = document.createElement('audio'); a.loop = true; a.setAttribute('playsinline', '');
+    a.src = URL.createObjectURL(new Blob([b], { type: 'audio/wav' })); return a;
+  }
+  window.rxiUnlock = function () {
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+    try { if (!el) el = mkSilent(); el.play().catch(function () {}); } catch (e) {}
+    ctxs.forEach(function (c) { try { if (c.state !== 'running') c.resume(); } catch (e) {} });
+    try {
+      if (!speechPrimed && window.speechSynthesis) {
+        speechPrimed = true; var u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u);
+      }
+    } catch (e) {}
+  };
+  window.rxiBeep = function () {
+    window.rxiUnlock();
+    try {
+      var c = ctxs[0] || new (window.AudioContext || window.webkitAudioContext)(); if (ctxs.indexOf(c) < 0) ctxs.push(c);
+      c.resume();
+      var o = c.createOscillator(), g = c.createGain(); o.frequency.value = 880; g.gain.value = 0.25;
+      o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime + 0.25);
+    } catch (e) {}
+    try { var u = new SpeechSynthesisUtterance('Sound test'); u.volume = 1; speechSynthesis.speak(u); } catch (e) {}
+    return ctxs.map(function (c) { return c.state; }).join(',');
+  };
+  ['touchend', 'pointerup', 'click', 'keydown'].forEach(function (ev) {
+    window.addEventListener(ev, window.rxiUnlock, { capture: true, passive: true });
+  });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) window.rxiUnlock(); });
+})();
