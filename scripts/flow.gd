@@ -310,6 +310,7 @@ func _apply_limits():
 
 func launch_match():
 	super_over = false
+	m.arc_reset()
 	_apply_limits()
 	chasing = false
 	chase_target = 0

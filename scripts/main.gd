@@ -2001,6 +2001,7 @@ func end_ball(r: int, wicket: bool, note: String):
 	runs += r + extra
 	if legal:
 		balls += 1
+		advance_evening(balls, TOTAL_BALLS)
 	if cur_noball:
 		free_hit = true
 	elif legal:
@@ -2972,6 +2973,41 @@ var sun_light: DirectionalLight3D
 var sunball_node: MeshInstance3D
 var sunball_mat: StandardMaterial3D
 var tod_name = "sunset"
+# evening arc: in auto TIME mode the innings plays from sunset into dusk and night.
+# arc_floor never lets the evening go backwards across innings; arc_i0 is the
+# TOD_ARC index where the current innings started.
+const TOD_ARC = ["day", "golden", "sunset", "dusk", "night"]
+var arc_floor := -1
+var arc_i0 := -1
+var arc_home := "sunset"   # tod the session opened with; every new match returns here
+
+func arc_reset():
+	arc_floor = -1
+	arc_i0 = -1
+	if meta != null and meta.tod_mode == "auto" and tod_name != arc_home:
+		set_time_of_day(arc_home)
+		meta.session_tod = tod_name
+
+func advance_evening(balls_done: int, balls_total: int):
+	if meta == null or meta.tod_mode != "auto":
+		return
+	var cur = TOD_ARC.find(tod_name)
+	if cur < 0:
+		return
+	if arc_i0 < 0 or balls_done <= 1:
+		arc_i0 = cur
+	arc_floor = max(arc_floor, arc_i0)
+	var span = TOD_ARC.size() - 1 - arc_i0
+	if span <= 0:
+		return
+	var p = clamp(float(balls_done) / max(1, balls_total), 0.0, 0.999)
+	var idx = min(arc_i0 + int(p * (span + 1)), TOD_ARC.size() - 1)
+	idx = max(idx, arc_floor)
+	if idx > cur:
+		set_time_of_day(TOD_ARC[idx])
+		meta.session_tod = tod_name
+		show_callout("DUSK SETTLES" if tod_name == "dusk" else "STRING LIGHTS ON", COL.gold)
+		print("[arc] evening advanced to %s (ball %d/%d)" % [tod_name, balls_done, balls_total])
 var skyfx: Node3D
 var bat_team = "sun"
 var field_team = "kites"
@@ -3025,6 +3061,7 @@ func build_scene_looks():
 	build_night_props()
 	set_team_kits(bat_team, field_team)
 	set_time_of_day(tod_name)
+	arc_home = tod_name
 
 func build_pergola():
 	var base = Vector3(-15.5, 0, -1.0)

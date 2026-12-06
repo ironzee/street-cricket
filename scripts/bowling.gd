@@ -438,6 +438,7 @@ func ball_result():
 	var counted = outcome != "wide"
 	if counted:
 		r_balls += 1
+		m.advance_evening(r_balls, m.TOTAL_BALLS)
 	r_runs += out_runs
 	var txt = ""
 	var col = m.COL.teal
