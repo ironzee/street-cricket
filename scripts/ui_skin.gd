@@ -1219,7 +1219,9 @@ func build_title():
 	mk(st, tg, Vector2(796, 12), Vector2(44, 44))
 	var tb = mk_btn(st, "TOURNAMENT", "teal", "", Vector2(14, 404), Vector2(150, 34), 13)
 	tb.pressed.connect(func(): m.meta.tour.open())
-	var v = lab(st, "v1.1 build integration-40", 13, Color(1, 1, 1, 0.6))
+	var rb = mk_btn(st, "RECORDS", "purple", "", Vector2(14, 366), Vector2(150, 34), 13)
+	rb.pressed.connect(func(): m.meta.tour.open_records())
+	var v = lab(st, "v1.1 build integration-41", 13, Color(1, 1, 1, 0.6))
 	v.position = Vector2(14, 446)
 	s.gui_input.connect(func(e):
 		if ((e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed)) and U.tap_ok("title_tap", 400):

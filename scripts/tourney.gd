@@ -247,3 +247,49 @@ func load_state():
 	log_lines = c.get_value("tour", "log", [])
 	if "--tour" in OS.get_cmdline_user_args() and not active:
 		start_new()
+
+# ---------- CAREER RECORDS ----------
+var rec_panel: Control
+var rec_lbl: Label
+
+func build_records():
+	rec_panel = Control.new()
+	rec_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rec_panel.visible = false
+	meta.root.add_child(rec_panel)
+	var dim = ColorRect.new()
+	dim.color = Color(0.1, 0.05, 0.15, 0.78)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rec_panel.add_child(dim)
+	var box = Panel.new()
+	var sb = StyleBoxFlat.new()
+	sb.bg_color = Color(0.98, 0.93, 0.82)
+	sb.set_corner_radius_all(20)
+	sb.border_color = Color(0.31, 0.16, 0.42)
+	sb.set_border_width_all(5)
+	box.add_theme_stylebox_override("panel", sb)
+	box.position = Vector2(177, 6)
+	box.size = Vector2(500, 466)
+	rec_panel.add_child(box)
+	var t = meta._lab("CAREER RECORDS", 30, Color(0.31, 0.16, 0.42), box, true)
+	t.position = Vector2(0, 4)
+	t.size = Vector2(500, 40)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rec_lbl = meta._lab("", 19, Color(0.06, 0.27, 0.29), box)
+	rec_lbl.position = Vector2(30, 56)
+	rec_lbl.size = Vector2(440, 330)
+	meta._btn(box, "CLOSE", 20, Vector2(175, 402), Vector2(150, 48), func():
+		m.sfx("tap", -12.0)
+		rec_panel.visible = false, Color(0.38, 0.22, 0.45))
+
+func open_records():
+	if rec_panel == null:
+		build_records()
+	var s = meta.stats
+	var wr = 0 if s.matches == 0 else int(round(100.0 * s.wins / s.matches))
+	var champs = 0
+	for l in log_lines:
+		if l == "FINAL: WON": champs += 1
+	rec_lbl.text = "LEVEL %d   XP %d\nMATCHES %d   WINS %d   WIN RATE %d%%\nBEST WIN STREAK %d   (NOW %d)\nBEST SCORE %d   CAREER RUNS %d\nSIXES %d   FOURS %d\nSUPER OVER WINS %d\nACHIEVEMENTS %d / %d\nTOURNAMENT: %s" % [meta.level_of(s.xp), s.xp, s.matches, s.wins, wr, s.best_streak, s.streak, s.best_score, s.total_runs, s.sixes, s.fours, s.super_wins, meta.unlocked.size(), meta.ACH.size(), ("CHAMPIONS" if champion == 0 else "IN PROGRESS") if active else "NOT STARTED"]
+	m.sfx("tap", -12.0)
+	rec_panel.visible = true

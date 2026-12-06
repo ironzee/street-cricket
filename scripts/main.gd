@@ -351,6 +351,9 @@ func _ready():
 		flow.open_setup()
 		meta.toggle_panel()
 		meta.show_toast("ACHIEVEMENT: FIRST SIX")
+	if ui_test == "records":
+		flow.open_setup()
+		meta.tour.open_records()
 	if ui_test == "tour":
 		flow.open_setup()
 		meta.tour.open()
