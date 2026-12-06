@@ -31,8 +31,17 @@ func vary_fielders():
 	_tint(m.keeper, SKINS[4], HAIRS[2], 0.0)
 	print("[extras] fielder variety applied to %d fielders" % m.fielders.size())
 
+var react_tweens: Array = []
+
+func kill_react_tweens():
+	for tw in react_tweens:
+		if tw and tw.is_valid():
+			tw.kill()
+	react_tweens.clear()
+
 func _hop(f: Node3D, h: float, n: int, delay: float):
 	var tw = create_tween()
+	react_tweens.append(tw)
 	tw.tween_interval(delay)
 	for i in range(n):
 		tw.tween_property(f, "position:y", h, 0.14).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
@@ -40,6 +49,7 @@ func _hop(f: Node3D, h: float, n: int, delay: float):
 
 func _slump(f: Node3D, delay: float):
 	var tw = create_tween()
+	react_tweens.append(tw)
 	tw.tween_interval(delay)
 	tw.tween_property(f, "rotation_degrees:x", 14.0, 0.25)
 	tw.tween_interval(0.7)

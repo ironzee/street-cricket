@@ -1543,8 +1543,9 @@ func catch_cinematic(f: Node3D):
 		hb.visible = true
 	spawn_dust(Vector3(f.position.x + fwd.x * 0.8, 0.1, f.position.z + fwd.z * 0.8), fwd)
 	cam_rig.catch_cut(f.position + fwd * 0.8, fwd)
+	var seq = balls
 	await get_tree().create_timer(1.5, true, false, true).timeout
-	if catcher == f:
+	if catcher == f and seq == balls:
 		Chars.play(f, "celebrate", 1.0)
 
 func spawn_dust(pos: Vector3, dir: Vector3):
@@ -1641,6 +1642,7 @@ func next_ball():
 		keeper.position = keeper_home
 		keeper.rotation = Vector3(0, PI, 0)
 		Chars.play(keeper, "keeper_ready")
+	ex.kill_react_tweens()
 	ex.adapt_field()
 	for f in fielders:
 		Chars.play(f, "keeper_ready", 0.6, randf())
@@ -2678,6 +2680,7 @@ func reset_fielders():
 	for i in range(fielders.size()):
 		if i < fielder_home.size():
 			fielders[i].position = fielder_home[i]
+			fielders[i].rotation = Vector3.ZERO
 			fielders[i].look_at(Vector3(0, 0, 6), Vector3.UP)
 			fielders[i].rotate_y(PI)
 
