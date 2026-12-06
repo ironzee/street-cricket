@@ -178,14 +178,14 @@ func _build_panel():
 	sb.border_color = Color(0.10, 0.42, 0.42)
 	sb.set_border_width_all(5)
 	box.add_theme_stylebox_override("panel", sb)
-	box.position = Vector2(207, 40)
-	box.size = Vector2(440, 490)
+	box.position = Vector2(207, 4)
+	box.size = Vector2(440, 470)
 	panel.add_child(box)
 	var t = _lab("SETTINGS", 30, Color(0.06, 0.27, 0.29), box, true)
-	t.position = Vector2(0, 8)
+	t.position = Vector2(0, 2)
 	t.size = Vector2(440, 40)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var row = 62.0
+	var row = 46.0
 	var items = [["SOUND", "sfx"], ["MUSIC", "music"]]
 	for it in items:
 		var nm = _lab(it[0], 20, Color(0.09, 0.16, 0.20), box)
@@ -198,19 +198,19 @@ func _build_panel():
 		_btn(box, "+", 22, Vector2(326, row), Vector2(44, 40), func(): _vol(it[1], 0.1))
 		if it[1] == "sfx": lbl_sfx = lb
 		else: lbl_music = lb
-		row += 52
+		row += 44
 	var lv = _btn(box, "", 18, Vector2(130, row), Vector2(180, 40), func(): _cycle_level(), Color(0.31, 0.16, 0.42))
 	lv.name = "lvbtn"
-	row += 52
+	row += 44
 	tod_btn = _btn(box, "", 16, Vector2(40, row), Vector2(170, 40), func(): _cycle_tod(), Color(0.16, 0.28, 0.52))
 	wx_btn = _btn(box, "", 16, Vector2(230, row), Vector2(170, 40), func(): _cycle_wx(), Color(0.20, 0.42, 0.50))
-	row += 52
+	row += 44
 	daily_btn = _btn(box, "", 16, Vector2(100, row), Vector2(240, 40), func(): _toggle_daily(), Color(0.80, 0.36, 0.10))
 	lbl_stats = _lab("", 15, Color(0.06, 0.27, 0.29), box)
-	lbl_stats.position = Vector2(20, row + 50)
-	lbl_stats.size = Vector2(400, 100)
+	lbl_stats.position = Vector2(20, row + 44)
+	lbl_stats.size = Vector2(400, 130)
 	lbl_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_btn(box, "CLOSE", 20, Vector2(150, 436), Vector2(140, 40), toggle_panel, Color(0.95, 0.48, 0.09))
+	_btn(box, "CLOSE", 20, Vector2(150, 424), Vector2(140, 40), toggle_panel, Color(0.95, 0.48, 0.09))
 
 func toggle_panel():
 	m.sfx("tap", -12.0)
