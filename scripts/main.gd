@@ -47,6 +47,10 @@ var meta: Node = null
 var cam_rig: Node = null
 var cur_wide = false
 var cur_noball = false
+var umpire: Node3D
+var hit_wkt_pending = false
+var cur_bye = false
+var call_boost = false
 var free_hit = false
 var force_extra = ""
 var level_arg = ""
@@ -272,6 +276,7 @@ func _ready():
 		elif a == "--flow-gap": flow_gap_test = true
 		elif a == "--perf": perf_test = true
 		elif a == "--bowled-test": bowled_test = true
+		elif a == "--call-boost": call_boost = true
 		elif a == "--catch-test": catch_test = true
 		elif a == "--keeper-test":
 			catch_test = true
@@ -528,6 +533,9 @@ func build_world():
 	nonstriker = build_kid(COL.teal, true)
 	nonstriker.position = Vector3(-1.2, 0, -8.0)
 	add_child(nonstriker)
+	umpire = build_kid(Color(0.95, 0.95, 0.92), false)
+	umpire.position = Vector3(2.6, 0, -9.6)
+	add_child(umpire)
 	bowler = build_kid(COL.rust, false)
 	bowler.position = Vector3(0, 0, -13.5)
 	add_child(bowler)
@@ -1707,6 +1715,49 @@ func spawn_dust(pos: Vector3, dir: Vector3):
 	add_child(pt)
 	get_tree().create_timer(1.6, true, false, true).timeout.connect(func(): if is_instance_valid(pt): pt.queue_free())
 
+# the umpire gives the signal for the callout: six = both arms up, out = raised finger (celebrate clip),
+# four, wide, no-ball, bye get a text tag so every call is readable
+func umpire_signal(text: String):
+	if umpire == null or not is_instance_valid(umpire):
+		return
+	var sig = ""
+	var clip = ""
+	if text.begins_with("SIX"):
+		sig = "SIX"
+		clip = "six_pose"
+	elif text.begins_with("FOUR"):
+		sig = "FOUR"
+		clip = "celebrate"
+	elif text.begins_with("BOWLED") or text.begins_with("CAUGHT") or text.begins_with("RUN OUT") or text.begins_with("LBW") or text.begins_with("HIT WICKET"):
+		sig = "OUT"
+		clip = "celebrate"
+	elif text.begins_with("WIDE"):
+		sig = "WIDE"
+		clip = "celebrate"
+	elif text.begins_with("NO BALL") or text.begins_with("NB"):
+		sig = "NO BALL"
+	elif text.begins_with("LEG BYE"):
+		sig = "LEG BYE"
+	elif text.begins_with("BYE"):
+		sig = "BYE"
+	if sig == "":
+		return
+	if clip != "":
+		Chars.play(umpire, clip, 1.0)
+	if umpire.has_node("sig"):
+		umpire.get_node("sig").queue_free()
+	var l = Label3D.new()
+	l.name = "sig"
+	l.text = "UMPIRE: " + sig
+	l.font_size = 40
+	l.pixel_size = 0.008
+	l.outline_size = 10
+	l.modulate = Color(1, 0.95, 0.8)
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.position = Vector3(0, 2.4, 0)
+	umpire.add_child(l)
+	get_tree().create_timer(1.8).timeout.connect(func(): if is_instance_valid(l): l.queue_free())
+
 func _celebrate(who: Array):
 	_cheer_neighbors()
 	for k in who:
@@ -1714,12 +1765,13 @@ func _celebrate(who: Array):
 			Chars.play(k, "celebrate", 1.0, randf() * 0.3)
 
 func show_callout(text: String, c: Color):
+	umpire_signal(text)
 	if text.begins_with("SIX") or text.begins_with("FOUR"):
 		_celebrate([batter, nonstriker])
 		if text.begins_with("SIX") and batter and batter.has_meta("chars"):
 			Chars.play(batter, "six_pose")
 			spawn_reaction(["WOW!", "HUGE!", "MASSIVE!"][randi() % 3])
-	elif text.begins_with("BOWLED") or text.begins_with("CAUGHT") or text.begins_with("RUN OUT") or text.begins_with("WICKET"):
+	elif text.begins_with("BOWLED") or text.begins_with("CAUGHT") or text.begins_with("RUN OUT") or text.begins_with("WICKET") or text.begins_with("LBW") or text.begins_with("HIT WICKET"):
 		_celebrate([bowler, keeper] + fielders)
 		_deject(batter)
 		spawn_reaction(["OHH!", "GONE!", "OUT!"][randi() % 3])
@@ -1785,6 +1837,8 @@ func next_ball():
 	if rng.randf() < 0.5:
 		bat_tap_t = 0.8
 	Chars.play(batter, "idle")
+	if umpire:
+		Chars.play(umpire, "idle")
 	reset_fielders()
 	trace_ball("bat-ball-%d" % (balls + 1))
 	ball.visible = false
@@ -1854,6 +1908,8 @@ func deliver():
 	# EXTRAS: wides and no-balls (match mode only; practice stays clean)
 	cur_wide = false
 	cur_noball = false
+	cur_bye = false
+	hit_wkt_pending = false
 	contacted = false
 	if flow.mode == "match":
 		var er = rng.randf()
@@ -1968,6 +2024,7 @@ func contact():
 	ball_vel = res.vel
 	edge_flag = res.type == "edge"
 	shot_name = res.name
+	hit_wkt_pending = (shot_name.contains("HOOK") or shot_name.contains("PULL") or shot_name.contains("SWEEP") or shot_name.contains("CUT")) and (call_boost or rng.randf() < 0.03) and flow.mode == "match"
 	catch_rolls.clear()
 	bounced = false
 	trail_on = true
@@ -2014,6 +2071,14 @@ func end_ball(r: int, wicket: bool, note: String):
 		show_callout("RUN OUT!", COL.red)
 		break_stumps(-8.6, Vector3(0, 0, -1))
 		cam_rig.stump_cut(Vector3(0, 0, -8.6), Vector3(0, 0, -1))
+	if hit_wkt_pending and not wicket and not run_out and not cur_wide:
+		wicket = true
+		r = 0
+		note = "hit wicket"
+		show_callout("HIT WICKET!", COL.red)
+		break_stumps(Z_STUMPS, Vector3(0, 0, 1))
+		cam_rig.stump_cut(Vector3(0, 0, Z_STUMPS), Vector3(0, 0, 1))
+		sfx("stumps", -5.0)
 	if cur_wide and not contacted:
 		extra = 1
 		legal = false
@@ -2060,7 +2125,8 @@ func end_ball(r: int, wicket: bool, note: String):
 	elif r >= 1 and contacted:
 		cam_rig.pickup()
 	if r >= 1 and r <= 3 and not run_out:
-		show_callout(["", "1 RUN", "2 RUNS", "3 RUNS"][r] if not cur_noball else "NB +%d" % (r + 1), COL.teal)
+		if not cur_bye:
+			show_callout(["", "1 RUN", "2 RUNS", "3 RUNS"][r] if not cur_noball else "NB +%d" % (r + 1), COL.teal)
 		sfx("cheer", -16.0, 1.3)
 		if runs_started:
 			# the batters set off at contact; just finish the strike swap here
@@ -2678,7 +2744,14 @@ func step_ball(d: float):
 				break
 		if state == FLIGHT and not resolved and ball_pos.z >= Z_STUMPS:
 			resolved = true
-			if stump_bound and abs(ball_pos.x) < 0.42 and ball_pos.y < 1.05:
+			if stump_bound and abs(ball_pos.x) < 0.42 and ball_pos.y < 0.75 and bounced and not contacted and not free_hit and not cur_noball and flow.mode == "match" and (call_boost or rng.randf() < 0.35):
+				# LBW: pitched in line, struck on the pad in line with the stumps, no shot played
+				freeze_t = 0.06
+				shake_t = 0.2
+				show_callout("LBW!", COL.red)
+				sfx("ooh", -7.0)
+				end_ball(0, true, "lbw")
+			elif stump_bound and abs(ball_pos.x) < 0.42 and ball_pos.y < 1.05:
 				freeze_t = 0.06
 				shake_t = 0.3
 				show_callout("BOWLED!", COL.red)
@@ -2687,6 +2760,12 @@ func step_ball(d: float):
 				sfx("stumps", -5.0)
 				sfx("ooh", -7.0)
 				end_ball(0, true, "bowled")
+			elif flow.mode == "match" and not contacted and not cur_wide and (call_boost or rng.randf() < 0.12):
+				var leg = rng.randf() < 0.5
+				cur_bye = true
+				show_callout("LEG BYE" if leg else "BYE", COL.teal)
+				end_ball(1, false, "leg bye" if leg else "bye")
+				hold_ball_with(keeper)
 			else:
 				end_ball(0, false, "dot (keeper)")
 				hold_ball_with(keeper)
