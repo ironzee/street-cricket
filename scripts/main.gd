@@ -43,6 +43,7 @@ enum {TITLE, BOWL_RUNUP, BOWL_ARM, FLIGHT, HITBALL, BETWEEN, CHASE, RESULT, PAUS
 var flow: Node = null
 var bowl: Node = null
 var ex: Node = null
+var asst: Node = null
 var meta: Node = null
 var cam_rig: Node = null
 var cur_wide = false
@@ -323,6 +324,9 @@ func _ready():
 	cam_rig = load("res://scripts/camera_rig.gd").new()
 	add_child(cam_rig)
 	cam_rig.setup(self)
+	asst = load("res://scripts/assist.gd").new()
+	add_child(asst)
+	asst.setup(self)
 	ex.add_difficulty_button(flow.panel_setup)
 	if level_arg != "":
 		ex.set_difficulty(level_arg)
@@ -1924,6 +1928,7 @@ func deliver():
 			will_swing = true
 		if force_loft >= 0:
 			loft = force_loft == 1
+	asst.on_deliver()
 	max_flight_h = 0.0
 	ball.visible = true
 	ball_live = true
@@ -1933,6 +1938,8 @@ func deliver():
 	print("[ball %d] line_x=%.2f len_z=%.1f tp=%.2f stump_bound=%s type=%s kmh=%d len=%s ws=%s sa=%.2f res=%s" % [balls + 1, x_t, z_t, T, str(stump_bound), dd.type, int(dd.kmh), dd.length, str(will_swing), swing_age, str(resolved)])
 
 func _on_swing():
+	if asst.swing_blocked():
+		return
 	if state == FLIGHT and swing_age > 0.45:
 		swing_age = 0.0
 		Chars.play(batter, "swing", 2.2)
@@ -1950,11 +1957,13 @@ func quality_of(err: float) -> float:
 func contact():
 	resolved = true
 	var err = (ball_pos.z - Z_CONTACT) / max(ball_vel.z, 0.01)
+	err = asst.assist_err(err)
 	var q = quality_of(err)
 	var ang = swipe_ang if use_swipe_ang else AIM_ANGLES[aim_idx]
+	ang = asst.assist_angle(ang, ball_pos.x)
 	var tapped = not use_swipe_ang
 	use_swipe_ang = false
-	var res = ph.resolve_shot({"err": err, "aim": ang, "loft": loft, "tapped": tapped, "ball_pos": ball_pos, "ball_vel": ball_vel, "d": dd, "window": ex.window_mult()})
+	var res = ph.resolve_shot({"err": err, "aim": ang, "loft": loft, "tapped": tapped, "ball_pos": ball_pos, "ball_vel": ball_vel, "d": dd, "window": ex.window_mult() * asst.window_boost(), "force": asst.forced_shot()})
 	if res.type == "miss":
 		swing_missed = true
 		resolved = false
@@ -1962,6 +1971,7 @@ func contact():
 		show_timing(res.label + "  %dms" % int(err * 1000))
 		print("  MISS err=%dms shot=%s h=%.2f x=%.2f" % [int(err * 1000), res.name, ball_pos.y, ball_pos.x])
 		return
+	asst.on_contact(res)
 	contacted = true
 	if aim_ring:
 		aim_ring.visible = false
@@ -2609,6 +2619,8 @@ const SHOT_POSES = {
 }
 
 func pick_shot_kind() -> String:
+	if asst and asst.block_next:
+		return "defend"
 	if loft:
 		return "loft"
 	if aim_idx == 0:
@@ -2688,6 +2700,7 @@ func step_ball(d: float):
 				sfx("ooh", -7.0)
 				end_ball(0, true, "bowled")
 			else:
+				asst.on_pass()
 				end_ball(0, false, "dot (keeper)")
 				hold_ball_with(keeper)
 			return
@@ -2917,6 +2930,10 @@ func _unhandled_input(event):
 			KEY_D, KEY_RIGHT:
 				aim_idx = min(4, aim_idx + 1)
 				update_aim_hud()
+			KEY_B:
+				asst.press_block()
+			KEY_L:
+				asst.press_leave()
 			KEY_ESCAPE, KEY_P:
 				_on_pause()
 		return
