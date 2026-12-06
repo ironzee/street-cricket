@@ -2061,7 +2061,7 @@ func contact():
 	bounced = false
 	trail_on = true
 	state = HITBALL
-	shot_kind = pick_shot_kind()
+	shot_kind = pick_shot_kind(true)
 	if not edge_flag:
 		var pred = predict_shot_runs()
 		if pred >= 1:
@@ -2713,11 +2713,43 @@ const SHOT_POSES = {
 	"cut": {"y": 30.0, "z": -65.0, "body_yaw": -30.0, "lean": -8.0, "hop": 0.0, "dur": 0.2},
 	"loft": {"y": 25.0, "z": 125.0, "body_yaw": -20.0, "lean": -14.0, "hop": 0.12, "dur": 0.3},
 	"defend": {"y": 20.0, "z": 12.0, "body_yaw": -5.0, "lean": 10.0, "hop": 0.0, "dur": 0.18},
+	"straight_drive": {"y": 92.0, "z": -4.0, "body_yaw": -4.0, "lean": 9.0, "hop": 0.0, "dur": 0.27},
+	"cover_drive": {"y": 128.0, "z": 18.0, "body_yaw": -38.0, "lean": 6.0, "hop": 0.0, "dur": 0.28},
+	"on_drive": {"y": 78.0, "z": -28.0, "body_yaw": 28.0, "lean": 6.0, "hop": 0.0, "dur": 0.25},
+	"hook": {"y": 178.0, "z": -100.0, "body_yaw": 62.0, "lean": 14.0, "hop": 0.1, "dur": 0.2},
+	"glance": {"y": 58.0, "z": -34.0, "body_yaw": 36.0, "lean": -2.0, "hop": 0.0, "dur": 0.2},
+	"sweep": {"y": 150.0, "z": -42.0, "body_yaw": 34.0, "lean": 28.0, "hop": -0.06, "dur": 0.26},
+	"slog": {"y": 200.0, "z": 145.0, "body_yaw": 55.0, "lean": -18.0, "hop": 0.16, "dur": 0.3},
+	"loft_cover": {"y": 112.0, "z": 122.0, "body_yaw": -34.0, "lean": -12.0, "hop": 0.12, "dur": 0.3},
+	"upper_cut": {"y": 12.0, "z": 150.0, "body_yaw": -36.0, "lean": -10.0, "hop": 0.1, "dur": 0.24},
 }
 
-func pick_shot_kind() -> String:
+func kind_from_name(n: String) -> String:
+	n = n.replace("SOFT ", "").replace("POWER ", "")
+	match n:
+		"STRAIGHT DRIVE": return "straight_drive"
+		"COVER DRIVE": return "cover_drive"
+		"ON DRIVE": return "on_drive"
+		"SQUARE CUT": return "cut"
+		"PULL": return "pull"
+		"HOOK": return "hook"
+		"LEG GLANCE": return "glance"
+		"SWEEP": return "sweep"
+		"DEFENCE": return "defend"
+		"LOFTED DRIVE": return "loft"
+		"LOFTED COVER": return "loft_cover"
+		"LOFTED ON": return "slog"
+		"LOFTED PULL": return "slog"
+		"UPPER CUT": return "upper_cut"
+	return ""
+
+func pick_shot_kind(use_name := false) -> String:
 	if asst and asst.block_next:
 		return "defend"
+	if use_name:
+		var kn = kind_from_name(shot_name)
+		if kn != "" and SHOT_POSES.has(kn):
+			return kn
 	if loft:
 		return "loft"
 	if aim_idx == 0:
