@@ -274,7 +274,8 @@ func resolve_shot(ctx: Dictionary) -> Dictionary:
 	var name = ctx.force if ctx.get("force", "") != "" else choose_shot(ctx.aim, ctx.loft, ctx.tapped, d, h)
 	var spec = SHOTS[name]
 	# timing: smooth bell, scaled by the level window; perfect inside ~0.08 s
-	var sigma = 0.11 * ctx.window
+	var pwr: float = ctx.get("power", 1.0)
+	var sigma = 0.11 * ctx.window / (1.0 + 0.5 * (pwr - 1.0))
 	var qt = exp(-pow(err / sigma, 2.0) * 0.8)
 	# how well does this shot suit this ball (height, line, loft against yorkers etc.)
 	var f_h = _fit(h, spec.h[0], spec.h[1], 0.7)
@@ -308,7 +309,7 @@ func resolve_shot(ctx: Dictionary) -> Dictionary:
 		res.label = "PLAY AND MISS"
 		return res
 	# edge: late = outside edge (slips/keeper), early = inside edge (leg side / onto the pads)
-	var p_edge = clamp((0.6 - Q) * 0.75 * spec.risk, 0.0, 0.55)
+	var p_edge = clamp((0.6 - Q) * 0.75 * spec.risk * (1.0 + 1.5 * (pwr - 1.0)), 0.0, 0.55)
 	if d.moves > 0.5:
 		p_edge *= 1.25
 	var forced = ctx.get("force", "") != ""
@@ -332,21 +333,21 @@ func resolve_shot(ctx: Dictionary) -> Dictionary:
 	var off = clamp(1.9 * err, -0.65, 0.65) * (1.0 - 0.3 * qt)
 	ang = clamp(ang + off, -1.45, 1.45)
 	var pace_bonus = 0.12 * clamp(ctx.ball_vel.z, 0.0, 14.0)
-	var speed = spec.p * (5.0 + 17.0 * Q * Q + pace_bonus) + 2.0
+	var speed = (spec.p * (5.0 + 17.0 * Q * Q + pace_bonus) + 2.0) * pwr
 	if name == "DEFENCE":
 		speed = rng.randf_range(1.5, 4.0)
 	var vel = Vector3(sin(ang) * speed, 0.0, -cos(ang) * speed)
 	if spec.air:
 		# a lofted shot needs timing: under-hit = skier, clean = carry
 		var lift_q = Q * (0.5 + 0.5 * f_h)
-		vel.y = 3.0 + 9.5 * lift_q
+		vel.y = (3.0 + 9.5 * lift_q) * (0.75 + 0.25 * pwr)
 		if lift_q < 0.5:
 			vel.y = 5.0 + rng.randf_range(0.0, 3.5)
 			vel = vel * Vector3(0.62, 1.0, 0.62)
 			res.label = "MISTIMED LOFT"
 	else:
 		# along the ground when well timed, pops up when not
-		vel.y = 0.5 + spec.lift * (1.0 + 3.8 * (1.0 - Q)) * rng.randf_range(0.6, 1.2)
+		vel.y = 0.5 + spec.lift * (1.0 + 2.6 * (1.0 - Q) * clamp(pwr, 0.6, 1.2)) * rng.randf_range(0.6, 1.2)
 		if name == "DEFENCE":
 			vel.y = 0.3
 		if forced:

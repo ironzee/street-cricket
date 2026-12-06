@@ -188,6 +188,9 @@ var ptr_down = false
 var ptr_start := Vector2.ZERO
 var ptr_swiping = false
 var swipe_ang = 0.0
+var swipe_len = 0.0
+var swiped_now = false
+var force_power = 0
 var use_swipe_ang = false
 var swipe_line: Line2D
 var swipe_test = ""
@@ -298,6 +301,7 @@ func _ready():
 		elif a.begins_with("--run-shots="): run_shot_dir = a.get_slice("=", 1)
 		elif a.begins_with("--swipe-test="): swipe_test = a.get_slice("=", 1)
 		elif a.begins_with("--aim="): force_aim = a.get_slice("=", 1).to_int()
+		elif a.begins_with("--power="): force_power = a.get_slice("=", 1).to_int()
 		elif a.begins_with("--loft="): force_loft = a.get_slice("=", 1).to_int()
 	if OS.has_feature("web"):
 		if str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('bowledtest') || ''")) == "1": bowled_test = true
@@ -2030,7 +2034,12 @@ func contact():
 	ang = asst.assist_angle(ang, ball_pos.x)
 	var tapped = not use_swipe_ang
 	use_swipe_ang = false
-	var res = ph.resolve_shot({"err": err, "aim": ang, "loft": loft, "tapped": tapped, "ball_pos": ball_pos, "ball_vel": ball_vel, "d": dd, "window": ex.window_mult() * asst.window_boost(), "force": asst.forced_shot()})
+	if asst.shot_mode == 1: loft = false
+	elif asst.shot_mode == 2: loft = true
+	if force_power > 0: asst.pow_mode = force_power
+	var pw = asst.power_value(swipe_len, swiped_now)
+	swiped_now = false
+	var res = ph.resolve_shot({"power": pw, "err": err, "aim": ang, "loft": loft, "tapped": tapped, "ball_pos": ball_pos, "ball_vel": ball_vel, "d": dd, "window": ex.window_mult() * asst.window_boost(), "force": asst.forced_shot()})
 	if res.type == "miss":
 		swing_missed = true
 		resolved = false
@@ -2045,6 +2054,8 @@ func contact():
 	ball_vel = res.vel
 	edge_flag = res.type == "edge"
 	shot_name = res.name
+	if pw < 0.85: shot_name = "SOFT " + res.name
+	elif pw > 1.2: shot_name = "POWER " + res.name
 	hit_wkt_pending = (shot_name.contains("HOOK") or shot_name.contains("PULL") or shot_name.contains("SWEEP") or shot_name.contains("CUT")) and (call_boost or rng.randf() < 0.03) and flow.mode == "match"
 	catch_rolls.clear()
 	bounced = false
@@ -3074,6 +3085,8 @@ func swipe_apply(vec: Vector2):
 	# up the screen = straight; sideways = square; down = behind. Long swipe = loft.
 	var a = clamp(atan2(vec.x, -vec.y), -1.45, 1.45)
 	swipe_ang = a
+	swipe_len = vec.length()
+	swiped_now = true
 	use_swipe_ang = true
 	if a < -0.7: aim_idx = 0
 	elif a < -0.2: aim_idx = 1

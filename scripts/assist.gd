@@ -197,11 +197,37 @@ func _process(_d):
 		chip.visible = m.ui != null and m.ui.hud_r.visible and on
 		chip.text = "ASSIST: " + ("AUTO " if mode == -1 else "") + level_name()
 		chip.queue_redraw()
+	if btn_shot:
+		btn_shot.visible = btn_leave.visible
+		btn_pow.visible = btn_leave.visible
+		btn_shot.text = "SHOT: " + SHOT_NAMES[shot_mode]
+		btn_pow.text = "POWER: " + POW_NAMES[pow_mode]
+		btn_shot.kind = "teal" if shot_mode == 0 else "orange"
+		btn_pow.kind = "teal" if pow_mode == 0 else "orange"
+		btn_shot.queue_redraw()
+		btn_pow.queue_redraw()
 	if btn_leave:
 		btn_leave.kind = "orange" if leaving and m.state == m.FLIGHT else "teal_d"
 		btn_leave.queue_redraw()
 		btn_block.kind = "orange" if block_next and m.state == m.FLIGHT else "teal_d"
 		btn_block.queue_redraw()
+
+var shot_mode = 0   # 0 AUTO, 1 GROUND, 2 LOFT
+var pow_mode = 0    # 0 AUTO (swipe length), 1 SOFT, 2 NORMAL, 3 HARD
+var btn_shot: Control
+var btn_pow: Control
+const POW_NAMES = ["AUTO", "SOFT", "NORMAL", "HARD"]
+const SHOT_NAMES = ["AUTO", "GROUND", "LOFT"]
+
+func power_value(swipe_len: float, swiped: bool) -> float:
+	if pow_mode > 0:
+		return [0.7, 1.0, 1.3][pow_mode - 1]
+	if not swiped:
+		return 1.0
+	if swipe_len < 60.0: return 0.75
+	if swipe_len < 110.0: return 1.0
+	if swipe_len < 170.0: return 1.15
+	return 1.35
 
 func _build_buttons():
 	var u = m.ui
@@ -212,6 +238,14 @@ func _build_buttons():
 	btn_leave = u.mk_btn(u.hud_r, "LEAVE", "teal_d", "", Vector2(30, -50), Vector2(106, 36), 15)
 	btn_leave.pressed.connect(press_leave)
 	var top_r = u.get_node("top_r")
+	btn_shot = u.mk_btn(u.hud_r, "SHOT: AUTO", "teal", "", Vector2(30, -92), Vector2(106, 36), 13)
+	btn_shot.pressed.connect(func():
+		shot_mode = (shot_mode + 1) % 3
+		m.sfx("tap", -12.0))
+	btn_pow = u.mk_btn(u.hud_r, "POWER: AUTO", "teal", "", Vector2(30, -134), Vector2(106, 36), 13)
+	btn_pow.pressed.connect(func():
+		pow_mode = (pow_mode + 1) % 4
+		m.sfx("tap", -12.0))
 	chip = u.mk_btn(top_r, "ASSIST", "cream", "", Vector2(58, 62), Vector2(130, 28), 12)
 	chip.pressed.connect(cycle_mode)
 
