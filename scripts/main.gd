@@ -2112,6 +2112,20 @@ func chase_step():
 		0.02 + 0.10 * aggr * skill, # SIX
 		0.07 + 0.13 * aggr * (1.25 - skill), # WICKET
 	]
+	if bowl and bowl.active:
+		var cov = bowl.field_coverage()
+		if cov["deep"] >= 3:
+			# boundary riders: fewer boundaries, more ones and twos into the gaps
+			weights[1] *= 1.35
+			weights[2] *= 1.25
+			weights[3] *= 0.55
+			weights[4] *= 0.5
+		elif cov["close"] >= 4:
+			# attacking ring: more wickets, but more boundaries through the gaps
+			weights[1] *= 0.8
+			weights[3] *= 1.3
+			weights[4] *= 1.25
+			weights[5] *= 1.4
 	var total = 0.0
 	for w in weights:
 		total += w

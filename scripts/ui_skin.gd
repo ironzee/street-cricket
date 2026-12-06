@@ -676,6 +676,8 @@ var bowl_group: Control
 var bowl_dir: DirSlider
 var bowl_pow: PowerBar
 var bowl_release: Control
+var field_panel: Control
+var field_map: FieldMap
 var find_t = 0.0
 var find_found = 2
 var find_lbl_found: Pill
@@ -1074,8 +1076,11 @@ func build_bowl():
 	mk(hud_r, rel, Vector2(150 - 100 - 8, 150 - 108), Vector2(100, 100))
 	rel.owner_ui = self
 	bowl_release = rel
+	var fb = mk_btn(bowl_group, "FIELD", "teal", "", Vector2(656, 428), Vector2(74, 38), 15)
+	fb.pressed.connect(func(): toggle_field_panel())
 	bowl_group.visible = false
 	rel.visible = false
+	build_field_panel()
 
 class BowlRelease extends Control:
 	var owner_ui = null
@@ -1115,6 +1120,8 @@ func set_team(kind: String):
 func show_bowl_hud(on: bool):
 	bowl_group.visible = on
 	bowl_release.visible = on
+	if not on and field_panel:
+		field_panel.visible = false
 func set_bowl_dir(v: float):
 	bowl_dir.pos = clamp(v, -1.0, 1.0)
 	bowl_dir.queue_redraw()
@@ -1658,3 +1665,103 @@ func _process(delta):
 		found_people.queue_redraw()
 		if find_t > 5.2 and preview != "finding":
 			goto("toss")
+
+
+# ---------------------------------------------------------------- field placement
+class FieldMap extends Control:
+	var owner_ui = null
+	var drag_i := -1
+	func world_to_map(w: Vector2) -> Vector2:
+		return Vector2((w.x + 19.0) / 38.0 * size.x, (w.y + 19.0) / 28.0 * size.y)
+	func map_to_world(p: Vector2) -> Vector2:
+		return Vector2(p.x / size.x * 38.0 - 19.0, p.y / size.y * 28.0 - 19.0)
+	func _gui_input(e):
+		var pressed = (e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed) or (e is InputEventScreenTouch and e.pressed)
+		var released = (e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed) or (e is InputEventScreenTouch and not e.pressed)
+		var motion = e is InputEventMouseMotion or e is InputEventScreenDrag
+		if pressed:
+			var p = e.position
+			var spots = owner_ui.field_spots()
+			for i in range(spots.size()):
+				if world_to_map(spots[i]).distance_to(p) < 26.0:
+					drag_i = i
+					break
+			accept_event()
+		elif released:
+			drag_i = -1
+			accept_event()
+		elif motion and drag_i >= 0:
+			owner_ui.apply_field_spot(drag_i, map_to_world(e.position))
+			queue_redraw()
+			accept_event()
+	func _draw():
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.10, 0.24, 0.20), true)
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.97, 0.92, 0.80, 0.7), false, 2.0)
+		# pitch strip
+		var pa = world_to_map(Vector2(-1.5, 7.0))
+		var pb = world_to_map(Vector2(1.5, -8.6))
+		draw_rect(Rect2(pa, pb - pa), Color(0.93, 0.88, 0.72, 0.85), true)
+		# keeper (fixed)
+		var kp = world_to_map(Vector2(0.15, 8.0))
+		draw_circle(kp, 7.0, Color(0.6, 0.6, 0.6))
+		# fielders
+		var spots = owner_ui.field_spots()
+		for i in range(spots.size()):
+			var dp = world_to_map(spots[i])
+			draw_circle(dp + Vector2(0, 2), 11.0, Color(0, 0, 0, 0.35))
+			draw_circle(dp, 11.0, TEAL if i != drag_i else ORANGE)
+			draw_arc(dp, 11.0, 0, TAU, 24, CREAM, 2.0, true)
+			U.ctext(self, U.F_HEAD, str(i + 1), Rect2(dp.x - 11, dp.y - 9, 22, 18), 13, CREAM, Color(0, 0, 0, 0.5), 2)
+
+func field_spots() -> Array:
+	var out: Array = []
+	if m and m.bowl:
+		for h in m.bowl.field_home:
+			out.append(Vector2(h.x, h.z))
+	return out
+
+func apply_field_spot(i: int, w: Vector2):
+	if m and m.bowl:
+		m.bowl.set_field_spot(i, w)
+
+func toggle_field_panel():
+	if field_panel == null:
+		return
+	field_panel.visible = not field_panel.visible
+	if field_panel.visible:
+		field_map.queue_redraw()
+	m.sfx("tap", -12.0)
+
+func build_field_panel():
+	field_panel = Control.new()
+	field_panel.visible = false
+	field_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	field_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(field_panel)
+	var dim = ColorRect.new()
+	dim.color = Color(0.03, 0.06, 0.12, 0.6)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	field_panel.add_child(dim)
+	var pn = Panel2.new()
+	mk(field_panel, pn, Vector2(147, 26), Vector2(560, 428))
+	mk_brush(field_panel, "SET FIELD", Vector2(292, -6), Vector2(270, 60), 34, TEAL_D)
+	var names = ["ATTACK", "BALANCED", "DEFENSIVE", "BOUNDARY"]
+	for i in range(names.size()):
+		var b = mk_btn(field_panel, names[i], "teal" if names[i] != "BALANCED" else "orange", "", Vector2(167 + i * 134, 66), Vector2(124, 34), 13)
+		var nm = names[i]
+		b.pressed.connect(func():
+			m.bowl.set_field_preset(nm)
+			field_map.queue_redraw()
+			m.sfx("tap", -12.0))
+	field_map = FieldMap.new()
+	field_map.owner_ui = self
+	mk(field_panel, field_map, Vector2(177, 112), Vector2(500, 268))
+	var hint = lab(field_panel, "Drag a fielder, or tap a preset. They field there every ball.", 13, Color(0.97, 0.92, 0.80, 0.8), false)
+	hint.position = Vector2(185, 386)
+	hint.size = Vector2(500, 20)
+	var rb = mk_btn(field_panel, "RESET", "teal_d", "", Vector2(197, 410), Vector2(120, 36), 15)
+	rb.pressed.connect(func():
+		m.bowl.reset_field_default()
+		field_map.queue_redraw())
+	var db = mk_btn(field_panel, "DONE", "orange", "", Vector2(537, 410), Vector2(120, 36), 15)
+	db.pressed.connect(func(): toggle_field_panel())

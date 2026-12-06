@@ -37,6 +37,15 @@ var hit_t = 0.0
 var saved_cam_base = Vector3.ZERO
 var hidden_nodes: Array = []
 var field_home: Array = []
+var field_default: Array = []
+var pending_preset := ""
+var pending_panel := false
+const FIELD_PRESETS = {
+	"ATTACK": [Vector2(-3, -1), Vector2(3, -1), Vector2(-2, 2), Vector2(2, 2), Vector2(-1, -4), Vector2(1, -4)],
+	"BALANCED": [Vector2(-8, -4), Vector2(8, -5), Vector2(-12, -2), Vector2(12, -1), Vector2(-3, -14), Vector2(6, -13)],
+	"DEFENSIVE": [Vector2(-13, -4), Vector2(13, -4), Vector2(-9, -12), Vector2(9, -12), Vector2(0, -15), Vector2(-14, -9)],
+	"BOUNDARY": [Vector2(-16, -2), Vector2(16, -2), Vector2(-6, -15), Vector2(6, -15), Vector2(0, -16), Vector2(-14, -10)],
+}
 var move_tweens: Array = []
 var ball_seq := 0
 var arm_t = 0.0
@@ -57,6 +66,8 @@ func setup(main):
 		if a == "--touch-test": touch_test = true
 		if a == "--bowl-auto": bot = true
 		elif a.begins_with("--bowl-shots="): shots_dir = a.get_slice("=", 1)
+		elif a.begins_with("--field-preset="): pending_preset = a.get_slice("=", 1)
+		elif a == "--field-panel": pending_panel = true
 	# m.ui is created after this node, so the RELEASE signal is connected in start()
 
 func interactive() -> bool:
@@ -77,8 +88,12 @@ func start(tgt: int, k: String):
 	m.cam.look_at(Vector3(0.0, 1.4, 8.0), Vector3.UP)
 	m.cam.fov = 56
 	field_home.clear()
+	field_default.clear()
 	for f in m.fielders:
 		field_home.append(f.position)
+		field_default.append(f.position)
+	if pending_preset != "":
+		set_field_preset(pending_preset)
 	m.nonstriker.visible = false
 	hide_bat_controls()
 	build_selector()
@@ -144,6 +159,8 @@ func bowl_release():
 		arm_t = 0.0
 
 func _process(delta):
+	if pending_panel and m.ui.field_panel != null and field_home.size() > 0 and (phase == "dir" or phase == "power") and not m.ui.field_panel.visible:
+		m.ui.toggle_field_panel()
 	if not active or m.state != m.BOWLING:
 		return
 	m.ui.stick.visible = false
@@ -505,6 +522,37 @@ func restore_controls():
 	hidden_nodes.clear()
 
 # ---- ANIMATION CALLS (small functions so the 3D rig can replace the capsule kids) ----
+func set_field_spot(i: int, w: Vector2):
+	if i < 0 or i >= field_home.size():
+		return
+	w.x = clamp(w.x, -18.0, 18.0)
+	w.y = clamp(w.y, -18.0, 8.0)
+	field_home[i] = Vector3(w.x, 0.0, w.y)
+	if i < m.fielders.size():
+		m.fielders[i].position = field_home[i]
+
+func set_field_preset(name: String):
+	if not FIELD_PRESETS.has(name):
+		return
+	var spots = FIELD_PRESETS[name]
+	for i in range(min(spots.size(), field_home.size())):
+		set_field_spot(i, spots[i])
+
+func reset_field_default():
+	for i in range(min(field_default.size(), field_home.size())):
+		set_field_spot(i, Vector2(field_default[i].x, field_default[i].z))
+
+func field_coverage() -> Dictionary:
+	var close = 0
+	var deep = 0
+	for h in field_home:
+		var d = Vector2(h.x, h.z + 2.0).length()
+		if d < 8.0:
+			close += 1
+		elif d > 12.0:
+			deep += 1
+	return {"close": close, "deep": deep}
+
 func anim_reset():
 	for tw in move_tweens:
 		if tw and tw.is_valid():
