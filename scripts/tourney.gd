@@ -166,18 +166,33 @@ func _pad(s: String, n: int) -> String:
 		s += " "
 	return s
 
+var grid_nodes: Array = []
+const COLX = [0, 30, 215, 255, 295, 335, 395]
+
+func _row(y: float, cells: Array, col: Color, size := 17):
+	for k in cells.size():
+		var l = meta._lab(str(cells[k]), size, col, panel.get_child(1))
+		l.position = Vector2(20 + COLX[k], y)
+		l.size = Vector2(60 if k > 1 else 185, 26)
+		grid_nodes.append(l)
+
 func refresh():
-	var t = "POS TEAM                  P  W  L  PTS   NRR\n"
+	for n in grid_nodes:
+		n.queue_free()
+	grid_nodes.clear()
+	var ink = Color(0.06, 0.27, 0.29)
 	if not active:
+		body.position.y = 60
 		body.text = "4 teams, 3 group games, then the top 2 meet in the final.\nWin = 2 points, ties split by net run rate.\nYour progress is saved on this device."
 		act_btn.text = "START TOURNAMENT"
 		return
+	_row(52, ["#", "TEAM", "P", "W", "L", "PTS", "NRR"], Color(0.62, 0.30, 0.10), 15)
 	var r = ranking()
 	for k in r.size():
 		var i = r[k]
 		var x = tbl[i]
-		t += "%d.  %s %d  %d  %d  %3d  %+.2f%s\n" % [k + 1, _pad(TEAMS[i], 18), x.p, x.w, x.l, x.pts, nrr(i), "  <" if i == 0 else ""]
-	t += "\n"
+		_row(80 + k * 30, [k + 1, TEAMS[i] + (" *" if i == 0 else ""), x.p, x.w, x.l, x.pts, "%+.2f" % nrr(i)], ink if i != 0 else Color(0.80, 0.30, 0.05))
+	var t = ""
 	if round_i < 3:
 		t += "NEXT: GROUP GAME %d of 3 vs %s\n" % [round_i + 1, TEAMS[round_i + 1]]
 		act_btn.text = "PLAY NEXT MATCH"
@@ -194,6 +209,7 @@ func refresh():
 		act_btn.text = "NEW TOURNAMENT"
 	for l in log_lines.slice(max(0, log_lines.size() - 4)):
 		t += l + "\n"
+	body.position.y = 208
 	body.text = t
 
 func _on_act():
