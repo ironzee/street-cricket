@@ -72,11 +72,13 @@ var arm_pivot: Node3D
 var keeper: Node3D
 var fielders: Array = []
 var ball: MeshInstance3D
+var ball_shadow: MeshInstance3D
 var clouds: Array = []
 var cloths: Array = []
 var pigeons: Array = []
 var ghosts: Array = []
 var ghost_cap := 24
+var bat_tap_t := 0.0
 var low_fps_t := 0.0
 var quality_dropped := false
 var confetti: Array = []
@@ -527,6 +529,9 @@ func build_world():
 	for f in fielders:
 		fielder_home.append(f.position)
 	ball = add_sphere(self, 0.16, Vector3(0, 1.5, -8), COL.ball)
+	ball_shadow = add_sphere(self, 0.20, Vector3(0, 0.02, -8), Color(0, 0, 0))
+	ball_shadow.scale = Vector3(1, 0.06, 1)
+	ball_shadow.material_override = mat(Color(0, 0, 0), false, true, 0.3)
 	ball.visible = false
 	build_scene_looks()
 
@@ -1560,9 +1565,11 @@ func show_callout(text: String, c: Color):
 		_celebrate([batter, nonstriker])
 		if text.begins_with("SIX") and batter and batter.has_meta("chars"):
 			Chars.play(batter, "six_pose")
+			spawn_reaction(["WOW!", "HUGE!", "MASSIVE!"][randi() % 3])
 	elif text.begins_with("BOWLED") or text.begins_with("CAUGHT") or text.begins_with("RUN OUT") or text.begins_with("WICKET"):
 		_celebrate([bowler, keeper] + fielders)
 	_deject(batter)
+	spawn_reaction(["OHH!", "GONE!", "OUT!"][randi() % 3])
 	if ui != null:
 		ui.show_banner(text, c)
 		return
@@ -1616,6 +1623,8 @@ func next_ball():
 	if batter:
 		batter.position = Vector3(0.55, 0.0, 7.0)
 		batter.rotation = Vector3(0, PI, 0)
+	if rng.randf() < 0.5:
+		bat_tap_t = 0.8
 	Chars.play(batter, "idle")
 	reset_fielders()
 	ball.visible = false
@@ -1813,6 +1822,7 @@ func contact():
 		label_txt = res.label
 	elif res.label != "":
 		label_txt = res.label
+	release_flash(ball_pos)
 	show_timing(shot_name + "  " + label_txt)
 	if shot_contact_dir != "":
 		contact_shots()
@@ -2344,6 +2354,12 @@ func _process(delta):
 	for g in ghosts:
 		if is_instance_valid(g):
 			g.scale *= (1.0 - d * 2.2)
+	if ball_shadow and is_instance_valid(ball_shadow) and ball:
+		ball_shadow.visible = ball.visible
+		ball_shadow.position = Vector3(ball_pos.x, 0.02, ball_pos.z)
+		var bh = clamp(ball_pos.y, 0.0, 12.0)
+		var bsc = lerp(1.0, 0.35, bh / 12.0)
+		ball_shadow.scale = Vector3(bsc, 0.06, bsc)
 	for i in range(confetti.size() - 1, -1, -1):
 		var cf = confetti[i]
 		if not is_instance_valid(cf):
@@ -2379,7 +2395,11 @@ func pick_shot_kind() -> String:
 
 func update_batter_pose(d: float):
 	if swing_age >= 1.0:
-		bat_pivot.rotation_degrees = Vector3(0, -55 + 6.0 * sin(anim_t * 1.7), 30)
+		var tapx = 0.0
+		if bat_tap_t > 0.0:
+			bat_tap_t -= d
+			tapx = 24.0 * maxf(0.0, sin((0.8 - bat_tap_t) * TAU * 2.5))
+		bat_pivot.rotation_degrees = Vector3(tapx, -55 + 6.0 * sin(anim_t * 1.7), 30)
 		if batter:
 			batter.rotation_degrees = Vector3(0, 180, 0)
 		return
@@ -2579,6 +2599,27 @@ func spawn_ghost(p: Vector3):
 	g.material_override = mat(COL.gold, true, true, 0.5)
 	ghosts.append(g)
 
+
+
+func spawn_reaction(text: String):
+	var pool = neighbor_kids.filter(func(k): return k != null and is_instance_valid(k))
+	if pool.is_empty():
+		return
+	var k = pool[randi() % pool.size()]
+	var l = Label3D.new()
+	l.text = text
+	l.font_size = 96
+	l.pixel_size = 0.012
+	l.outline_size = 18
+	l.modulate = Color(1.0, 0.95, 0.6)
+	l.outline_modulate = Color(0.25, 0.12, 0.05)
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.position = k.position + Vector3(0, 3.1, 0)
+	add_child(l)
+	var tw = create_tween().set_parallel(true)
+	tw.tween_property(l, "position:y", l.position.y + 1.2, 1.4).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(l, "modulate:a", 0.0, 1.4)
+	tw.chain().tween_callback(l.queue_free)
 
 func release_flash(p: Vector3):
 	var f = add_sphere(self, 0.16, p, Color(1.0, 0.95, 0.7), true)
