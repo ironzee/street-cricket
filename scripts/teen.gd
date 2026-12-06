@@ -1,0 +1,429 @@
+extends RefCounted
+# Rooftop XI teen character: one skinned mesh per kid (1 draw call), 11 bones, palette shader.
+# Built fully in code. Front of the model is +Z. Palette slots: 0 skin 1 hair 2 shirt 3 stripe 4 pants 5 shoes 6 dark 7 badge 8 band
+const SCALE = 1.32
+const BONES = ["hips", "spine", "head", "shL", "elL", "shR", "elR", "hipL", "knL", "hipR", "knR"]
+const PARENT = {"hips": "", "spine": "hips", "head": "spine", "shL": "spine", "elL": "shL", "shR": "spine", "elR": "shR", "hipL": "hips", "knL": "hipL", "hipR": "hips", "knR": "hipR"}
+const JOINT = {
+	"hips": Vector3(0, 0.92, 0), "spine": Vector3(0, 0.98, 0), "head": Vector3(0, 1.58, 0),
+	"shL": Vector3(-0.20, 1.48, 0), "elL": Vector3(-0.225, 1.22, 0.0),
+	"shR": Vector3(0.20, 1.48, 0), "elR": Vector3(0.225, 1.22, 0.0),
+	"hipL": Vector3(-0.095, 0.90, 0), "knL": Vector3(-0.10, 0.50, 0.01),
+	"hipR": Vector3(0.095, 0.90, 0), "knR": Vector3(0.10, 0.50, 0.01),
+}
+const SHADER = """
+shader_type spatial;
+uniform vec4 pal[10];
+void fragment() {
+	int s = int(COLOR.r * 16.0 + 0.5);
+	vec3 c = pal[s].rgb;
+	ALBEDO = c;
+	ROUGHNESS = 0.85;
+	if (s == 7) { EMISSION = c * 0.4; }
+}
+"""
+static var shader: Shader
+static var mesh_cache := {}
+static var skin_cache: Skin
+static var anim_lib := {}
+
+# ---------- geometry ----------
+class Geo:
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var c := PackedColorArray()
+	var b := PackedInt32Array()
+	var w := PackedFloat32Array()
+	var idx := PackedInt32Array()
+	func add(arrs: Array, xf: Transform3D, slot: int, bone: int):
+		var av: PackedVector3Array = arrs[Mesh.ARRAY_VERTEX]
+		var an: PackedVector3Array = arrs[Mesh.ARRAY_NORMAL]
+		var ai: PackedInt32Array = arrs[Mesh.ARRAY_INDEX]
+		var base = v.size()
+		var nb = xf.basis.inverse().transposed()
+		for i in range(av.size()):
+			v.append(xf * av[i])
+			n.append((nb * an[i]).normalized())
+			c.append(Color(slot / 16.0, 0, 0, 1))
+			b.append(bone); b.append(0); b.append(0); b.append(0)
+			w.append(1.0); w.append(0.0); w.append(0.0); w.append(0.0)
+		for i in range(ai.size()):
+			idx.append(ai[i] + base)
+
+static var _sph: Array
+static var _cyl: Array
+static var _tor: Array
+
+static func _prims():
+	if _sph.is_empty():
+		var s = SphereMesh.new()
+		s.radius = 1.0; s.height = 2.0; s.radial_segments = 10; s.rings = 6
+		_sph = s.get_mesh_arrays()
+		var cy = CylinderMesh.new()
+		cy.top_radius = 1.0; cy.bottom_radius = 1.0; cy.height = 1.0
+		cy.radial_segments = 8; cy.rings = 1; cy.cap_top = false; cy.cap_bottom = false
+		_cyl = cy.get_mesh_arrays()
+		var t = TorusMesh.new()
+		t.inner_radius = 0.9; t.outer_radius = 1.0; t.rings = 14; t.ring_segments = 5
+		_tor = t.get_mesh_arrays()
+
+static func sphere(g: Geo, ctr: Vector3, r: Vector3, slot: int, bone: String):
+	_prims()
+	g.add(_sph, Transform3D(Basis.from_scale(r), ctr), slot, BONES.find(bone))
+
+static func tube(g: Geo, a: Vector3, bpt: Vector3, ra: Vector3, slot: int, bone: String, ends := true):
+	# ra = (rx, _, rz) radius, same at both ends
+	_prims()
+	var d = bpt - a
+	var L = d.length()
+	var up = d / L
+	var q = Quaternion(Vector3.UP, up)
+	var bs = Basis(q) * Basis.from_scale(Vector3(ra.x, L, ra.z))
+	g.add(_cyl, Transform3D(bs, (a + bpt) / 2.0), slot, BONES.find(bone))
+	if ends:
+		sphere(g, a, Vector3(ra.x, minf(ra.x, ra.z), ra.z), slot, bone)
+		sphere(g, bpt, Vector3(ra.x, minf(ra.x, ra.z), ra.z), slot, bone)
+
+static func torus(g: Geo, ctr: Vector3, r: Vector3, slot: int, bone: String):
+	_prims()
+	g.add(_tor, Transform3D(Basis.from_scale(r), ctr), slot, BONES.find(bone))
+
+static func build_mesh(kind: String) -> ArrayMesh:
+	if mesh_cache.has(kind):
+		return mesh_cache[kind]
+	var g = Geo.new()
+	# pelvis, torso (tee), shoulders
+	sphere(g, V(0, 0.95, 0), V(0.155, 0.12, 0.115), 4, "hips")
+	tube(g, V(0, 1.02, 0), V(0, 1.40, 0), V(0.150, 0, 0.105), 2, "spine")
+	sphere(g, V(0, 1.43, 0), V(0.19, 0.075, 0.105), 2, "spine")
+	sphere(g, V(0, 1.10, 0), V(0.152, 0.07, 0.108), 2, "spine")
+	sphere(g, V(-0.07, 1.33, 0.098), V(0.024, 0.024, 0.008), 7, "spine")
+	# neck + head
+	tube(g, V(0, 1.55, 0), V(0, 1.66, 0), V(0.045, 0, 0.045), 0, "head", false)
+	sphere(g, V(0, 1.75, 0.005), V(0.104, 0.125, 0.115), 0, "head")
+	sphere(g, V(0, 1.72, 0.095), V(0.075, 0.07, 0.04), 0, "head")  # soft cheeks and chin
+	sphere(g, V(0, 1.735, 0.122), V(0.018, 0.02, 0.02), 0, "head")  # nose
+	for sx in [-1.0, 1.0]:
+		sphere(g, V(0.042 * sx, 1.765, 0.100), V(0.024, 0.028, 0.014), 9, "head")  # eye whites
+		sphere(g, V(0.044 * sx, 1.763, 0.112), V(0.013, 0.017, 0.008), 6, "head")  # pupils
+		tube(g, V(0.022 * sx, 1.803, 0.105), V(0.066 * sx, 1.813, 0.096), V(0.011, 0, 0.007), 1, "head", false)  # brows
+		sphere(g, V(0.106 * sx, 1.745, 0.0), V(0.02, 0.03, 0.022), 0, "head")  # ears
+	sphere(g, V(0, 1.69, 0.108), V(0.04, 0.011, 0.012), 6, "head")  # smile
+	sphere(g, V(0, 1.687, 0.112), V(0.026, 0.006, 0.006), 9, "head")  # teeth
+	# hair / cap
+	match kind:
+		"cap":
+			sphere(g, V(0, 1.815, -0.005), V(0.118, 0.085, 0.125), 2, "head")
+			sphere(g, V(0, 1.795, 0.135), V(0.085, 0.012, 0.075), 2, "head")
+			sphere(g, V(0, 1.775, -0.04), V(0.11, 0.09, 0.1), 1, "head")
+		"braid":
+			sphere(g, V(0, 1.80, -0.012), V(0.114, 0.09, 0.122), 1, "head")
+			sphere(g, V(0.0, 1.835, 0.06), V(0.09, 0.04, 0.05), 1, "head")
+			tube(g, V(0.02, 1.74, -0.12), V(0.04, 1.40, -0.15), V(0.022, 0, 0.022), 1, "head")
+		"band":
+			sphere(g, V(0, 1.80, -0.012), V(0.114, 0.09, 0.122), 1, "head")
+			sphere(g, V(0.02, 1.84, 0.05), V(0.09, 0.045, 0.06), 1, "head")
+			torus(g, V(0, 1.795, 0.005), V(0.116, 0.035, 0.126), 8, "head")
+		"wavy":
+			sphere(g, V(0, 1.81, -0.01), V(0.125, 0.10, 0.13), 1, "head")
+			sphere(g, V(-0.1, 1.76, -0.01), V(0.05, 0.07, 0.07), 1, "head")
+			sphere(g, V(0.1, 1.76, -0.01), V(0.05, 0.07, 0.07), 1, "head")
+			sphere(g, V(0.04, 1.86, 0.06), V(0.07, 0.04, 0.05), 1, "head")
+		_:  # mop
+			sphere(g, V(0, 1.805, -0.012), V(0.116, 0.09, 0.124), 1, "head")
+			sphere(g, V(0.035, 1.84, 0.075), V(0.075, 0.04, 0.05), 1, "head")
+			sphere(g, V(-0.055, 1.875, 0.03), V(0.04, 0.035, 0.04), 1, "head")
+			sphere(g, V(0.06, 1.88, -0.02), V(0.04, 0.03, 0.04), 1, "head")
+	# arms
+	for side in ["L", "R"]:
+		var sx = -1.0 if side == "L" else 1.0
+		var sh = JOINT["sh" + side]
+		var el = JOINT["el" + side]
+		var wr = V(0.25 * sx, 0.95, 0.0)
+		var sl = sh.lerp(el, 0.45)
+		sphere(g, sh, V(0.065, 0.07, 0.065), 2, "sh" + side)
+		tube(g, sh, sl, V(0.058, 0, 0.058), 2, "sh" + side, false)
+		tube(g, sh.lerp(el, 0.40), sh.lerp(el, 0.50), V(0.060, 0, 0.060), 3, "sh" + side, false)
+		tube(g, sl, el, V(0.045, 0, 0.045), 0, "sh" + side)
+		tube(g, el, wr, V(0.040, 0, 0.040), 0, "el" + side)
+		sphere(g, wr + V(0, -0.04, 0), V(0.042, 0.05, 0.045), 0, "el" + side)
+	# legs
+	for side in ["L", "R"]:
+		var sx = -1.0 if side == "L" else 1.0
+		var hp = JOINT["hip" + side]
+		var kn = JOINT["kn" + side]
+		var an = V(0.10 * sx, 0.10, 0.0)
+		tube(g, hp, kn, V(0.078, 0, 0.078), 4, "hip" + side)
+		tube(g, kn, an, V(0.060, 0, 0.060), 4, "kn" + side)
+		sphere(g, V(0.10 * sx, 0.055, 0.055), V(0.056, 0.05, 0.125), 5, "kn" + side)
+		sphere(g, V(0.10 * sx, 0.018, 0.055), V(0.058, 0.014, 0.13), 3, "kn" + side)
+	var hb = BONES.find("head")
+	var pivot = Vector3(0, 1.58, 0)
+	for vi in range(g.v.size()):
+		if g.b[vi * 4] == hb:
+			g.v[vi] = pivot + (g.v[vi] - pivot) * Vector3(1.22, 1.2, 1.2)
+	var am = ArrayMesh.new()
+	var arr = []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = g.v
+	arr[Mesh.ARRAY_NORMAL] = g.n
+	arr[Mesh.ARRAY_COLOR] = g.c
+	arr[Mesh.ARRAY_BONES] = g.b
+	arr[Mesh.ARRAY_WEIGHTS] = g.w
+	arr[Mesh.ARRAY_INDEX] = g.idx
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	mesh_cache[kind] = am
+	return am
+
+# ---------- skeleton ----------
+static func _grest(b: String) -> Vector3:
+	return JOINT[b]
+
+static func make_skeleton() -> Skeleton3D:
+	var sk = Skeleton3D.new()
+	sk.name = "Skeleton3D"
+	for bn in BONES:
+		sk.add_bone(bn)
+	for bn in BONES:
+		var i = BONES.find(bn)
+		var p = PARENT[bn]
+		var local = JOINT[bn]
+		if p != "":
+			sk.set_bone_parent(i, BONES.find(p))
+			local = JOINT[bn] - JOINT[p]
+		sk.set_bone_rest(i, Transform3D(Basis(), local))
+	sk.reset_bone_poses()
+	return sk
+
+static func get_skin() -> Skin:
+	if skin_cache == null:
+		skin_cache = Skin.new()
+		for i in range(BONES.size()):
+			skin_cache.add_named_bind(BONES[i], Transform3D(Basis(), -JOINT[BONES[i]]))
+	return skin_cache
+
+# ---------- animation ----------
+static func _pose_dict(d: Dictionary) -> Dictionary:
+	var o = {}
+	for b in BONES:
+		o[b] = d.get(b, Vector3.ZERO)
+	return o
+
+static func _clip(keys: Array, length: float, loop: bool) -> Animation:
+	# keys: [[t, {bone: euler, "y": hips_y_delta}], ...]
+	var a = Animation.new()
+	a.length = length
+	a.loop_mode = Animation.LOOP_LINEAR if loop else Animation.LOOP_NONE
+	var tr = {}
+	for b in BONES:
+		var t = a.add_track(Animation.TYPE_ROTATION_3D)
+		a.track_set_path(t, NodePath("Skeleton3D:" + b))
+		tr[b] = t
+	var tp = a.add_track(Animation.TYPE_POSITION_3D)
+	a.track_set_path(tp, NodePath("Skeleton3D:hips"))
+	for k in keys:
+		var t: float = k[0]
+		var d: Dictionary = k[1]
+		for b in BONES:
+			var e: Vector3 = d.get(b, Vector3.ZERO)
+			a.rotation_track_insert_key(tr[b], t, Quaternion.from_euler(e))
+		var dy: float = d.get("y", 0.0)
+		var dz: float = d.get("z", 0.0)
+		a.position_track_insert_key(tp, t, JOINT["hips"] + Vector3(0, dy, dz))
+	return a
+
+static func V(x: float, y := 0.0, z := 0.0) -> Vector3:
+	return Vector3(x, y, z)
+
+static func build_anims() -> AnimationLibrary:
+	var lib = AnimationLibrary.new()
+	# idle: relaxed, breathing, arms slightly bent
+	var ik = []
+	for i in range(5):
+		var s = sin(i / 4.0 * TAU)
+		ik.append([i * 0.5, {"spine": V(0.03 * s, 0.04 * s), "head": V(-0.02 * s, -0.05 * s), "shL": V(0.06, 0, 0.10), "shR": V(0.06, 0, -0.10), "elL": V(-0.18), "elR": V(-0.18), "hipL": V(-0.04), "hipR": V(-0.04), "knL": V(0.08), "knR": V(0.08), "y": -0.02 + 0.004 * s}])
+	lib.add_animation("idle", _clip(ik, 2.0, true))
+	# bat_idle: stance with bat up, gentle weight shift
+	var bk = []
+	for i in range(5):
+		var s = sin(i / 4.0 * TAU)
+		bk.append([i * 0.4, {"spine": V(0.22 + 0.02 * s, 0.55), "head": V(-0.12, -0.45), "shL": V(-1.0, 0.2, 0.15), "shR": V(-1.0, -0.1, -0.1), "elL": V(-1.2), "elR": V(-1.25), "hipL": V(-0.45, 0, -0.1), "hipR": V(-0.2, 0, 0.1), "knL": V(0.65), "knR": V(0.4), "y": -0.16 + 0.006 * s}])
+	lib.add_animation("bat_idle", _clip(bk, 1.6, true))
+	# run
+	var rk = []
+	for i in range(9):
+		var p = i / 8.0 * TAU
+		var c = cos(p)
+		var s = sin(p)
+		rk.append([i * 0.075, {"hipL": V(-0.9 * s), "hipR": V(0.9 * s), "knL": V(0.25 + 1.0 * maxf(0.0, c)), "knR": V(0.25 + 1.0 * maxf(0.0, -c)), "shL": V(0.8 * s, 0, 0.12), "shR": V(-0.8 * s, 0, -0.12), "elL": V(-1.25), "elR": V(-1.25), "spine": V(0.2, 0.18 * s), "head": V(-0.1, -0.12 * s), "y": -0.07 + 0.04 * absf(c)}])
+	lib.add_animation("run", _clip(rk, 0.6, true))
+	# bat swing (one shot): coil, swing through, follow through
+	var sk = [
+		[0.0, {"spine": V(0.22, 0.55), "head": V(-0.12, -0.45), "shL": V(-1.0, 0.2, 0.15), "shR": V(-1.0, -0.1, -0.1), "elL": V(-1.2), "elR": V(-1.25), "hipL": V(-0.45, 0, -0.1), "hipR": V(-0.2, 0, 0.1), "knL": V(0.65), "knR": V(0.4), "y": -0.16}],
+		[0.12, {"spine": V(0.25, 0.8), "head": V(-0.12, -0.7), "shL": V(-0.9, 0.3, 0.15), "shR": V(-0.9, 0.0, -0.1), "elL": V(-1.3), "elR": V(-1.3), "hipL": V(-0.5, 0, -0.1), "hipR": V(-0.15, 0, 0.1), "knL": V(0.7), "knR": V(0.45), "y": -0.18}],
+		[0.30, {"spine": V(0.2, -0.35), "head": V(-0.1, 0.1), "shL": V(-1.45, -0.3, 0.1), "shR": V(-1.5, -0.4, -0.1), "elL": V(-0.35), "elR": V(-0.3), "hipL": V(-0.55, 0.2, -0.1), "hipR": V(0.1, 0.2, 0.1), "knL": V(0.5), "knR": V(0.5), "y": -0.14}],
+		[0.50, {"spine": V(0.1, -1.0), "head": V(-0.05, 0.6), "shL": V(-1.9, -0.9, 0.1), "shR": V(-1.8, -1.0, -0.1), "elL": V(-0.8), "elR": V(-0.9), "hipL": V(-0.5, 0.4, -0.1), "hipR": V(0.15, 0.5, 0.1), "knL": V(0.4), "knR": V(0.35), "y": -0.1}],
+		[0.75, {"spine": V(0.05, -1.15), "head": V(0, 0.7), "shL": V(-2.2, -1.0, 0.1), "shR": V(-2.0, -1.1, -0.1), "elL": V(-1.1), "elR": V(-1.2), "hipL": V(-0.45, 0.5, -0.1), "hipR": V(0.2, 0.6, 0.1), "knL": V(0.35), "knR": V(0.25), "y": -0.08}],
+	]
+	lib.add_animation("swing", _clip(sk, 0.75, false))
+	# bowl (one shot): run-up stride into a high windmill release
+	var wk = [
+		[0.0, {"spine": V(0.15), "shR": V(0.1), "shL": V(-0.4, 0, 0.2), "elR": V(-0.2), "hipL": V(-0.5), "hipR": V(0.3), "knL": V(0.4), "knR": V(0.3), "y": -0.05}],
+		[0.2, {"spine": V(-0.1), "shR": V(1.2, 0, -0.2), "shL": V(-1.6, 0, 0.2), "elR": V(-0.15), "hipL": V(-0.9), "hipR": V(0.5), "knL": V(0.5), "knR": V(0.5), "y": -0.12}],
+		[0.4, {"spine": V(-0.2), "shR": V(-1.6, 0, -0.1), "shL": V(-1.4, 0, 0.3), "elR": V(-0.1), "hipL": V(-1.0), "hipR": V(0.6), "knL": V(0.4), "knR": V(0.4), "y": -0.14}],
+		[0.55, {"spine": V(0.45), "shR": V(-3.2, 0, -0.1), "shL": V(-0.2, 0, 0.4), "elR": V(-0.05), "head": V(0.15), "hipL": V(-0.8), "hipR": V(0.5), "knL": V(0.3), "knR": V(0.35), "y": -0.18}],
+		[0.85, {"spine": V(0.75), "shR": V(-4.3, 0, -0.1), "shL": V(0.5, 0, 0.4), "elR": V(-0.3), "head": V(0.2), "hipL": V(-0.4), "hipR": V(0.2), "knL": V(0.5), "knR": V(0.6), "y": -0.2}],
+	]
+	lib.add_animation("bowl", _clip(wk, 0.85, false))
+	# catch: dive forward, arms reaching, body horizontal-ish
+	var ck = [
+		[0.0, {"spine": V(0.2), "shL": V(-1.3, 0, 0.1), "shR": V(-1.3, 0, -0.1), "elL": V(-0.4), "elR": V(-0.4), "hipL": V(-0.4), "hipR": V(0.3), "knL": V(0.7), "knR": V(0.5), "y": -0.2}],
+		[0.25, {"spine": V(1.0), "head": V(-0.8), "shL": V(-2.5, 0, 0.1), "shR": V(-2.5, 0, -0.1), "elL": V(-0.15), "elR": V(-0.15), "hipL": V(0.7), "hipR": V(0.8), "knL": V(0.3), "knR": V(0.4), "y": -0.25, "z": 0.2}],
+		[0.5, {"spine": V(1.35), "head": V(-1.0), "shL": V(-2.7, 0, 0.1), "shR": V(-2.7, 0, -0.1), "elL": V(-0.1), "elR": V(-0.1), "hipL": V(0.9), "hipR": V(1.0), "knL": V(0.2), "knR": V(0.3), "y": -0.45, "z": 0.55}],
+	]
+	lib.add_animation("catch", _clip(ck, 0.5, false))
+	# dive catch: whole body horizontal, arms stretched out, hands together, legs trailing
+	var dk = [
+		[0.0, {"spine": V(0.25), "head": V(-0.2), "shL": V(-1.2, 0, 0.1), "shR": V(-1.2, 0, -0.1), "elL": V(-0.5), "elR": V(-0.5), "hipL": V(-0.7), "hipR": V(0.5), "knL": V(0.9), "knR": V(0.6), "y": -0.1}],
+		[0.18, {"hips": V(0.9), "spine": V(0.1), "head": V(-0.6), "shL": V(-2.2, 0, -0.05), "shR": V(-2.2, 0, 0.05), "elL": V(-0.1), "elR": V(-0.1), "hipL": V(0.3), "hipR": V(0.4), "knL": V(0.5), "knR": V(0.7), "y": 0.0, "z": 0.2}],
+		[0.40, {"hips": V(1.4), "spine": V(0.15), "head": V(-1.1), "shL": V(-2.9, 0, -0.08), "shR": V(-2.9, 0, 0.08), "elL": V(-0.05), "elR": V(-0.05), "hipL": V(0.1), "hipR": V(0.2), "knL": V(0.5), "knR": V(0.8), "y": -0.55, "z": 0.45}],
+	]
+	lib.add_animation("dive", _clip(dk, 0.4, false))
+	# keeper / fielder ready crouch
+	var rdk = []
+	for i in range(5):
+		var s = sin(i / 4.0 * TAU)
+		rdk.append([i * 0.5, {"spine": V(0.55 + 0.02 * s), "head": V(-0.45), "shL": V(-0.7, 0, 0.18), "shR": V(-0.7, 0, -0.18), "elL": V(-0.9), "elR": V(-0.9), "hipL": V(-1.0, 0, -0.1), "hipR": V(-1.0, 0, 0.1), "knL": V(1.7), "knR": V(1.7), "y": -0.36 + 0.006 * s, "z": 0.0}])
+	lib.add_animation("keeper_ready", _clip(rdk, 2.0, true))
+	# celebrate: bat/fist up, bounce
+	var cb = []
+	for i in range(5):
+		var s = sin(i / 4.0 * TAU)
+		var jump = absf(sin(i / 4.0 * PI * 2.0)) * 0.1
+		cb.append([i * 0.2, {"spine": V(-0.12), "head": V(-0.25), "shR": V(-3.0, 0, -0.3), "shL": V(-2.5, 0, 0.45), "elR": V(-0.3), "elL": V(-1.5), "hipL": V(-0.1), "hipR": V(-0.1), "knL": V(0.3), "knR": V(0.3), "y": -0.05 + jump}])
+	lib.add_animation("celebrate", _clip(cb, 0.8, true))
+	# six_pose: both arms straight up, back arched, big bounce - the money shot
+	var sp = []
+	for i in range(5):
+		var s2 = sin(i / 4.0 * TAU)
+		var jump2 = absf(sin(i / 4.0 * PI * 2.0)) * 0.14
+		sp.append([i * 0.2, {"spine": V(-0.22), "head": V(-0.35), "shR": V(-3.1, 0, -0.15), "shL": V(-3.1, 0, 0.15), "elR": V(-0.1), "elL": V(-0.1), "hipL": V(-0.05), "hipR": V(-0.05), "knL": V(0.2), "knR": V(0.2), "y": -0.04 + jump2}])
+	lib.add_animation("six_pose", _clip(sp, 0.8, true))
+
+	# Dejected walk: slow trudge, head down, shoulders slumped, arms hanging.
+	var jk = []
+	for i in range(9):
+		var ph = i / 8.0 * TAU
+		var st = sin(ph)
+		jk.append([i * 0.1375, {"hips": V(0.06, 0, 0.03 * st), "y": -0.06 + 0.012 * cos(2.0 * ph), "spine": V(0.38, 0, 0.03 * st), "head": V(0.42, 0.08 * st), "shL": V(0.15, 0, 0.22), "shR": V(0.15, 0, -0.22), "elL": V(-0.12), "elR": V(-0.12), "hipL": V(-0.28 * st), "hipR": V(0.28 * st), "knL": V(0.05 + 0.38 * maxf(0.0, -st)), "knR": V(0.05 + 0.38 * maxf(0.0, st))}])
+	lib.add_animation("dejected", _clip(jk, 1.1, true))
+	return lib
+
+# ---------- instance ----------
+
+
+static func make(i: int, cap: bool, hair_kind: String, skin: Color, hair: Color) -> Node3D:
+	if shader == null:
+		shader = Shader.new()
+		shader.code = SHADER
+	var model = Node3D.new()
+	model.name = "Teen"
+	var sk = make_skeleton()
+	model.add_child(sk)
+	var kind = "cap" if cap else {"hair_mop": "mop", "hair_braid": "braid", "hair_headband": "band", "hair_wavy": "wavy"}.get(hair_kind, ["mop", "braid", "band", "wavy"][i % 4])
+	var mi = MeshInstance3D.new()
+	mi.mesh = build_mesh(kind)
+	sk.add_child(mi)
+	mi.skin = get_skin()
+	mi.skeleton = NodePath("..")
+	var sm = ShaderMaterial.new()
+	sm.shader = shader
+	var pal = PackedColorArray([skin, hair, Color(0.05, 0.35, 0.42), Color(0.93, 0.89, 0.78), Color(0.10, 0.12, 0.22), Color(0.96, 0.96, 0.94), Color(0.07, 0.05, 0.05), Color(0.95, 0.75, 0.1), Color(0.95, 0.75, 0.10), Color(1, 1, 1)])
+	sm.set_shader_parameter("pal", pal)
+	mi.material_override = sm
+	model.set_meta("mat", sm)
+	model.set_meta("pal", pal)
+	# bat, held in the right hand (bone elR local: hand is 0.30 below the elbow, bat along +Z)
+	var ba = BoneAttachment3D.new()
+	ba.bone_name = "elR"
+	sk.add_child(ba)
+	var bat = Node3D.new()
+	var bm = MeshInstance3D.new()
+	var bx = BoxMesh.new()
+	bx.size = Vector3(0.05, 0.012, 0.50)
+	bm.mesh = bx
+	bm.position = Vector3(0, 0, 0.30)
+	var bmat = StandardMaterial3D.new()
+	bmat.albedo_color = Color(0.85, 0.70, 0.45)
+	bm.material_override = bmat
+	bat.add_child(bm)
+	var hm = MeshInstance3D.new()
+	var hc = CylinderMesh.new()
+	hc.top_radius = 0.014; hc.bottom_radius = 0.014; hc.height = 0.22
+	hm.mesh = hc
+	hm.rotation = Vector3(PI / 2, 0, 0)
+	hm.position = Vector3(0, 0, -0.04)
+	hm.material_override = bmat
+	bat.add_child(hm)
+	var bm2 = MeshInstance3D.new()
+	var bx2 = BoxMesh.new()
+	bx2.size = Vector3(0.10, 0.05, 0.50)
+	bm2.mesh = bx2
+	bm2.position = Vector3(0, 0, 0.36)
+	bm2.material_override = bmat
+	bat.add_child(bm2)
+	bat.position = Vector3(0.0, -0.30, 0.0)
+	ba.add_child(bat)
+	bat.visible = false
+	# keeper gloves
+	var gl = []
+	for side in ["elL", "elR"]:
+		var ga = BoneAttachment3D.new()
+		ga.bone_name = side
+		sk.add_child(ga)
+		var gm = MeshInstance3D.new()
+		var gs = SphereMesh.new()
+		gs.radius = 0.075; gs.height = 0.15; gs.radial_segments = 8; gs.rings = 4
+		gm.mesh = gs
+		gm.position = Vector3(0, -0.34, 0.02)
+		var gmat = StandardMaterial3D.new()
+		gmat.albedo_color = Color(0.85, 0.87, 0.9)
+		gm.material_override = gmat
+		ga.add_child(gm)
+		gm.visible = false
+		gl.append(gm)
+	# catch ball held in both hands (attached to the right hand bone)
+	var cba = BoneAttachment3D.new()
+	cba.bone_name = "elR"
+	sk.add_child(cba)
+	var cbm = MeshInstance3D.new()
+	var cbs = SphereMesh.new()
+	cbs.radius = 0.062; cbs.height = 0.124; cbs.radial_segments = 8; cbs.rings = 4
+	cbm.mesh = cbs
+	cbm.position = Vector3(-0.07, -0.33, 0.07)
+	var cbmat = StandardMaterial3D.new()
+	cbmat.albedo_color = Color(0.8, 0.12, 0.1)
+	cbm.material_override = cbmat
+	cbm.visible = false
+	cba.add_child(cbm)
+	model.set_meta("hand_ball", cbm)
+	model.set_meta("glove_nodes", gl)
+	model.set_meta("bat_node", bat)
+	var ap = AnimationPlayer.new()
+	model.add_child(ap)
+	ap.root_node = ap.get_path_to(model)
+	if anim_lib.is_empty():
+		anim_lib["l"] = build_anims()
+	ap.add_animation_library("", anim_lib["l"])
+	model.set_meta("anim", ap)
+	return model
+
+static func apply_kit(model: Node3D, kit: Dictionary):
+	var sm: ShaderMaterial = model.get_meta("mat")
+	var pal: PackedColorArray = model.get_meta("pal")
+	pal[2] = kit["shirt"]
+	pal[3] = kit["stripe"]
+	pal[4] = kit["pants"]
+	pal[7] = kit["badge"]
+	model.set_meta("pal", pal)
+	sm.set_shader_parameter("pal", pal)
