@@ -4511,6 +4511,15 @@ func build_rooftop_set():
 	var chalkc = Color(0.95, 0.93, 0.88)
 	for L in [[Vector3(3.6, 0.02, 0.12), Vector3(0, 0.015, 5.4)], [Vector3(2.4, 0.02, 0.1), Vector3(0, 0.015, 8.0)], [Vector3(0.1, 0.02, 3.2), Vector3(1.3, 0.015, 7.0)], [Vector3(0.1, 0.02, 3.2), Vector3(-1.3, 0.015, 7.0)], [Vector3(3.6, 0.02, 0.12), Vector3(0, 0.015, -7.8)]]:
 		chalk_nodes.append(add_box(self, L[0], L[1], chalkc))
+	# painted boundary rope just inside the parapet, and a sight screen against the bowler's-end wall
+	var ropec = Color(0.96, 0.94, 0.90)
+	var rh = ROOF_HALF - 2.6
+	for L in [[Vector3(2.0 * rh, 0.02, 0.16), Vector3(0, 0.014, -rh)], [Vector3(2.0 * rh, 0.02, 0.16), Vector3(0, 0.014, rh)], [Vector3(0.16, 0.02, 2.0 * rh), Vector3(-rh, 0.014, 0)], [Vector3(0.16, 0.02, 2.0 * rh), Vector3(rh, 0.014, 0)]]:
+		chalk_nodes.append(add_box(self, L[0], L[1], ropec))
+	add_box(self, Vector3(5.2, 2.4, 0.12), Vector3(0, 1.2 + 0.05, -rh + 0.1), Color(0.93, 0.92, 0.88))
+	add_box(self, Vector3(5.4, 0.12, 0.2), Vector3(0, 2.5, -rh + 0.1), Color(0.55, 0.52, 0.48))
+	for sx in [-2.5, 2.5]:
+		add_box(self, Vector3(0.12, 2.4, 0.2), Vector3(sx, 1.25, -rh + 0.1), Color(0.55, 0.52, 0.48))
 	var wall = Color(0.78, 0.74, 0.66)
 	var G = Node3D.new()
 	G.position = Vector3(-14.0, 0, -12.5)
