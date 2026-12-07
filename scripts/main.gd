@@ -3210,6 +3210,10 @@ func step_ball(d: float):
 					var rr = decided_runs if decided_runs >= 0 else clamp(int(dist / 6.0), 0, 3)
 					hold_ball_with(f)
 					throw_visual(f)
+					# a wild return throw can run away for an overthrow
+					if flow.mode == "match" and rr >= 1 and decided_runs < 0 and rng.randf() < 0.07:
+						rr += 1
+						show_callout("OVERTHROW! +1", COL.gold)
 					end_ball(rr, false, "fielded")
 					return
 			# boundary
