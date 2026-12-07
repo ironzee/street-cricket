@@ -2131,9 +2131,68 @@ func contact():
 	meta.play_bat(q, pw, loft, edge_flag, shot_kind == "defend")
 	print("  contact err=%dms q=%.2f aim=%.2f loft=%s shot=%s %s h=%.2f" % [int(err * 1000), q, ang, str(loft), res.name, res.type, ball_pos.y])
 
+var rec_path: Array = []
+var replay_path: Array = []
+var replay_i := -1.0
+var replay_ghost: MeshInstance3D = null
+var replay_lbl: Label = null
+func start_replay():
+	if rec_path.size() < 20:
+		return
+	replay_path = rec_path.duplicate()
+	replay_i = 0.0
+	if replay_ghost == null:
+		replay_ghost = MeshInstance3D.new()
+		var sm = SphereMesh.new()
+		sm.radius = 0.22
+		sm.height = 0.44
+		replay_ghost.mesh = sm
+		var mt = StandardMaterial3D.new()
+		mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mt.albedo_color = Color(1.0, 0.35, 0.25)
+		replay_ghost.material_override = mt
+		add_child(replay_ghost)
+		replay_lbl = label("REPLAY", 22, COL.gold, ui_root)
+		replay_lbl.position = Vector2(14, 128)
+		replay_lbl.size = Vector2(120, 30)
+	replay_ghost.visible = true
+	replay_lbl.visible = true
+
+func tick_replay(delta: float):
+	if replay_i < 0.0:
+		return
+	replay_i += delta * 60.0 * 0.4
+	var i = int(replay_i)
+	if i >= replay_path.size():
+		replay_i = -1.0
+		replay_ghost.visible = false
+		replay_lbl.visible = false
+		return
+	replay_ghost.global_position = replay_path[i]
+	replay_lbl.modulate.a = 0.6 + 0.4 * sin(replay_i * 0.3)
+	if i % 3 == 0:
+		var mi = MeshInstance3D.new()
+		var sph = SphereMesh.new()
+		sph.radius = 0.12
+		sph.height = 0.24
+		mi.mesh = sph
+		var mt = StandardMaterial3D.new()
+		mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mt.albedo_color = Color(1.0, 0.6, 0.3, 0.7)
+		mi.material_override = mt
+		add_child(mi)
+		mi.global_position = replay_path[i]
+		var tw = create_tween()
+		tw.tween_property(mt, "albedo_color:a", 0.0, 0.8)
+		tw.tween_callback(mi.queue_free)
+
 func end_ball(r: int, wicket: bool, note: String):
 	ball_live = false
 	trail_on = false
+	if (r == 6 or wicket) and contacted and flow.mode == "match" and not fast:
+		start_replay()
+	rec_path.clear()
 	var extra = 0
 	var legal = true
 	var run_out = false
@@ -2549,6 +2608,7 @@ func apply_quality(q: int):
 	print("[perf] quality set to %d" % quality)
 
 func _process(delta):
+	tick_replay(delta)
 	if not quality_dropped:
 		if Engine.get_frames_per_second() < 40.0:
 			low_fps_t += delta
@@ -2886,6 +2946,8 @@ func step_ball(d: float):
 			ball_vel.x += ph.air_accel_x(dd, bounced, true) * sd
 		ball_pos += ball_vel * sd
 		max_flight_h = max(max_flight_h, ball_pos.y)
+		if s == steps - 1 and rec_path.size() < 900:
+			rec_path.append(ball_pos)
 		if ball_pos.y <= 0.16 and ball_vel.y < 0:
 			ball_pos.y = 0.16
 			if state == FLIGHT:
