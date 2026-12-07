@@ -1,7 +1,7 @@
 // Rooftop XI offline cache, versioned per build. HTML/manifest: network-first
 // (new publishes are always picked up online). Game assets: cache-first under a
 // per-build cache name; old caches are deleted on activate.
-var V = 'rooftopxi-integration-86';
+var V = 'rooftopxi-integration-87';
 var ASSETS = ['./', 'index.html', 'index.js', 'index.wasm', 'index.pck',
   'index.audio.worklet.js', 'index.audio.position.worklet.js', 'index.icon.png',
   'index.apple-touch-icon.png', 'index.png', 'manifest.webmanifest',

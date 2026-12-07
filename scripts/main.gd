@@ -1664,6 +1664,7 @@ func begin_innings():
 	runs = 0
 	wickets = 0
 	balls = 0
+	bat_score = 0
 	wear_told = false
 	target = 0
 	result_printed = false
@@ -2402,6 +2403,14 @@ func end_ball(r: int, wicket: bool, note: String):
 		note = "free hit, not out"
 		show_timing("FREE HIT: NOT OUT")
 	last_ball_runs = r
+	if flow.mode == "match" and not (wicket and not run_out):
+		var before = bat_score
+		bat_score += r
+		for mark in [50, 100]:
+			if before < mark and bat_score >= mark:
+				show_callout("FIFTY!" if mark == 50 else "CENTURY!", COL.gold)
+				Chars.play(batter, "six_pose")
+	if wicket: bat_score = 0
 	six_run = six_run + 1 if r == 6 else 0
 	if contacted: miss_streak = 0
 	runs += r + extra
@@ -2481,6 +2490,7 @@ func end_ball(r: int, wicket: bool, note: String):
 # forward-simulate the shot from contact; returns the run count (0-3) when the ball
 # clearly stays in play and uncatchable, else -1 (boundary, catch risk, or lost)
 var wear_told := false
+var bat_score := 0
 var miss_streak := 0
 var six_run := 0
 # dynamic difficulty: a wider window after 3 misses in a row, tighter after 3 sixes in a row
