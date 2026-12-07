@@ -2578,6 +2578,10 @@ func end_ball(r: int, wicket: bool, note: String):
 		if not cur_bye:
 			show_callout(["", "1 RUN", "2 RUNS", "3 RUNS"][r] if not cur_noball else "NB +%d" % (r + 1), COL.teal)
 		sfx("cheer", -16.0, 1.3)
+		# calling cue between the batters: a sharp "yes" call, doubled for two or more (audio only)
+		sfx("whoosh", -12.0, 1.6)
+		if r >= 2:
+			get_tree().create_timer(0.18).timeout.connect(func(): sfx("whoosh", -12.0, 1.8))
 		if runs_started:
 			# the batters set off at contact; just finish the strike swap here
 			runs_started = false
