@@ -2089,6 +2089,10 @@ func deliver():
 		dd = ph.make_delivery("fast", "good", "off")
 	else:
 		dd = ph.roll_delivery(balls / 6, max(1, TOTAL_BALLS / 6), ex.diff_i)
+	# beamer: a rare fast full toss above waist height is a no ball
+	if flow.mode == "match" and not cur_noball and not cur_wide and dd.type == "fast" and dd.length == "yorker" and rng.randf() < 0.1:
+		cur_noball = true
+		show_callout("BEAMER! NO BALL", COL.rust)
 	# bowler memory: after a boundary, he will not repeat the same length
 	if flow.mode == "match" and last_ball_runs >= 4 and dd.length == last_len and rng.randf() < 0.7:
 		var re = ph.roll_delivery(balls / 6, max(1, TOTAL_BALLS / 6), ex.diff_i)
