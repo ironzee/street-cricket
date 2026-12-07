@@ -2874,7 +2874,9 @@ func _process(delta):
 		if clouds[i].position.x > 70:
 			clouds[i].position.x = -70
 	for i in range(cloths.size()):
-		cloths[i].rotation_degrees.x = sin(anim_t * 1.8 + i * 1.3) * 9.0
+		var wv = abs(ph.wind)
+		cloths[i].rotation_degrees.x = sin(anim_t * (1.8 + 2.0 * wv) + i * 1.3) * (9.0 + 24.0 * wv)
+		cloths[i].rotation_degrees.z = ph.wind * 14.0
 	if batter:
 		batter.position.y = 0.03 + 0.03 * sin(anim_t * 2.2)
 	update_batter_pose(d)
