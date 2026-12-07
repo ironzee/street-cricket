@@ -2236,9 +2236,10 @@ func contact():
 		m_vel = Vector3(-ball_vel.x, ball_vel.y, ball_vel.z)
 		m_dd = dd.duplicate()
 		if m_dd.has("turn"): m_dd["turn"] = -m_dd["turn"]
-	var res = ph.resolve_shot({"power": pw, "err": err, "aim": ang, "loft": loft, "tapped": tapped, "ball_pos": m_pos, "ball_vel": m_vel, "d": m_dd, "window": ex.window_mult() * asst.window_boost(), "force": asst.forced_shot(), "slog": is_slog(), "foot": foot, "bat_dx": (batter.position.x - 0.55) if batter else 0.0})
+	var res = ph.resolve_shot({"power": pw, "err": err, "aim": ang, "loft": loft, "tapped": tapped, "ball_pos": m_pos, "ball_vel": m_vel, "d": m_dd, "window": ex.window_mult() * asst.window_boost() * dyn_window(), "force": asst.forced_shot(), "slog": is_slog(), "foot": foot, "bat_dx": (batter.position.x - 0.55) if batter else 0.0})
 	if res.type == "miss":
 		swing_missed = true
+		miss_streak += 1
 		resolved = false
 		show_callout("PLAY AND MISS", COL.rust)
 		show_timing(res.label + "  %dms" % int(err * 1000))
@@ -2401,6 +2402,8 @@ func end_ball(r: int, wicket: bool, note: String):
 		note = "free hit, not out"
 		show_timing("FREE HIT: NOT OUT")
 	last_ball_runs = r
+	six_run = six_run + 1 if r == 6 else 0
+	if contacted: miss_streak = 0
 	runs += r + extra
 	over_runs += r + extra
 	if legal and flow.mode == "match":
@@ -2478,6 +2481,14 @@ func end_ball(r: int, wicket: bool, note: String):
 # forward-simulate the shot from contact; returns the run count (0-3) when the ball
 # clearly stays in play and uncatchable, else -1 (boundary, catch risk, or lost)
 var wear_told := false
+var miss_streak := 0
+var six_run := 0
+# dynamic difficulty: a wider window after 3 misses in a row, tighter after 3 sixes in a row
+func dyn_window() -> float:
+	if flow.mode != "match": return 1.0
+	if miss_streak >= 3: return 1.0 + 0.12 * min(miss_streak - 2, 3)
+	if six_run >= 3: return 0.9
+	return 1.0
 var bounce_x := 0.0
 # LBW exception: a ball that pitched outside leg stump can not be given
 func pitched_outside_leg() -> bool:
