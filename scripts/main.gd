@@ -1730,8 +1730,18 @@ func catch_cinematic(f: Node3D):
 		fwd = Vector3(0, 0, -1)
 	fwd = fwd.normalized()
 	f.rotation = Vector3(0, atan2(fwd.x, fwd.z), 0)
-	f.position = Vector3(ball_pos.x - fwd.x * 1.3, 0, ball_pos.z - fwd.z * 1.3)
-	Chars.play(f, "dive", 1.0)
+	var low_or_wide = ball_pos.y < 0.95 or Vector2(f.position.x - ball_pos.x, f.position.z - ball_pos.z).length() > 1.0
+	var target = Vector3(ball_pos.x - fwd.x * 1.3, 0, ball_pos.z - fwd.z * 1.3)
+	if low_or_wide:
+		var tw0 = create_tween()
+		tw0.tween_property(f, "position", target, 0.14)
+		Chars.play(f, "dive", 1.0)
+	else:
+		# a normal take: the fielder shuffles under it and cups his hands, no dive
+		target = Vector3(ball_pos.x - fwd.x * 0.35, 0, ball_pos.z - fwd.z * 0.35)
+		var tw1 = create_tween()
+		tw1.tween_property(f, "position", target, 0.14)
+		Chars.play(f, "catch", 1.0)
 	var hand = Vector3(f.position.x + fwd.x * 2.4, 0.7, f.position.z + fwd.z * 2.4)
 	catch_hand = hand
 	catch_hold = 1.8
@@ -2983,7 +2993,12 @@ func _process(delta):
 	if catch_hold > 0.0:
 		catch_hold -= delta
 		if catch_hb != null:
-			ball.visible = false
+			# the ball settles into the glove over a short moment, then the held ball takes over
+			if catch_hold > 1.8 - 0.16 and is_instance_valid(catch_hb):
+				ball.visible = true
+				ball.global_position = ball.global_position.lerp(catch_hb.global_position, 0.55)
+			else:
+				ball.visible = false
 		else:
 			ball.visible = true
 			ball.position = ball.position.lerp(catch_hand, 0.25)
@@ -3333,10 +3348,19 @@ func step_ball(d: float):
 				var dx = ball_pos.x - f.position.x
 				var dz = ball_pos.z - f.position.z
 				var d2 = dx * dx + dz * dz
-				if not bounced and d2 < 1.5 and ball_pos.y < 2.6 and ball_pos.y > 0.3:
+				var spd = ball_vel.length()
+				# reach shrinks with pace: a hard hit gives no time to move or jump
+				var reach2 = 1.5 if spd < 18.0 else (0.9 if spd < 26.0 else 0.45)
+				var reach_y = 2.6 if spd < 18.0 else (2.3 if spd < 26.0 else 2.0)
+				if not bounced and d2 < reach2 and ball_pos.y < reach_y and ball_pos.y > 0.3:
 					var fid = f.get_instance_id()
 					if not catch_rolls.has(fid):
-						catch_rolls[fid] = rng.randf() < ex.catch_prob((0.62 if ball_pos.y > 1.7 else 0.85), ball_vel.length())
+						var cp = ex.catch_prob((0.62 if ball_pos.y > 1.7 else 0.85), spd)
+						if spd >= 30.0: cp *= 0.2       # a rocket beats him
+						elif spd >= 24.0: cp *= 0.45
+						elif spd >= 19.0: cp *= 0.75
+						elif spd < 14.0: cp = max(cp, 0.93)   # soft and straight at him: he holds it
+						catch_rolls[fid] = rng.randf() < cp
 						if not catch_rolls[fid]:
 							ex.on_drop()
 							if not fast:
