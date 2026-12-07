@@ -3414,6 +3414,13 @@ func step_ball(d: float):
 				_celebrate(ap_who)
 				sfx("ooh", -7.0)
 				end_ball(0, true, "lbw")
+			elif stump_bound and abs(ball_pos.x) < 0.42 and ball_pos.y < 0.55 and bounced and not contacted and not free_hit and not cur_noball and flow.mode == "match" and rng.randf() < 0.3:
+				# pad deflection: the ball cracks the pad and drops dead, not given out
+				freeze_t = 0.04
+				show_callout("OFF THE PAD", COL.gold)
+				sfx("defend_thud", -5.0, 0.9)
+				sfx("ooh", -9.0)
+				end_ball(0, false, "dot (off the pad)")
 			elif stump_bound and abs(ball_pos.x) < 0.42 and ball_pos.y < 1.05 and flow.mode == "match" and dd.kmh < 112 and not cur_noball and rng.randf() < 0.08:
 				# soft touch: the bails stay on
 				show_callout("BAILS STAY ON!", COL.gold)
