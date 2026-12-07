@@ -2754,6 +2754,14 @@ func apply_quality(q: int):
 
 func _process(delta):
 	tick_replay(delta)
+	rot_poll += delta
+	if rot_poll > 0.3:
+		rot_poll = 0.0
+		var wsz = DisplayServer.window_get_size()
+		if wsz != rot_last_win:
+			rot_last_win = wsz
+			force_rot_apply = true   # re-measure safe area after every real resize (rotate, Safari toolbar)
+		_check_rotate()
 	tick_bowler_mark(delta)
 	tick_shot_arrow()
 	if throw_test and elapsed > 4.0 and not throw_done:
@@ -4153,6 +4161,9 @@ func build_rooftop_set():
 
 # portrait phones: the game is landscape-only, so ask to rotate instead of showing a cropped UI
 var rot_layer = null
+var force_rot_apply := true
+var rot_poll := 0.0
+var rot_last_win := Vector2i.ZERO
 func _build_rotate_overlay():
 	rot_layer = CanvasLayer.new()
 	rot_layer.layer = 100
@@ -4183,8 +4194,18 @@ func _check_rotate():
 	# the page shows a "rotate your phone" banner that disappears when the phone turns
 	var ws = DisplayServer.window_get_size()
 	var portrait = ws.y > ws.x * 1.05
-	get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP if portrait else Window.CONTENT_SCALE_ASPECT_EXPAND
-	_apply_safe_area()
+	if OS.has_feature("web"):
+		# the browser's own inner size is the truth: Safari reports the new size late after a rotate
+		var jr = JavaScriptBridge.eval("window.innerWidth + ',' + window.innerHeight")
+		if typeof(jr) == TYPE_STRING:
+			var jv = String(jr).split(",")
+			if jv.size() == 2 and float(jv[0]) > 0.0:
+				portrait = float(jv[1]) > float(jv[0]) * 1.05
+	var want = Window.CONTENT_SCALE_ASPECT_KEEP if portrait else Window.CONTENT_SCALE_ASPECT_EXPAND
+	if get_window().content_scale_aspect != want or force_rot_apply:
+		get_window().content_scale_aspect = want
+		force_rot_apply = false
+		_apply_safe_area()
 
 # notch / home-bar insets (web installed app uses viewport-fit=cover)
 func _apply_safe_area():
