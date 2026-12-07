@@ -322,7 +322,7 @@ func _ready():
 		elif a.begins_with("--stick-move="): stick_move = a.get_slice("=", 1)
 		elif a.begins_with("--aim="): force_aim = a.get_slice("=", 1).to_int()
 		elif a == "--throw-test": throw_test = true
-		elif a == "--smash-test": six_streak = 2
+		elif a == "--smash-test": n_sixes = 1; smash_test = true
 		elif a == "--smash-direct": smash_direct = true
 		elif a.begins_with("--charge="): force_charge = a.get_slice("=", 1).to_float()
 		elif a.begins_with("--charge-vis="): charge_show = a.get_slice("=", 1).to_float()
@@ -1665,6 +1665,8 @@ func begin_innings():
 	wickets = 0
 	balls = 0
 	bat_score = 0
+	n_sixes = 1 if smash_test else 0
+	n_fours = 1 if smash_test else 0
 	wear_told = false
 	target = 0
 	result_printed = false
@@ -2214,6 +2216,7 @@ func contact():
 	var err = (ball_pos.z - Z_CONTACT) / max(ball_vel.z, 0.01)
 	err = asst.assist_err(err)
 	var q = quality_of(err)
+	last_perfect = q == 1.0
 	var ang = swipe_ang if use_swipe_ang else AIM_ANGLES[aim_idx]
 	ang = asst.assist_angle(ang, ball_pos.x)
 	var tapped = not use_swipe_ang
@@ -2222,6 +2225,7 @@ func contact():
 	elif asst.shot_mode == 2: loft = true
 	if force_power > 0: asst.pow_mode = force_power
 	var pw = asst.power_value(swipe_len, swiped_now)
+	last_hard = pw > 1.2
 	if force_charge > 0.0: charge_pw = force_charge
 	if charge_pw > 0.0 and asst.pow_mode == 0:
 		pw = charge_pw
@@ -2490,6 +2494,10 @@ func end_ball(r: int, wicket: bool, note: String):
 # forward-simulate the shot from contact; returns the run count (0-3) when the ball
 # clearly stays in play and uncatchable, else -1 (boundary, catch risk, or lost)
 var wear_told := false
+var n_sixes := 0
+var n_fours := 0
+var last_hard := false
+var last_perfect := false
 var bat_score := 0
 var miss_streak := 0
 var six_run := 0
@@ -3367,8 +3375,8 @@ func step_ball(d: float):
 					sfx("swell", -6.0)
 					st_sixes += 1
 					six_streak += 1
-					if six_streak >= 3 and flow.mode == "match":
-						six_streak = 0
+					n_sixes += 1
+					if (n_sixes >= 2 or last_hard) and flow.mode == "match":
 						window_smash(Vector3(ball_pos.x, ball_pos.y, ball_pos.z))
 					st_best_dist = max(st_best_dist, Vector2(ball_pos.x, ball_pos.z - Z_CONTACT).length())
 					pigeon_flutter()
@@ -3384,6 +3392,9 @@ func step_ball(d: float):
 					sfx("swell", -10.0, 1.1)
 					sfx("cheer", -12.0, 1.15)
 					st_fours += 1
+					n_fours += 1
+					if (n_fours >= 2 or (last_hard and last_perfect)) and flow.mode == "match":
+						window_smash(Vector3(ball_pos.x, ball_pos.y, ball_pos.z))
 					st_best_dist = max(st_best_dist, Vector2(ball_pos.x, ball_pos.z - Z_CONTACT).length())
 					cancel_early_runs()
 					end_ball(4, false, "FOUR")
