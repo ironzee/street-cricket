@@ -2291,8 +2291,12 @@ func quality_of(err: float) -> float:
 func contact():
 	resolved = true
 	var err = (ball_pos.z - Z_CONTACT) / max(ball_vel.z, 0.01)
+	# tap-latency calibration: remove the learned bias in this player's timing
+	var raw_err = err
+	err -= tap_offset
 	err = asst.assist_err(err)
 	var q = quality_of(err)
+	learn_tap_offset(raw_err)
 	last_perfect = q == 1.0
 	var ang = swipe_ang if use_swipe_ang else AIM_ANGLES[aim_idx]
 	ang = asst.assist_angle(ang, ball_pos.x)
@@ -2573,6 +2577,27 @@ func end_ball(r: int, wicket: bool, note: String):
 # forward-simulate the shot from contact; returns the run count (0-3) when the ball
 # clearly stays in play and uncatchable, else -1 (boundary, catch risk, or lost)
 var wear_told := false
+var tap_offset := 0.0
+var tap_bias := 0.0
+var tap_n := 0
+var tap_announced := 0.0
+# auto calibration: if a player's taps are consistently early or late (phone or screen delay),
+# shift the timing window to match, a little at a time, and remember it
+func learn_tap_offset(raw_err: float):
+	if flow.mode != "match" and flow.mode != "practice":
+		return
+	if abs(raw_err) > 0.30:
+		return
+	tap_n += 1
+	tap_bias = lerp(tap_bias, raw_err, 0.15 if tap_n > 4 else 0.4)
+	if tap_n >= 6:
+		var target = clamp(tap_bias, -0.15, 0.15)
+		if abs(target) < 0.02: target = 0.0
+		tap_offset = lerp(tap_offset, target, 0.3)
+		if abs(tap_offset - tap_announced) >= 0.03 and not fast:
+			tap_announced = tap_offset
+			show_timing("TIMING TUNED %s%dms" % ["+" if tap_offset > 0 else "-", int(abs(tap_offset) * 1000)])
+			if meta: meta.cfg.set_value("settings", "tap_offset", tap_offset)
 var n_sixes := 0
 var n_fours := 0
 var last_hard := false

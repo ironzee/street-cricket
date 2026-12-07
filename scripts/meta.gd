@@ -130,6 +130,8 @@ func _process(_d):
 func load_all():
 	if cfg.load(PATH) == OK:
 		sfx_vol = cfg.get_value("settings", "sfx", 1.0)
+		m.tap_offset = cfg.get_value("settings", "tap_offset", 0.0)
+		m.tap_announced = m.tap_offset
 		music_vol = cfg.get_value("settings", "music", 0.5)
 		for k in stats.keys():
 			stats[k] = cfg.get_value("stats", k, stats[k])
