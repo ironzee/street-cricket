@@ -1756,6 +1756,33 @@ func catch_cinematic(f: Node3D):
 	if catcher == f and seq == balls:
 		Chars.play(f, "celebrate", 1.0)
 
+# stylized sparks where the ball clips the edge of the bat
+func edge_sparks(pos: Vector3):
+	var pt = CPUParticles3D.new()
+	pt.emitting = true
+	pt.one_shot = true
+	pt.amount = 14
+	pt.lifetime = 0.35
+	pt.explosiveness = 1.0
+	pt.direction = Vector3(0, 0.5, 1)
+	pt.spread = 70.0
+	pt.initial_velocity_min = 2.0
+	pt.initial_velocity_max = 4.5
+	pt.gravity = Vector3(0, -6.0, 0)
+	var sm = SphereMesh.new()
+	sm.radius = 0.03
+	sm.height = 0.06
+	sm.radial_segments = 4
+	sm.rings = 2
+	var dm = StandardMaterial3D.new()
+	dm.albedo_color = Color(1.0, 0.85, 0.35)
+	dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.material = dm
+	pt.mesh = sm
+	pt.position = pos
+	add_child(pt)
+	get_tree().create_timer(0.8).timeout.connect(func(): if is_instance_valid(pt): pt.queue_free())
+
 func spawn_dust(pos: Vector3, dir: Vector3):
 	var pt = CPUParticles3D.new()
 	pt.emitting = true
@@ -2310,6 +2337,8 @@ func contact():
 		JavaScriptBridge.eval("navigator.vibrate && navigator.vibrate(%d)" % (45 if q == 1.0 else 18))
 	move_marker(err)
 	meta.play_bat(q, pw, loft, edge_flag, shot_kind == "defend")
+	if edge_flag and not fast:
+		edge_sparks(ball_pos)
 	if edge_flag and batter != null:
 		var base_rz = batter.rotation_degrees.z
 		var tw = create_tween()
