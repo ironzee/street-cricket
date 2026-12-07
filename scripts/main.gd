@@ -2272,6 +2272,13 @@ func contact():
 		JavaScriptBridge.eval("navigator.vibrate && navigator.vibrate(%d)" % (45 if q == 1.0 else 18))
 	move_marker(err)
 	meta.play_bat(q, pw, loft, edge_flag, shot_kind == "defend")
+	if edge_flag and batter != null:
+		var base_rz = batter.rotation_degrees.z
+		var tw = create_tween()
+		tw.tween_property(batter, "rotation_degrees:z", base_rz + 9.0, 0.06)
+		tw.tween_property(batter, "rotation_degrees:z", base_rz - 6.0, 0.08)
+		tw.tween_property(batter, "rotation_degrees:z", base_rz + 3.0, 0.08)
+		tw.tween_property(batter, "rotation_degrees:z", base_rz, 0.1)
 	print("  contact err=%dms q=%.2f aim=%.2f loft=%s shot=%s %s h=%.2f" % [int(err * 1000), q, ang, str(loft), res.name, res.type, ball_pos.y])
 
 var rec_path: Array = []
