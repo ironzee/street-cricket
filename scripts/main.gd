@@ -262,6 +262,7 @@ const SFX = {
 	"loft_whoosh": preload("res://sounds/loft_whoosh.wav"),
 	"leave_whoosh": preload("res://sounds/leave_whoosh.wav"),
 	"rope": preload("res://sounds/rope.wav"),
+	"glass": preload("res://sounds/glass.wav"),
 	"stumps_rattle": preload("res://sounds/stumps_rattle.wav"),
 	"swell": preload("res://sounds/swell.wav"),
 	"ambient": preload("res://sounds/ambient.wav"),
@@ -321,6 +322,8 @@ func _ready():
 		elif a.begins_with("--stick-move="): stick_move = a.get_slice("=", 1)
 		elif a.begins_with("--aim="): force_aim = a.get_slice("=", 1).to_int()
 		elif a == "--throw-test": throw_test = true
+		elif a == "--smash-test": six_streak = 2
+		elif a == "--smash-direct": smash_direct = true
 		elif a.begins_with("--charge="): force_charge = a.get_slice("=", 1).to_float()
 		elif a.begins_with("--charge-vis="): charge_show = a.get_slice("=", 1).to_float()
 		elif a.begins_with("--power="): force_power = a.get_slice("=", 1).to_int()
@@ -2241,6 +2244,8 @@ func contact():
 	show_timing(shot_name + "  " + label_txt)
 	if shot_contact_dir != "":
 		contact_shots()
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("navigator.vibrate && navigator.vibrate(%d)" % (45 if q == 1.0 else 18))
 	move_marker(err)
 	meta.play_bat(q, pw, loft, edge_flag, shot_kind == "defend")
 	print("  contact err=%dms q=%.2f aim=%.2f loft=%s shot=%s %s h=%.2f" % [int(err * 1000), q, ang, str(loft), res.name, res.type, ball_pos.y])
@@ -2302,6 +2307,8 @@ func tick_replay(delta: float):
 		tw.tween_callback(mi.queue_free)
 
 func end_ball(r: int, wicket: bool, note: String):
+	if note != "SIX" and (r != 0 or not note.begins_with("wide")):
+		six_streak = 0
 	ball_live = false
 	trail_on = false
 	if (r == 6 or wicket) and contacted and flow.mode == "match" and not fast:
@@ -2764,6 +2771,9 @@ func _process(delta):
 		_check_rotate()
 	tick_bowler_mark(delta)
 	tick_shot_arrow()
+	if smash_direct and elapsed > 3.0 and not throw_done:
+		throw_done = true
+		window_smash(Vector3(3.0, 4.5, -15.0))
 	if throw_test and elapsed > 4.0 and not throw_done:
 		throw_done = true
 		throw_visual(fielders[3])
@@ -3196,6 +3206,8 @@ func step_ball(d: float):
 						catch_rolls[fid] = rng.randf() < ex.catch_prob((0.62 if ball_pos.y > 1.7 else 0.85), ball_vel.length())
 						if not catch_rolls[fid]:
 							ex.on_drop()
+							if not fast:
+								show_callout("DROPPED!", COL.gold)
 					if catch_rolls[fid]:
 						freeze_t = 0.06
 						shake_t = 0.3
@@ -3225,6 +3237,10 @@ func step_ball(d: float):
 					sfx("cheer", -6.0)
 					sfx("swell", -6.0)
 					st_sixes += 1
+					six_streak += 1
+					if six_streak >= 3 and flow.mode == "match":
+						six_streak = 0
+						window_smash(Vector3(ball_pos.x, ball_pos.y, ball_pos.z))
 					st_best_dist = max(st_best_dist, Vector2(ball_pos.x, ball_pos.z - Z_CONTACT).length())
 					pigeon_flutter()
 					spawn_confetti(Vector3(ball_pos.x, 4, ball_pos.z), 24)
@@ -3529,6 +3545,53 @@ func pad_move_mode() -> bool:
 	return state == BETWEEN or state == BOWL_RUNUP or state == BOWL_ARM
 
 var pred_h := 0.8
+var six_streak := 0
+var smash_test = false
+var smash_direct = false
+
+# third six in a row: the ball goes through a window in the next building, slow-mo and glass
+func window_smash(p: Vector3):
+	print("[smash] window at ", p)
+	var dir = Vector3(p.x, 0, p.z - 0.0)
+	if dir.length() < 0.1:
+		dir = Vector3(0, 0, -1)
+	dir = dir.normalized()
+	var center = p + dir * 5.0
+	center.y = clamp(p.y, 3.5, 6.5)
+	var wall = Node3D.new()
+	wall.position = center
+	add_child(wall)
+	wall.look_at(Vector3(0, center.y, 0))   # faces the roof
+	var body = add_box(wall, Vector3(7.5, 7.0, 0.6), Vector3(0, 0, 0.3), Color(0.55, 0.38, 0.30))
+	for wx in [-1.7, 1.7]:
+		add_box(wall, Vector3(2.2, 2.6, 0.12), Vector3(wx, 0.6, -0.02), Color(0.10, 0.12, 0.2))
+	var pane = add_box(wall, Vector3(2.0, 2.4, 0.06), Vector3(-1.7, 0.6, -0.1), Color(0.55, 0.85, 1.0), true)
+	wall.scale = Vector3(0.1, 0.1, 0.1)
+	create_tween().tween_property(wall, "scale", Vector3.ONE, 0.2)
+	var hit_at = 0.28 if not fast else 0.01
+	await get_tree().create_timer(hit_at).timeout
+	pane.visible = false
+	sfx("glass", 0.0)
+	show_callout("WINDOW SMASHED!", COL.gold)
+	var origin = pane.global_position
+	var out = -wall.global_transform.basis.z   # toward the roof
+	for i in range(48):
+		var sh = add_box(self, Vector3(0.3, 0.3, 0.03), origin + Vector3(rng.randf_range(-0.8, 0.8), rng.randf_range(-1.0, 1.0), 0), Color(0.7, 0.92, 1.0), true)
+		sh.rotation = Vector3(rng.randf() * 3, rng.randf() * 3, rng.randf() * 3)
+		var v = out * rng.randf_range(0.5, 3.0) + Vector3(rng.randf_range(-2, 2), rng.randf_range(0.5, 3.5), rng.randf_range(-2, 2))
+		var t0 = sh.position
+		var tw = create_tween()
+		tw.tween_method(func(t: float):
+			sh.position = t0 + v * t + Vector3(0, -9.0 * t * t * 0.5, 0)
+			sh.rotation.x += 0.2, 0.0, 1.6, 1.6)
+		tw.tween_callback(sh.queue_free)
+	if not fast:
+		Engine.time_scale = 0.3
+		await get_tree().create_timer(0.9, true, false, true).timeout
+		Engine.time_scale = 1.0
+	await get_tree().create_timer(1.5).timeout
+	if is_instance_valid(wall):
+		wall.queue_free()
 var throw_test = false
 var throw_done = false
 func preview_shot_name() -> String:
