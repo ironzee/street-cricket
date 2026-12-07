@@ -2483,6 +2483,15 @@ func end_ball(r: int, wicket: bool, note: String):
 		wicket = true
 		r -= 1
 		show_callout("RUN OUT!", COL.red)
+		# the batter throws himself at the crease (model only, returns afterwards)
+		if batter != null and batter.has_meta("model") and not fast:
+			var dm = batter.get_meta("model")
+			var td = create_tween()
+			td.tween_property(dm, "rotation_degrees:x", 70.0, 0.12).as_relative()
+			td.parallel().tween_property(dm, "position:y", -0.45, 0.12).as_relative()
+			td.tween_interval(0.5)
+			td.tween_property(dm, "rotation_degrees:x", -70.0, 0.2).as_relative()
+			td.parallel().tween_property(dm, "position:y", 0.45, 0.2).as_relative()
 		break_stumps(-8.6, Vector3(0, 0, -1))
 		cam_rig.stump_cut(Vector3(0, 0, -8.6), Vector3(0, 0, -1))
 	if hit_wkt_pending and not wicket and not run_out and not cur_wide:
