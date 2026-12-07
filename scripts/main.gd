@@ -1695,6 +1695,12 @@ func _on_rematch():
 	flow.hide_hud()
 	flow.open_setup()
 
+# switching tabs or apps pauses the match so a ball is never lost in the background
+func _notification(what):
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		if state != PAUSED and pause_panel != null:
+			_on_pause()
+
 func _on_pause():
 	if state == TITLE or state == RESULT or state == FLOWMENU:
 		return
