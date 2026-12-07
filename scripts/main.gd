@@ -613,6 +613,14 @@ func build_world():
 		fielders.append(f)
 	if keeper.has_meta("chars"):
 		Chars.set_role(keeper, "keeper")
+	# slip cordon: two crouched slips beside the keeper (look only, they do not field)
+	for sp in [Vector3(-5.2, 0, Z_KEEPER - 2.2), Vector3(-6.6, 0, Z_KEEPER - 2.6)]:
+		var sl_f = build_kid(COL.blue, false)
+		sl_f.position = sp
+		sl_f.rotation_degrees.y = 180
+		sl_f.scale = Vector3(1.0, 0.82, 1.0)
+		sl_f.rotation_degrees.x = 20.0
+		add_child(sl_f)
 	for f in fielders:
 		fielder_home.append(f.position)
 	ball = add_sphere(self, 0.16, Vector3(0, 1.5, -8), COL.ball)
