@@ -2373,6 +2373,15 @@ func end_ball(r: int, wicket: bool, note: String):
 		show_timing("FREE HIT: NOT OUT")
 	runs += r + extra
 	over_runs += r + extra
+	if legal and flow.mode == "match":
+		if r == 0 and extra == 0 and not wicket:
+			dot_streak += 1
+			if dot_streak == 4:
+				show_callout("4 DOTS: PRESSURE!", COL.gold)
+		else:
+			if dot_streak >= 4 and r >= 4:
+				show_callout("PRESSURE RELEASED!", COL.gold)
+			dot_streak = 0
 	if legal:
 		balls += 1
 		if balls % 6 == 0 and flow.mode == "match" and not flow.super_over:
@@ -2438,6 +2447,7 @@ func end_ball(r: int, wicket: bool, note: String):
 
 # forward-simulate the shot from contact; returns the run count (0-3) when the ball
 # clearly stays in play and uncatchable, else -1 (boundary, catch risk, or lost)
+var dot_streak := 0
 func predict_shot_runs() -> int:
 	var p = ball_pos
 	var v = ball_vel
