@@ -320,6 +320,7 @@ func _ready():
 		elif a.begins_with("--stick-test="): stick_test = a.get_slice("=", 1)
 		elif a.begins_with("--stick-move="): stick_move = a.get_slice("=", 1)
 		elif a.begins_with("--aim="): force_aim = a.get_slice("=", 1).to_int()
+		elif a == "--throw-test": throw_test = true
 		elif a.begins_with("--charge="): force_charge = a.get_slice("=", 1).to_float()
 		elif a.begins_with("--charge-vis="): charge_show = a.get_slice("=", 1).to_float()
 		elif a.begins_with("--power="): force_power = a.get_slice("=", 1).to_int()
@@ -2469,6 +2470,37 @@ func hold_ball_with(f):
 		held_hb = hb
 		ball.visible = false
 
+# fielder returns the ball to the keeper: throw animation, ball arc with a trail, keeper takes it
+func throw_visual(f: Node3D):
+	if fast or keeper == null or f == keeper:
+		return
+	var from = Vector3(f.position.x, 1.3, f.position.z)
+	var to = Vector3(keeper.position.x, 1.1, keeper.position.z)
+	var dist = Vector2(from.x - to.x, from.z - to.z).length()
+	if dist < 3.0:
+		return
+	print("[throw] dist=%.1f" % dist)
+	f.rotation.y = atan2(to.x - from.x, to.z - from.z)
+	Chars.play(f, "throw", 1.0)
+	var hb = held_hb
+	await get_tree().create_timer(0.28).timeout
+	if hb:
+		hb.visible = false
+	var tb = add_sphere(self, 0.22, from, Color(0.95, 0.25, 0.15), true)
+	var dur = clamp(dist / 22.0, 0.35, 0.9)
+	var peak = clamp(dist * 0.12, 0.8, 3.0)
+	var tw = create_tween()
+	tw.tween_method(func(t: float):
+		var p = from.lerp(to, t)
+		p.y += sin(t * PI) * peak
+		tb.position = p
+		if int(t * 40.0) % 3 == 0:
+			spawn_ghost(p), 0.0, 1.0, dur)
+	tw.tween_callback(func():
+		tb.queue_free()
+		sfx("tap", -10.0)
+		hold_ball_with(keeper))
+
 func hold_ball_nearest():
 	var best = null
 	var bd = 1e18
@@ -2721,6 +2753,9 @@ func _process(delta):
 	tick_replay(delta)
 	tick_bowler_mark(delta)
 	tick_shot_arrow()
+	if throw_test and elapsed > 4.0 and not throw_done:
+		throw_done = true
+		throw_visual(fielders[3])
 	if stick_move != "" and pad_move_mode() and batter != null and flow.mode != "":
 		var mvv = stick_move.split(",")
 		stick_aim(Vector2(mvv[0].to_float(), mvv[1].to_float()))
@@ -3161,6 +3196,7 @@ func step_ball(d: float):
 					var dist = Vector2(ball_pos.x, ball_pos.z - Z_CONTACT).length()
 					var rr = decided_runs if decided_runs >= 0 else clamp(int(dist / 6.0), 0, 3)
 					hold_ball_with(f)
+					throw_visual(f)
 					end_ball(rr, false, "fielded")
 					return
 			# boundary
@@ -3460,6 +3496,8 @@ func pad_move_mode() -> bool:
 	return state == BETWEEN or state == BOWL_RUNUP or state == BOWL_ARM
 
 var pred_h := 0.8
+var throw_test = false
+var throw_done = false
 func preview_shot_name() -> String:
 	var a = swipe_ang
 	if meta != null and meta.lefty: a = -a
