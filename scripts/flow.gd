@@ -39,6 +39,9 @@ var ai_first_runs = 0
 var ai_first_wkts = 0
 var ai_first_balls = 0
 var prac_best = 0
+var sub = ""            # "", "survival", "sixes" or "target" (small modes, run through practice)
+var sub_score = 0
+var tgt_side = 1
 var prac_shots = 0
 const PRACTICE_BALLS = 5
 
@@ -199,12 +202,14 @@ func open_setup():
 
 func _on_practice():
 	mode = "practice"
+	sub = ""
 	panel_setup.visible = false
 	m.sfx("tap", -10.0)
 	begin_practice()
 
 func _on_play_match():
 	mode = "match"
+	sub = ""
 	m.sfx("tap", -10.0)
 	panel_setup.visible = false
 	open_toss()
@@ -419,12 +424,41 @@ func update_target_hud():
 func innings_done() -> bool:
 	# called from main.next_ball to decide whether the user's innings is over
 	if mode == "practice":
+		if sub != "":
+			return m.balls >= m.TOTAL_BALLS or m.wickets >= m.TOTAL_WICKETS
 		return m.balls >= PRACTICE_BALLS
 	if chasing and m.runs >= chase_target:
 		return true
 	return m.balls >= m.TOTAL_BALLS or m.wickets >= m.TOTAL_WICKETS
 
 # ---------- practice tutorial ----------
+func begin_sub(kind: String):
+	mode = "practice"
+	sub = kind
+	sub_score = 0
+	tgt_side = 1
+	begin_practice()
+	m.TOTAL_BALLS = 60 if kind == "survival" else 12
+	m.TOTAL_WICKETS = 1 if kind == "survival" else 99
+	m.show_callout(sub_title(), m.COL.gold)
+
+func sub_title() -> String:
+	return {"survival": "SURVIVAL", "sixes": "SIX HITTER", "target": "TARGET PRACTICE"}.get(sub, "PRACTICE")
+
+func sub_tip() -> String:
+	match sub:
+		"survival": return "Last as long as you can. One wicket ends it."
+		"sixes": return "2 overs. Clear the roof as many times as you can."
+		"target": return "Boundary to the %s side scores." % ("OFF" if tgt_side < 0 else "LEG")
+	return ""
+
+func sub_stats() -> String:
+	match sub:
+		"survival": return "BALLS %d\nBEST  %d" % [m.balls, m.sub_best]
+		"sixes": return "SIXES %d\nBALL %d/12" % [sub_score, m.balls]
+		"target": return "HITS %d\nBALL %d/12" % [sub_score, m.balls]
+	return ""
+
 func begin_practice():
 	super_over = false
 	chasing = false
@@ -442,8 +476,10 @@ func tip_for_ball(b: int) -> String:
 	return "STEP 3 OF 3: swipe long to loft it for a SIX"
 
 func on_ball_start(b: int):
+	if mode == "practice" and sub == "target":
+		tgt_side = 1 if m.rng.randf() < 0.5 else -1
 	if mode == "practice":
-		tip_lbl.text = tip_for_ball(b)
+		tip_lbl.text = tip_for_ball(b) if sub == "" else sub_tip()
 		tip_lbl.visible = true
 		_update_prac()
 	else:
@@ -454,6 +490,10 @@ func on_ball_end(r: int, wicket: bool):
 		return
 	prac_shots += 1
 	prac_best = max(prac_best, r)
+	if sub == "sixes" and r == 6:
+		sub_score += 1
+	if sub == "target" and r >= 4 and sign(m.last_shot_x) == tgt_side:
+		sub_score += 1
 	_update_prac()
 
 func _update_prac():

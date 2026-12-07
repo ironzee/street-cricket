@@ -753,6 +753,7 @@ var lefty := false
 var lefty_btn: Btn
 var banner: Brush
 var banner_tw: Tween
+var tut_title
 var tut_group: Control
 var tut_step: Pill
 var tut_stats: Label
@@ -1124,6 +1125,7 @@ func build_tutorial():
 	hud_c.add_child(tut_group)
 	var br = mk_brush(tut_group, "PRACTICE TUTORIAL", Vector2(227, 12), Vector2(400, 58), 28, TEAL_D)
 	br.ray = ORANGE
+	tut_title = br
 	tut_step = mk_pill(tut_group, "STEP 1 OF 3", Vector2(704, 14), Vector2(134, 32), TEAL, 15)
 	var box = Panel2.new()
 	box.bg = TEAL_D
@@ -1297,6 +1299,13 @@ func build_title():
 	prac.pressed.connect(func():
 		goto("")
 		m.flow._on_practice())
+	var mode_defs = [["TARGET PRACTICE", "target", 322], ["SIX HITTER", "sixes", 358], ["SURVIVAL", "survival", 394]]
+	for md in mode_defs:
+		var kind = md[1]
+		var mb = mk_btn(st, md[0], "teal", "", Vector2(690, md[2]), Vector2(150, 30), 12)
+		mb.pressed.connect(func():
+			goto("")
+			m.flow.begin_sub(kind))
 	art_btn = mk_btn(st, "BACKDROP: ART" if use_art else "BACKDROP: 3D", "teal_d", "", Vector2(690, 430), Vector2(150, 30), 12)
 	art_btn.pressed.connect(func(): set_art(not use_art))
 	var tg = RoundBtn.new()
@@ -1307,7 +1316,7 @@ func build_title():
 	tb.pressed.connect(func(): m.meta.tour.open())
 	var rb = mk_btn(st, "RECORDS", "purple", "", Vector2(14, 366), Vector2(150, 34), 13)
 	rb.pressed.connect(func(): m.meta.tour.open_records())
-	var v = lab(st, "v1.1 build integration-106", 13, Color(1, 1, 1, 0.6))
+	var v = lab(st, "v1.1 build integration-107", 13, Color(1, 1, 1, 0.6))
 	v.position = Vector2(14, 446)
 	s.gui_input.connect(func(e):
 		if ((e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed)) and U.tap_ok("title_tap", 400):
@@ -1780,6 +1789,14 @@ func _process(delta):
 		tut_bubble.text = bub
 		tut_bubble.queue_redraw()
 		tut_stats.text = "SHOTS %d/%d\nBEST  %s" % [fl.prac_shots, fl.PRACTICE_BALLS, "-" if fl.prac_best == 0 else str(fl.prac_best)]
+		tut_title.text = fl.sub_title() if fl.sub != "" else "PRACTICE TUTORIAL"
+		tut_title.queue_redraw()
+		if fl.sub != "":
+			tut_step.text = "BALL %d" % (m.balls + 1)
+			tut_step.queue_redraw()
+			tut_bubble.text = fl.sub_tip()
+			tut_bubble.queue_redraw()
+			tut_stats.text = fl.sub_stats()
 	tut_group.visible = prac and show_hud
 	score_pill.visible = not prac
 	pause_btn.visible = not prac

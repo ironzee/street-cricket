@@ -37,6 +37,8 @@ const PARAPET_H = 1.0
 const GRAV = 18.0
 const HIT_WINDOW = 0.40
 var TOTAL_BALLS = 12
+var sub_best = 0
+var last_shot_x = 0.0
 var TOTAL_WICKETS = 3
 
 enum {TITLE, BOWL_RUNUP, BOWL_ARM, FLIGHT, HITBALL, BETWEEN, CHASE, RESULT, PAUSED, FLOWMENU, BOWLING}
@@ -59,6 +61,7 @@ var super_test = false
 var contacted = false
 var bowl_first_test = false
 var practice_test = false
+var sub_arg = ""
 var ui_test = ""
 var state = TITLE
 var prev_state = TITLE
@@ -288,6 +291,7 @@ func _ready():
 		elif a == "--fast": fast = true
 		elif a == "--bowl-first": bowl_first_test = true
 		elif a == "--practice": practice_test = true
+		elif a.begins_with("--sub="): sub_arg = a.get_slice("=", 1)
 		elif a == "--super-test": super_test = true
 		elif a.begins_with("--level="): level_arg = a.get_slice("=", 1)
 		elif a.begins_with("--force-extra="): force_extra = a.get_slice("=", 1)
@@ -1670,7 +1674,10 @@ func start_match():
 	title_panel.visible = false
 	if practice_test:
 		flow.mode = "practice"
-		flow.begin_practice()
+		if sub_arg != "":
+			flow.begin_sub(sub_arg)
+		else:
+			flow.begin_practice()
 		return
 	flow.force_defaults(not bowl_first_test)
 	if super_test:
@@ -2053,8 +2060,21 @@ func finish_practice():
 	state = RESULT
 	meta.on_practice()
 	result_title.text = "PRACTICE DONE"
+	if flow.sub == "survival":
+		sub_best = max(sub_best, balls)
+		result_title.text = "SURVIVAL"
+	elif flow.sub == "sixes":
+		result_title.text = "SIX HITTER"
+	elif flow.sub == "target":
+		result_title.text = "TARGET PRACTICE"
 	result_title.add_theme_color_override("font_color", COL.gold)
 	result_lines.text = "%d runs off %d shots\nBest shot: %s" % [runs, flow.PRACTICE_BALLS, "-" if flow.prac_best == 0 else str(flow.prac_best)]
+	if flow.sub == "survival":
+		result_lines.text = "You lasted %d balls\n%d runs  (best %d balls)" % [balls, runs, sub_best]
+	elif flow.sub == "sixes":
+		result_lines.text = "%d sixes in 2 overs\n%d runs" % [flow.sub_score, runs]
+	elif flow.sub == "target":
+		result_lines.text = "%d boundaries into the zone\nout of %d balls" % [flow.sub_score, balls]
 	result_stats.text = "SIXES %d   FOURS %d   PERFECT %d\n" % [st_sixes, st_fours, st_perfect] + ex.scorecard_text()
 	result_panel.visible = true
 	_pop_result(false)
@@ -2375,6 +2395,7 @@ func contact():
 		ball_vel = ball_vel.rotated(Vector3.UP, clamp(off_x, -0.3, 0.3) * 0.25)
 	if lefty:
 		ball_vel.x = -ball_vel.x
+	last_shot_x = ball_vel.x
 	edge_flag = res.type == "edge"
 	shot_name = res.name
 	if pw < 0.85: shot_name = "SOFT " + res.name
