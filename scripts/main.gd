@@ -1664,6 +1664,7 @@ func begin_innings():
 	runs = 0
 	wickets = 0
 	balls = 0
+	wear_told = false
 	target = 0
 	result_printed = false
 	st_perfect = 0
@@ -2109,6 +2110,12 @@ func deliver():
 		var age = clamp(float(balls / 6) / 6.0, 0.0, 1.0)
 		dd.swing *= 1.0 - 0.6 * age
 		dd.turn *= 1.0 + 0.25 * age
+		# pitch wear: cracks open, more turn and a lower, variable bounce late in the innings
+		dd.turn *= 1.0 + 0.3 * age
+		dd.h_c *= 1.0 - 0.06 * age
+		if balls == 24 and not wear_told:
+			wear_told = true
+			show_callout("PITCH IS WEARING", COL.gold)
 	# fatigue: pace drops a little each over after the second
 	if flow.mode == "match":
 		dd.kmh *= 1.0 - 0.02 * clamp(float(balls / 6) - 1.0, 0.0, 4.0)
@@ -2470,6 +2477,7 @@ func end_ball(r: int, wicket: bool, note: String):
 
 # forward-simulate the shot from contact; returns the run count (0-3) when the ball
 # clearly stays in play and uncatchable, else -1 (boundary, catch risk, or lost)
+var wear_told := false
 var dot_streak := 0
 var last_ball_runs := 0
 var last_len := ""
