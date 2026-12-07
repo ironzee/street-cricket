@@ -193,6 +193,9 @@ var swipe_ang = 0.0
 var swipe_len = 0.0
 var swiped_now = false
 var force_power = 0
+var charge_pw = 0.0     # hold-to-charge bat button: 0 = plain tap, else 0.8..1.4
+var charge_show = 0.0
+var force_charge = 0.0
 var use_swipe_ang = false
 var swipe_line: Line2D
 var swipe_test = ""
@@ -317,6 +320,8 @@ func _ready():
 		elif a.begins_with("--stick-test="): stick_test = a.get_slice("=", 1)
 		elif a.begins_with("--stick-move="): stick_move = a.get_slice("=", 1)
 		elif a.begins_with("--aim="): force_aim = a.get_slice("=", 1).to_int()
+		elif a.begins_with("--charge="): force_charge = a.get_slice("=", 1).to_float()
+		elif a.begins_with("--charge-vis="): charge_show = a.get_slice("=", 1).to_float()
 		elif a.begins_with("--power="): force_power = a.get_slice("=", 1).to_int()
 		elif a.begins_with("--loft="): force_loft = a.get_slice("=", 1).to_int()
 	if OS.has_feature("web"):
@@ -2165,6 +2170,10 @@ func contact():
 	elif asst.shot_mode == 2: loft = true
 	if force_power > 0: asst.pow_mode = force_power
 	var pw = asst.power_value(swipe_len, swiped_now)
+	if force_charge > 0.0: charge_pw = force_charge
+	if charge_pw > 0.0 and asst.pow_mode == 0:
+		pw = charge_pw
+	charge_pw = 0.0
 	swiped_now = false
 	var lefty = meta != null and meta.lefty
 	var m_pos = ball_pos

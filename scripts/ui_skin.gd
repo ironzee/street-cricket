@@ -530,9 +530,17 @@ class BatBtn extends Control:
 	var down = false
 	var _last = -9999
 	var _t = 0.0
+	var hold_t = 0.0
 	func _init():
 		mouse_filter = Control.MOUSE_FILTER_STOP
+	func charge_of(t: float) -> float:
+		return clamp((t - 0.15) / 1.0, 0.0, 1.0)
 	func _process(d):
+		if down:
+			hold_t += d
+			if main_node != null:
+				main_node.charge_show = charge_of(hold_t)
+			queue_redraw()
 		if glow:
 			_t += d
 			queue_redraw()
@@ -553,6 +561,12 @@ class BatBtn extends Control:
 			return
 		down = press
 		if press:
+			hold_t = 0.0
+		else:
+			if main_node != null:
+				var cc = charge_of(hold_t)
+				main_node.charge_pw = (0.8 + 0.6 * cc) if cc > 0.0 else 0.0
+				main_node.charge_show = 0.0
 			_fire()
 		queue_redraw()
 		accept_event()
@@ -568,6 +582,13 @@ class BatBtn extends Control:
 		draw_arc(c, R - 2, 0, TAU, 40, Color(0.93, 0.98, 0.95), 5.0, true)
 		draw_circle(c + Vector2(0, -R * 0.35), R * 0.5, Color(1, 1, 1, 0.12))
 		Icons.draw(self, "bat", c + Vector2(R * 0.02, R * 0.02), R * 0.62, Color.WHITE)
+		var cs = main_node.charge_show if main_node != null else 0.0
+		if cs > 0.0:
+			var col = Color(0.3, 0.9, 0.4).lerp(Color(1.0, 0.25, 0.15), cs)
+			draw_arc(c, R + 7, -PI * 0.5, TAU * 0.0 - PI * 0.5 + TAU, 48, Color(0, 0, 0, 0.4), 7.0, true)
+			draw_arc(c, R + 7, -PI * 0.5, -PI * 0.5 + TAU * cs, 48, col, 7.0, true)
+			var f = ThemeDB.fallback_font
+			draw_string(f, Vector2(-30, -8), "POWER %d" % int(80 + 60 * cs), HORIZONTAL_ALIGNMENT_CENTER, size.x + 60, 14, col)
 
 # gradient timing bar with marker
 class TimingBar extends Deco:
@@ -1286,7 +1307,7 @@ func build_title():
 	tb.pressed.connect(func(): m.meta.tour.open())
 	var rb = mk_btn(st, "RECORDS", "purple", "", Vector2(14, 366), Vector2(150, 34), 13)
 	rb.pressed.connect(func(): m.meta.tour.open_records())
-	var v = lab(st, "v1.1 build integration-62", 13, Color(1, 1, 1, 0.6))
+	var v = lab(st, "v1.1 build integration-63", 13, Color(1, 1, 1, 0.6))
 	v.position = Vector2(14, 446)
 	s.gui_input.connect(func(e):
 		if ((e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed)) and U.tap_ok("title_tap", 400):
