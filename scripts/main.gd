@@ -2100,6 +2100,11 @@ func deliver():
 		var sl = ph.make_delivery("slower")
 		sl.x_t = dd.x_t
 		dd = sl
+	# ball age: swing fades as the ball gets old, spin grips more
+	if flow.mode == "match":
+		var age = clamp(float(balls / 6) / 6.0, 0.0, 1.0)
+		dd.swing *= 1.0 - 0.6 * age
+		dd.turn *= 1.0 + 0.25 * age
 	# fatigue: pace drops a little each over after the second
 	if flow.mode == "match":
 		dd.kmh *= 1.0 - 0.02 * clamp(float(balls / 6) - 1.0, 0.0, 4.0)
