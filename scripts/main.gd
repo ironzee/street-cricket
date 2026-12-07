@@ -1869,6 +1869,31 @@ func _celebrate(who: Array):
 		if k and is_instance_valid(k) and k != catcher:
 			Chars.play(k, "celebrate", 1.0, randf() * 0.3)
 
+# a short red pulse around the screen edges on a wicket, for players who play without sound
+func wicket_flash():
+	if fast: return
+	var cl = CanvasLayer.new()
+	cl.layer = 5
+	add_child(cl)
+	var edge_w = 46.0
+	var cols: Array = []
+	for i in range(4):
+		var r = ColorRect.new()
+		r.color = Color(0.85, 0.12, 0.10, 0.0)
+		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cl.add_child(r)
+		cols.append(r)
+	var sz = get_viewport().get_visible_rect().size
+	cols[0].position = Vector2(0, 0); cols[0].size = Vector2(sz.x, edge_w)
+	cols[1].position = Vector2(0, sz.y - edge_w); cols[1].size = Vector2(sz.x, edge_w)
+	cols[2].position = Vector2(0, 0); cols[2].size = Vector2(edge_w, sz.y)
+	cols[3].position = Vector2(sz.x - edge_w, 0); cols[3].size = Vector2(edge_w, sz.y)
+	var tw = create_tween().set_parallel(true)
+	for r in cols:
+		tw.tween_property(r, "color:a", 0.35, 0.08)
+		tw.chain().tween_property(r, "color:a", 0.0, 0.45)
+	get_tree().create_timer(0.8).timeout.connect(func(): if is_instance_valid(cl): cl.queue_free())
+
 func show_callout(text: String, c: Color):
 	umpire_signal(text)
 	if text.begins_with("SIX") or text.begins_with("FOUR"):
@@ -1880,6 +1905,7 @@ func show_callout(text: String, c: Color):
 		_celebrate([bowler, keeper] + fielders)
 		_deject(batter)
 		spawn_reaction(["OHH!", "GONE!", "OUT!"][randi() % 3])
+		wicket_flash()
 	if ui != null:
 		ui.show_banner(text, c)
 		return
