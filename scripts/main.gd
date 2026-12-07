@@ -3323,6 +3323,10 @@ func step_ball(d: float):
 							ex.on_drop()
 							if not fast:
 								show_callout("DROPPED!", COL.gold)
+								# the fielder puts his hands on his head, then resets
+								Chars.play(f, "dejected", 0.85)
+								var dropper = f
+								get_tree().create_timer(1.6).timeout.connect(func(): if is_instance_valid(dropper): Chars.play(dropper, "keeper_ready", 0.6))
 					if catch_rolls[fid]:
 						freeze_t = 0.06
 						shake_t = 0.3
