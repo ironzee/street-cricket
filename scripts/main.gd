@@ -2089,6 +2089,14 @@ func deliver():
 		dd = ph.make_delivery("fast", "good", "off")
 	else:
 		dd = ph.roll_delivery(balls / 6, max(1, TOTAL_BALLS / 6), ex.diff_i)
+	# bowler sets up the batter: change of pace on the last ball of an over
+	if flow.mode == "match" and balls % 6 == 5 and dd.type in ["fast", "seam", "swing_in", "swing_out"] and rng.randf() < 0.3 and not free_hit:
+		var sl = ph.make_delivery("slower")
+		sl.x_t = dd.x_t
+		dd = sl
+	# fatigue: pace drops a little each over after the second
+	if flow.mode == "match":
+		dd.kmh *= 1.0 - 0.02 * clamp(float(balls / 6) - 1.0, 0.0, 4.0)
 	# white-ball rule: at most 2 bouncers an over (a third is bowled as a normal fast ball)
 	if flow.mode == "match":
 		if balls / 6 != bounce_over:
