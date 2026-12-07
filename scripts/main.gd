@@ -2245,6 +2245,8 @@ func contact():
 			decided_runs = pred
 			start_early_runs(pred)
 			print("  [early-run] %d run(s) decided at contact t=%.2f" % [pred, elapsed])
+			if pred >= 2 and flow.mode == "match":
+				show_callout("RISKY RUN! x%d" % pred, COL.gold)
 	var label_txt: String
 	if q == 1.0:
 		label_txt = "PERFECT!  %dms" % int(err * 1000)
