@@ -289,6 +289,15 @@ func resolve_shot(ctx: Dictionary) -> Dictionary:
 	var f_h = _fit(h, spec.h[0], spec.h[1], 0.7)
 	var f_x = _fit(bx - 0.0, spec.x[0], spec.x[1], 0.9)
 	var fit = f_h * f_x
+	# footwork from the pad: front foot suits full balls, back foot suits short ones
+	var foot_i: int = ctx.get("foot", 0)
+	if foot_i != 0 and name != "DEFENCE":
+		var shortish = d.length in ["short", "bouncer"]
+		var fullish = d.length in ["full", "yorker"]
+		if (foot_i > 0 and fullish) or (foot_i < 0 and shortish):
+			fit = min(1.0, fit * 1.2 + 0.05)
+		elif (foot_i > 0 and shortish) or (foot_i < 0 and fullish):
+			fit *= 0.85
 	if spec.air and d.length == "yorker":
 		fit *= 0.45
 	if name == "SWEEP" and abs(d.turn) < 0.5:
@@ -296,7 +305,7 @@ func resolve_shot(ctx: Dictionary) -> Dictionary:
 	if name == "HOOK" or name == "PULL":
 		fit *= clamp(1.15 - (d.kmh - 120.0) / 120.0, 0.55, 1.0) if d.length != "bouncer" else 1.0
 	# bat reach: wide balls and balls over the head are hard to reach
-	var reach_x = abs(bx - BAT_X)
+	var reach_x = abs(bx - (BAT_X + float(ctx.get("bat_dx", 0.0))))
 	var reach = 1.0 - clamp((reach_x - 0.85) / 0.9, 0.0, 1.0)
 	if h > 2.0:
 		reach *= 0.6

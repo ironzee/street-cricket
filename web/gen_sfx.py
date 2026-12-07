@@ -88,3 +88,47 @@ save('bat_tick', wood(0.14,M6,click=0.9,click_lp=0.250,body=0.35,body_hz=140,bod
 # defensive block: soft low wooden knock
 M7=[(190,0.7,0.025),(380,0.4,0.016)]
 save('defend_thud', wood(0.2,M7,click=0.3,click_lp=0.100,body=0.9,body_hz=100,body_dec=0.035,leather=0.15), 0.7)
+
+# ---- CALM MENU MUSIC: lo-fi electric piano, soft pad and sub bass, slow chords. No noise. ----
+def midi(n): return 440.0*2**((n-69)/12.0)
+def epiano(f,dur,vel=1.0,rel=0.25):
+    n=int(SR*(dur+rel)); tt=np.arange(n)/SR
+    e=np.minimum(tt/0.006,1)*np.exp(-tt/0.9)*np.minimum(1,np.maximum(0,(dur+rel-tt)/rel))
+    y=np.sin(2*np.pi*f*tt)+0.28*np.sin(2*np.pi*2*f*tt)*np.exp(-tt/0.4)+0.08*np.sin(2*np.pi*3*f*tt)*np.exp(-tt/0.2)
+    bell=0.12*np.sin(2*np.pi*4.0*f*tt)*np.exp(-tt/0.07)   # soft tine at the attack only
+    return (y+bell)*e*vel
+def pad(f,dur):
+    n=int(SR*(dur+0.8)); tt=np.arange(n)/SR
+    e=np.minimum(tt/0.5,1)*np.minimum(1,np.maximum(0,(dur+0.8-tt)/0.8))
+    return (np.sin(2*np.pi*f*tt)+0.5*np.sin(2*np.pi*f*1.003*tt)+0.2*np.sin(2*np.pi*2*f*tt))*e*0.5
+def bass(f,dur):
+    n=int(SR*(dur+0.2)); tt=np.arange(n)/SR
+    e=np.minimum(tt/0.02,1)*np.exp(-tt/1.2)*np.minimum(1,np.maximum(0,(dur+0.2-tt)/0.2))
+    return np.sin(2*np.pi*f*tt)*e
+BPM=72; beat=60.0/BPM; bar=4*beat
+chords=[([60,64,67,71],36,[76,79,83]),([57,60,64,67],33,[72,76,79]),([53,57,60,64],29,[72,69,76]),([55,59,62,64],31,[74,71,67])]
+total=8*bar+2.0; N=int(SR*total); mix=np.zeros(N)
+def put(sig,t0,gain):
+    i=int(t0*SR); j=min(N,i+len(sig)); 
+    if j>i: mix[i:j]+=sig[:j-i]*gain
+rngm=np.random.default_rng(3)
+for ci,(notes,b,mel) in enumerate(chords):
+    t0=ci*2*bar
+    for nt in notes: put(pad(midi(nt-12),2*bar),t0,0.10)
+    put(bass(midi(b),beat*3),t0,0.45); put(bass(midi(b),beat*3),t0+4*beat,0.38); put(bass(midi(b+7),beat*1.5),t0+7*beat,0.20)
+    # slow arpeggio, two passes per chord, gentle swing and velocity
+    for pas in range(2):
+        for k,nt in enumerate(notes):
+            tt0=t0+pas*4*beat+k*beat*0.5*1.05
+            put(epiano(midi(nt),beat*1.6,0.7+0.1*(k%2)),tt0,0.20)
+    # sparse melody, one or two notes per bar
+    put(epiano(midi(mel[0]),beat*2.5,0.9),t0+beat*2,0.17)
+    put(epiano(midi(mel[1]),beat*1.5,0.8),t0+beat*5.5,0.15)
+    if ci%2==1: put(epiano(midi(mel[2]),beat*2.0,0.8),t0+beat*7,0.14)
+# seamless loop: fold the tail back over the start
+L=int(SR*8*bar); loop=mix[:L].copy(); tail=mix[L:]; loop[:len(tail)]+=tail
+# warm tape-like lowpass and soft saturation
+loop=lp(loop,0.35); loop=np.tanh(loop*1.3)
+# tiny fade at the seam edges guards against clicks
+fd=int(SR*0.01); loop[:fd]*=np.linspace(0,1,fd); loop[-fd:]*=np.linspace(1,0,fd)
+save('ambient',loop,0.55)

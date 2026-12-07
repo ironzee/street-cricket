@@ -196,6 +196,8 @@ var force_power = 0
 var use_swipe_ang = false
 var swipe_line: Line2D
 var swipe_test = ""
+var stick_test = ""
+var stick_move = ""
 var swipe_test_done = false
 var nonstriker: Node3D
 var run_t = 0.0
@@ -312,6 +314,8 @@ func _ready():
 		elif a.begins_with("--shot-contact="): shot_contact_dir = a.get_slice("=", 1)
 		elif a.begins_with("--run-shots="): run_shot_dir = a.get_slice("=", 1)
 		elif a.begins_with("--swipe-test="): swipe_test = a.get_slice("=", 1)
+		elif a.begins_with("--stick-test="): stick_test = a.get_slice("=", 1)
+		elif a.begins_with("--stick-move="): stick_move = a.get_slice("=", 1)
 		elif a.begins_with("--aim="): force_aim = a.get_slice("=", 1).to_int()
 		elif a.begins_with("--power="): force_power = a.get_slice("=", 1).to_int()
 		elif a.begins_with("--loft="): force_loft = a.get_slice("=", 1).to_int()
@@ -1940,6 +1944,7 @@ func deliver():
 		held_hb.visible = false
 		held_hb = null
 	use_swipe_ang = false
+	foot = 0
 	var line_r = rng.randf()
 	var x_t: float
 	if line_r < 0.60:
@@ -2075,7 +2080,7 @@ func contact():
 		m_vel = Vector3(-ball_vel.x, ball_vel.y, ball_vel.z)
 		m_dd = dd.duplicate()
 		if m_dd.has("turn"): m_dd["turn"] = -m_dd["turn"]
-	var res = ph.resolve_shot({"power": pw, "err": err, "aim": ang, "loft": loft, "tapped": tapped, "ball_pos": m_pos, "ball_vel": m_vel, "d": m_dd, "window": ex.window_mult() * asst.window_boost(), "force": asst.forced_shot(), "slog": is_slog()})
+	var res = ph.resolve_shot({"power": pw, "err": err, "aim": ang, "loft": loft, "tapped": tapped, "ball_pos": m_pos, "ball_vel": m_vel, "d": m_dd, "window": ex.window_mult() * asst.window_boost(), "force": asst.forced_shot(), "slog": is_slog(), "foot": foot, "bat_dx": (batter.position.x - 0.55) if batter else 0.0})
 	if res.type == "miss":
 		swing_missed = true
 		resolved = false
@@ -2609,6 +2614,16 @@ func apply_quality(q: int):
 
 func _process(delta):
 	tick_replay(delta)
+	if stick_move != "" and pad_move_mode() and batter != null and flow.mode != "":
+		var mvv = stick_move.split(",")
+		stick_aim(Vector2(mvv[0].to_float(), mvv[1].to_float()))
+	if stick_test != "" and state == FLIGHT and ball_live and not contacted and ball_pos.z > -8.0:
+		var sv = stick_test.split(",")
+		stick_aim(Vector2(sv[0].to_float(), sv[1].to_float()))
+	if tb_marker and state == FLIGHT and ball_live and not contacted and not resolved and ball_vel.z > 0.5:
+		var pe = (ball_pos.z - Z_CONTACT) / max(ball_vel.z, 0.01)
+		tb_marker.offset_left = -2 + clamp(pe / HIT_WINDOW, -1.0, 1.0) * 128.0
+		tb_marker.modulate.a = 0.95
 	if not quality_dropped:
 		if Engine.get_frames_per_second() < 40.0:
 			low_fps_t += delta
@@ -3317,9 +3332,34 @@ func save_shot(path: String):
 # stick_aim(dir): dir is the stick vector, x right, y DOWN (screen space), length 0..1.
 #   up = straight, left/right = square, down = behind. Length >= 0.85 = lofted.
 #   A zero vector is ignored, so the last aim is kept when the thumb lifts.
+var foot = 0   # -1 back foot, 0 neutral, 1 front foot (from the pad's vertical push)
+func stick_readout() -> String:
+	var names = ["LEG", "ON", "STRAIGHT", "COVER", "OFF"]
+	var t = names[aim_idx]
+	if loft: t += "+LOFT"
+	if foot > 0: t += " FRONT"
+	elif foot < 0: t += " BACK"
+	return t
+
+# pad phase: while the bowler is getting ready the pad moves the batter in the crease;
+# once the ball is released it picks the shot direction (and footwork)
+func pad_move_mode() -> bool:
+	return state == BETWEEN or state == BOWL_RUNUP or state == BOWL_ARM
+
+var crease_dx := 0.0
 func stick_aim(dir: Vector2):
+	if pad_move_mode():
+		if flow.mode == "match" or flow.mode == "practice":
+			crease_dx = clamp(dir.x, -1.0, 1.0) * 0.8
+			if batter:
+				batter.position.x = 0.55 + crease_dx
+				batter.position.z = 7.0 + clamp(dir.y, -1.0, 1.0) * 0.3
+		return
+	if state != FLIGHT:
+		return
 	if dir.length() < 0.15:
 		return
+	foot = 1 if dir.y < -0.35 else (-1 if dir.y > 0.35 else 0)
 	swipe_apply(dir.normalized() * (SWIPE_LOFT if dir.length() >= 0.85 else 1.0))
 
 # bat_swing(): the round bat button calls this once per press.

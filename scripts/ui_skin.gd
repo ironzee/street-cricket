@@ -404,10 +404,36 @@ class Stick extends Control:
 	var _last_touch = -9999
 	func _init():
 		mouse_filter = Control.MOUSE_FILTER_STOP
+	var lbl: Label = null
+	var last_mode = true
 	func _process(_d):
 		if pid == -99 and vec.length() > 0.001:
 			vec = vec.move_toward(Vector2.ZERO, 0.25)
 			queue_redraw()
+		if lbl == null:
+			lbl = Label.new()
+			lbl.add_theme_font_size_override("font_size", 13)
+			lbl.add_theme_color_override("font_color", Color(1.0, 0.92, 0.5))
+			lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+			lbl.add_theme_constant_override("outline_size", 4)
+			lbl.position = Vector2(-4, -20)
+			lbl.size = Vector2(140, 18)
+			lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			add_child(lbl)
+		var mv = main_node != null and main_node.pad_move_mode()
+		if mv != last_mode:
+			last_mode = mv
+			pivot_offset = size * 0.5
+			var tw = create_tween()
+			tw.tween_property(self, "scale", Vector2(1.28, 1.28), 0.12)
+			tw.tween_property(self, "scale", Vector2(1.0, 1.0), 0.25)
+			queue_redraw()
+		if mv:
+			lbl.text = "PAD: MOVE"
+		elif main_node != null and main_node.use_swipe_ang:
+			lbl.text = main_node.stick_readout()
+		else:
+			lbl.text = "PAD: AIM"
 	func _upd(pos: Vector2):
 		var R = size.x * 0.5
 		var v = (pos - size * 0.5) / (R * 0.8)
@@ -453,12 +479,22 @@ class Stick extends Control:
 		draw_circle(c, R, Color(0.48, 0.52, 0.56, 0.62))
 		draw_arc(c, R, 0, TAU, 40, Color(0.88, 0.90, 0.92, 0.85), 3.0, true)
 		draw_circle(c, R * 0.92, Color(0.58, 0.62, 0.66, 0.35))
+		var mvm = main_node != null and main_node.pad_move_mode()
+		draw_arc(c, R - 1, 0, TAU, 40, Color(0.35, 0.80, 1.0, 0.95) if mvm else Color(1.0, 0.72, 0.2, 0.95), 5.0, true)
+		if mvm:
+			# move mode: left/right arrows only
+			for sgn in [-1, 1]:
+				var tip = c + Vector2(sgn * R * 0.72, 0)
+				draw_colored_polygon(PackedVector2Array([tip, tip - Vector2(sgn * R * 0.2, -R * 0.16), tip - Vector2(sgn * R * 0.2, R * 0.16)]), Color(0.7, 0.92, 1.0, 0.95))
 		for i in range(4):
 			var a = i * PI * 0.5
 			var d = Vector2(cos(a), sin(a))
 			var p = d.rotated(PI * 0.5)
 			var tip = c + d * R * 0.84
 			draw_colored_polygon(PackedVector2Array([tip, tip - d * R * 0.2 + p * R * 0.14, tip - d * R * 0.2 - p * R * 0.14]), Color(0.92, 0.94, 0.96, 0.85))
+		if main_node != null and main_node.use_swipe_ang:
+			var aa = main_node.swipe_ang - PI * 0.5
+			draw_arc(c, R * 0.97, aa - 0.35, aa + 0.35, 10, Color(1.0, 0.82, 0.25, 0.95), 6.0, true)
 		draw_circle(c + vec * R * 0.36, R * 0.38, Color(0.80, 0.83, 0.86, 0.96))
 		draw_arc(c + vec * R * 0.36, R * 0.38, 0, TAU, 32, Color(0.35, 0.38, 0.42, 0.8), 2.0, true)
 
@@ -853,7 +889,8 @@ func setup(main_node: Node, root: Control):
 		if ch == self or ch in keep:
 			continue
 		ch.visible = false
-	m.hud_timing.position = Vector2(187, 150)
+	m.hud_timing.position = Vector2(187, 396)
+	m.hud_timing.size = Vector2(480, 30)
 	m.hud_timing.add_theme_font_override("font", U.F_BODY)
 	m.hud_timing.add_theme_font_size_override("font_size", 22)
 	m.hud_delivery.add_theme_font_override("font", U.F_BODY)
@@ -1224,7 +1261,7 @@ func build_title():
 	tb.pressed.connect(func(): m.meta.tour.open())
 	var rb = mk_btn(st, "RECORDS", "purple", "", Vector2(14, 366), Vector2(150, 34), 13)
 	rb.pressed.connect(func(): m.meta.tour.open_records())
-	var v = lab(st, "v1.1 build integration-58", 13, Color(1, 1, 1, 0.6))
+	var v = lab(st, "v1.1 build integration-60", 13, Color(1, 1, 1, 0.6))
 	v.position = Vector2(14, 446)
 	s.gui_input.connect(func(e):
 		if ((e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed)) and U.tap_ok("title_tap", 400):
