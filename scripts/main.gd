@@ -3251,6 +3251,13 @@ func step_ball(d: float):
 		ball_vel.y -= ph.gravity_for(dd, bounced, state == FLIGHT) * sd
 		if state == FLIGHT and not bounced:
 			ball_vel.x += ph.air_accel_x(dd, bounced, true) * sd
+		if state == HITBALL:
+			# a little air drag, and rolling friction once the ball is running along the roof
+			if ball_pos.y > 0.2:
+				ball_vel *= 1.0 - 0.04 * sd
+			elif ball_vel.y == 0.0 and bounced:
+				ball_vel.x *= 1.0 - 0.25 * sd
+				ball_vel.z *= 1.0 - 0.25 * sd
 		ball_pos += ball_vel * sd
 		max_flight_h = max(max_flight_h, ball_pos.y)
 		if s == steps - 1 and rec_path.size() < 900:
@@ -3260,9 +3267,12 @@ func step_ball(d: float):
 			if state == FLIGHT:
 				ball_vel = ph.on_bounce(dd, ball_vel)
 			else:
-				ball_vel.y = -ball_vel.y * 0.5
+				ball_vel.y = -ball_vel.y * 0.55
 				ball_vel.x *= 0.86
 				ball_vel.z *= 0.86
+				# tiny hops settle into a roll instead of jittering
+				if ball_vel.y < 1.3:
+					ball_vel.y = 0.0
 			if state == FLIGHT:
 				bounce_x = ball_pos.x
 				bounced = true
@@ -3435,6 +3445,11 @@ func step_ball(d: float):
 			end_ball(0, false, "lost ball")
 			return
 	ball.position = ball_pos
+	# spin the ball as it travels so it reads as a real ball, not a sliding sphere
+	if catch_hold <= 0.0 and not fast:
+		var hv = Vector3(ball_vel.x, 0, ball_vel.z)
+		if hv.length() > 0.5:
+			ball.rotate(Vector3.UP.cross(hv.normalized()).normalized(), hv.length() * d / 0.16)
 	if trail_on:
 		trail_t += d
 		if trail_t >= 0.014:
