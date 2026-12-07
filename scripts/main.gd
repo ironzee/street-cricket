@@ -1909,6 +1909,7 @@ func next_ball():
 		ex.react("extra")
 	state = BOWL_RUNUP
 	runup_t = 0.0
+	prep_delivery()
 
 func innings_end():
 	flow.hide_hud()
@@ -1938,6 +1939,97 @@ func finish_practice():
 		result_printed = true
 		await get_tree().create_timer(0.5).timeout
 		get_tree().quit()
+
+# ---- bowler "choosing" window: the bot picks line and length while the batter positions ----
+var pending_dd: Dictionary = {}
+var bowler_mark: MeshInstance3D = null
+var mark_t := 0.0
+var mark_locked := false
+var shot_arrow: Node3D = null
+
+func prep_delivery():
+	if flow.mode == "practice":
+		pending_dd = ph.make_delivery("fast", "good", "off")
+	else:
+		pending_dd = ph.roll_delivery(balls / 6, max(1, TOTAL_BALLS / 6), ex.diff_i)
+	mark_t = 0.0
+	mark_locked = false
+	if bowler_mark == null:
+		bowler_mark = MeshInstance3D.new()
+		var tm = TorusMesh.new()
+		tm.inner_radius = 0.42
+		tm.outer_radius = 0.58
+		bowler_mark.mesh = tm
+		var mt = StandardMaterial3D.new()
+		mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mt.albedo_color = Color(1.0, 0.35, 0.25, 0.9)
+		bowler_mark.material_override = mt
+		add_child(bowler_mark)
+	bowler_mark.visible = true
+	bowler_mark.scale = Vector3.ONE
+	(bowler_mark.material_override as StandardMaterial3D).albedo_color = Color(1.0, 0.35, 0.25, 0.9)
+	show_delivery("BOWLER CHOOSING...")
+
+func tick_bowler_mark(delta: float):
+	if bowler_mark == null or not bowler_mark.visible:
+		return
+	if state == BOWL_RUNUP or state == BOWL_ARM:
+		mark_t += delta
+		if mark_t < 0.8:
+			# scanning: the target hops around the pitch
+			if int(mark_t * 9.0) != int((mark_t - delta) * 9.0):
+				bowler_mark.position = Vector3(rng.randf_range(-1.1, 1.1), 0.05, rng.randf_range(0.9, 4.8))
+		elif not mark_locked:
+			mark_locked = true
+			var tgt = Vector3(pending_dd.x_t, 0.05, pending_dd.z_t) if not pending_dd.is_empty() else bowler_mark.position
+			bowler_mark.position = tgt
+			var mt = bowler_mark.material_override as StandardMaterial3D
+			mt.albedo_color = Color(0.4, 1.0, 0.5, 0.95)
+			var tw = create_tween()
+			tw.tween_property(bowler_mark, "scale", Vector3(1.5, 1.0, 1.5), 0.1)
+			tw.tween_property(bowler_mark, "scale", Vector3.ONE, 0.2)
+			show_delivery("BOWLER LOCKED IN")
+			if ex.diff_i != 0:
+				# only Rookie shows where it will land; others just see it lock, then it fades
+				tw.tween_property(mt, "albedo_color:a", 0.0, 0.25)
+	elif state == FLIGHT or state == HITBALL:
+		bowler_mark.visible = false
+	else:
+		bowler_mark.visible = false
+
+func tick_shot_arrow():
+	var show = use_swipe_ang and state == FLIGHT and not contacted
+	if shot_arrow == null:
+		shot_arrow = Node3D.new()
+		var mt = StandardMaterial3D.new()
+		mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mt.albedo_color = Color(1.0, 0.82, 0.25, 0.7)
+		var shaft = MeshInstance3D.new()
+		var bm = BoxMesh.new()
+		bm.size = Vector3(0.22, 0.03, 4.0)
+		shaft.mesh = bm
+		shaft.position = Vector3(0, 0, -2.0)
+		shaft.material_override = mt
+		shot_arrow.add_child(shaft)
+		var tip = MeshInstance3D.new()
+		var pm = PrismMesh.new()
+		pm.size = Vector3(0.9, 0.9, 0.03)
+		tip.mesh = pm
+		tip.rotation_degrees = Vector3(90, 0, 0)
+		tip.position = Vector3(0, 0, -4.35)
+		tip.material_override = mt
+		shot_arrow.add_child(tip)
+		add_child(shot_arrow)
+	shot_arrow.visible = show
+	if show and batter:
+		var a = swipe_ang
+		var lx = meta != null and meta.lefty
+		var wx = -sin(a) if lx else sin(a)
+		shot_arrow.global_position = Vector3(batter.position.x, 0.06, batter.position.z - 0.6)
+		shot_arrow.rotation = Vector3(0, atan2(-wx, cos(a)), 0)
+		shot_arrow.scale = Vector3(1, 1, 0.55 + 0.45 * (1.0 if loft else 0.6))
 
 func deliver():
 	if held_hb:
@@ -1974,7 +2066,10 @@ func deliver():
 			show_callout("NO BALL", COL.rust)
 			ex.react("extra")
 	# PHYSICS: real delivery types (pace, swing, seam, spin) with line and length
-	if flow.mode == "practice":
+	if not pending_dd.is_empty():
+		dd = pending_dd
+		pending_dd = {}
+	elif flow.mode == "practice":
 		dd = ph.make_delivery("fast", "good", "off")
 	else:
 		dd = ph.roll_delivery(balls / 6, max(1, TOTAL_BALLS / 6), ex.diff_i)
@@ -2614,6 +2709,8 @@ func apply_quality(q: int):
 
 func _process(delta):
 	tick_replay(delta)
+	tick_bowler_mark(delta)
+	tick_shot_arrow()
 	if stick_move != "" and pad_move_mode() and batter != null and flow.mode != "":
 		var mvv = stick_move.split(",")
 		stick_aim(Vector2(mvv[0].to_float(), mvv[1].to_float()))

@@ -410,6 +410,7 @@ class Stick extends Control:
 		if pid == -99 and vec.length() > 0.001:
 			vec = vec.move_toward(Vector2.ZERO, 0.25)
 			queue_redraw()
+		queue_redraw()
 		if lbl == null:
 			lbl = Label.new()
 			lbl.add_theme_font_size_override("font_size", 13)
@@ -475,28 +476,52 @@ class Stick extends Control:
 	func _draw():
 		var c = size * 0.5
 		var R = size.x * 0.5 - 2
-		draw_circle(c + Vector2(0, 3), R, Color(0, 0, 0, 0.25))
-		draw_circle(c, R, Color(0.48, 0.52, 0.56, 0.62))
-		draw_arc(c, R, 0, TAU, 40, Color(0.88, 0.90, 0.92, 0.85), 3.0, true)
-		draw_circle(c, R * 0.92, Color(0.58, 0.62, 0.66, 0.35))
 		var mvm = main_node != null and main_node.pad_move_mode()
-		draw_arc(c, R - 1, 0, TAU, 40, Color(0.35, 0.80, 1.0, 0.95) if mvm else Color(1.0, 0.72, 0.2, 0.95), 5.0, true)
-		if mvm:
-			# move mode: left/right arrows only
-			for sgn in [-1, 1]:
-				var tip = c + Vector2(sgn * R * 0.72, 0)
-				draw_colored_polygon(PackedVector2Array([tip, tip - Vector2(sgn * R * 0.2, -R * 0.16), tip - Vector2(sgn * R * 0.2, R * 0.16)]), Color(0.7, 0.92, 1.0, 0.95))
+		var neon = Color(0.30, 0.82, 1.0) if mvm else Color(1.0, 0.70, 0.18)
+		var tpulse = 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.006)
+		# soft outer glow rings
 		for i in range(4):
-			var a = i * PI * 0.5
-			var d = Vector2(cos(a), sin(a))
-			var p = d.rotated(PI * 0.5)
-			var tip = c + d * R * 0.84
-			draw_colored_polygon(PackedVector2Array([tip, tip - d * R * 0.2 + p * R * 0.14, tip - d * R * 0.2 - p * R * 0.14]), Color(0.92, 0.94, 0.96, 0.85))
-		if main_node != null and main_node.use_swipe_ang:
+			var gr = R + 1.5 + i * 2.2
+			draw_arc(c, gr, 0, TAU, 48, Color(neon.r, neon.g, neon.b, (0.20 - i * 0.045) * (0.7 + 0.3 * tpulse)), 3.0, true)
+		draw_circle(c + Vector2(0, 3), R, Color(0, 0, 0, 0.35))
+		draw_circle(c, R, Color(0.07, 0.10, 0.18, 0.80))
+		draw_circle(c, R * 0.86, Color(0.12, 0.17, 0.27, 0.70))
+		draw_arc(c, R - 1.0, 0, TAU, 56, Color(neon.r, neon.g, neon.b, 0.95), 3.0, true)
+		draw_arc(c, R * 0.62, 0, TAU, 40, Color(neon.r, neon.g, neon.b, 0.28), 1.5, true)
+		# tick marks around the rim
+		for i in range(16):
+			var ta = i * TAU / 16.0
+			var td = Vector2(cos(ta), sin(ta))
+			draw_line(c + td * R * 0.88, c + td * R * (0.80 if i % 4 else 0.74), Color(neon.r, neon.g, neon.b, 0.55), 1.5)
+		# four direction arrows (glow when the stick points that way)
+		for i in range(4):
+			var ad = Vector2(cos(i * PI * 0.5), sin(i * PI * 0.5))
+			var pp = ad.rotated(PI * 0.5)
+			if mvm and (i == 1 or i == 3):
+				continue_arrow_draw(c, R, ad, pp, neon, vec, i)
+			elif not mvm:
+				continue_arrow_draw(c, R, ad, pp, neon, vec, i)
+		if mvm:
+			for sgn in [-1, 1]:
+				var ad2 = Vector2(sgn, 0)
+				continue_arrow_draw(c, R, ad2, ad2.rotated(PI * 0.5), neon, vec, 0 if sgn > 0 else 2)
+		if main_node != null and main_node.use_swipe_ang and not mvm:
 			var aa = main_node.swipe_ang - PI * 0.5
-			draw_arc(c, R * 0.97, aa - 0.35, aa + 0.35, 10, Color(1.0, 0.82, 0.25, 0.95), 6.0, true)
-		draw_circle(c + vec * R * 0.36, R * 0.38, Color(0.80, 0.83, 0.86, 0.96))
-		draw_arc(c + vec * R * 0.36, R * 0.38, 0, TAU, 32, Color(0.35, 0.38, 0.42, 0.8), 2.0, true)
+			draw_arc(c, R * 0.97, aa - 0.4, aa + 0.4, 12, Color(1.0, 0.95, 0.5, 1.0), 6.0, true)
+		# knob with highlight
+		var kp = c + vec * R * 0.36
+		draw_circle(kp + Vector2(0, 2), R * 0.36, Color(0, 0, 0, 0.4))
+		draw_circle(kp, R * 0.36, Color(0.78, 0.84, 0.92, 0.97))
+		draw_circle(kp, R * 0.28, Color(0.58, 0.66, 0.78, 0.97))
+		draw_circle(kp - Vector2(R * 0.08, R * 0.1), R * 0.12, Color(1, 1, 1, 0.55))
+		draw_arc(kp, R * 0.36, 0, TAU, 32, Color(neon.r, neon.g, neon.b, 0.9), 2.0, true)
+	func continue_arrow_draw(c, R, ad, pp, neon, v, i):
+		var lit = v.dot(ad) > 0.45
+		var tip = c + ad * R * 0.78
+		var col = Color(1, 1, 1, 0.98) if lit else Color(neon.r, neon.g, neon.b, 0.75)
+		if lit:
+			draw_circle(tip - ad * R * 0.1, R * 0.2, Color(neon.r, neon.g, neon.b, 0.35))
+		draw_colored_polygon(PackedVector2Array([tip, tip - ad * R * 0.24 + pp * R * 0.17, tip - ad * R * 0.24 - pp * R * 0.17]), col)
 
 # bat hit button (round teal, cream ring, white bat)
 class BatBtn extends Control:
@@ -1261,7 +1286,7 @@ func build_title():
 	tb.pressed.connect(func(): m.meta.tour.open())
 	var rb = mk_btn(st, "RECORDS", "purple", "", Vector2(14, 366), Vector2(150, 34), 13)
 	rb.pressed.connect(func(): m.meta.tour.open_records())
-	var v = lab(st, "v1.1 build integration-60", 13, Color(1, 1, 1, 0.6))
+	var v = lab(st, "v1.1 build integration-61", 13, Color(1, 1, 1, 0.6))
 	v.position = Vector2(14, 446)
 	s.gui_input.connect(func(e):
 		if ((e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed)) and U.tap_ok("title_tap", 400):
