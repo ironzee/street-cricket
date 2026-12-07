@@ -4511,6 +4511,19 @@ func build_rooftop_set():
 	var chalkc = Color(0.95, 0.93, 0.88)
 	for L in [[Vector3(3.6, 0.02, 0.12), Vector3(0, 0.015, 5.4)], [Vector3(2.4, 0.02, 0.1), Vector3(0, 0.015, 8.0)], [Vector3(0.1, 0.02, 3.2), Vector3(1.3, 0.015, 7.0)], [Vector3(0.1, 0.02, 3.2), Vector3(-1.3, 0.015, 7.0)], [Vector3(3.6, 0.02, 0.12), Vector3(0, 0.015, -7.8)]]:
 		chalk_nodes.append(add_box(self, L[0], L[1], chalkc))
+	# mow stripes: alternating soft light bands across the roof, under the pitch strip
+	for i in range(11):
+		var sm = MeshInstance3D.new()
+		var spm = PlaneMesh.new()
+		spm.size = Vector2(2.0 * (ROOF_HALF - 2.6), 1.6)
+		sm.mesh = spm
+		var smat = StandardMaterial3D.new()
+		smat.albedo_color = Color(1.0, 0.97, 0.88, 0.15)
+		smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		smat.roughness = 1.0
+		sm.material_override = smat
+		sm.position = Vector3(0, 0.005, -16.0 + i * 3.2)
+		add_child(sm)
 	# painted boundary rope just inside the parapet, and a sight screen against the bowler's-end wall
 	var ropec = Color(0.96, 0.94, 0.90)
 	var rh = ROOF_HALF - 2.6
