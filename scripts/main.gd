@@ -2028,7 +2028,7 @@ func tick_shot_arrow():
 		var lx = meta != null and meta.lefty
 		var wx = -sin(a) if lx else sin(a)
 		shot_arrow.global_position = Vector3(batter.position.x, 0.06, batter.position.z - 0.6)
-		shot_arrow.rotation = Vector3(0, atan2(-wx, cos(a)), 0)
+		shot_arrow.rotation = Vector3(0, -atan2(wx, cos(a)), 0)
 		shot_arrow.scale = Vector3(1, 1, 0.55 + 0.45 * (1.0 if loft else 0.6))
 
 func deliver():
@@ -2083,6 +2083,7 @@ func deliver():
 	var lch = ph.launch(dd, ball_pos)
 	ball_vel = lch.vel
 	var pred = ph.predict_at_stumps(dd, ball_pos)
+	pred_h = pred.y
 	stump_bound = abs(pred.x) < 0.38
 	swing_missed = false
 	edge_flag = false
@@ -3386,8 +3387,9 @@ func _unhandled_input(event):
 
 func swipe_apply(vec: Vector2):
 	# up the screen = straight; sideways = square; down = behind. Long swipe = loft.
-	var a = clamp(atan2(vec.x, -vec.y), -1.45, 1.45)
+	var a = atan2(vec.x, -vec.y)   # full 360: 0 straight, + off side, +-PI behind the batter
 	swipe_ang = a
+	a = clamp(a, -1.45, 1.45)   # bucket only for the old 5-way HUD
 	swipe_len = vec.length()
 	swiped_now = true
 	use_swipe_ang = true
@@ -3431,6 +3433,11 @@ func save_shot(path: String):
 #   A zero vector is ignored, so the last aim is kept when the thumb lifts.
 var foot = 0   # -1 back foot, 0 neutral, 1 front foot (from the pad's vertical push)
 func stick_readout() -> String:
+	if use_swipe_ang and state == FLIGHT:
+		var t0 = preview_shot_name()
+		if foot > 0: t0 += " FRONT"
+		elif foot < 0: t0 += " BACK"
+		return t0
 	var names = ["LEG", "ON", "STRAIGHT", "COVER", "OFF"]
 	var t = names[aim_idx]
 	if loft: t += "+LOFT"
@@ -3442,6 +3449,13 @@ func stick_readout() -> String:
 # once the ball is released it picks the shot direction (and footwork)
 func pad_move_mode() -> bool:
 	return state == BETWEEN or state == BOWL_RUNUP or state == BOWL_ARM
+
+var pred_h := 0.8
+func preview_shot_name() -> String:
+	var a = swipe_ang
+	if meta != null and meta.lefty: a = -a
+	var dd2 = dd
+	return ph.choose_shot(a, loft, false, dd2, pred_h if not bounced else max(ball_pos.y, 0.3))
 
 var crease_dx := 0.0
 func stick_aim(dir: Vector2):

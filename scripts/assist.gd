@@ -87,7 +87,7 @@ func assist_angle(ang: float, bx: float) -> float:
 	var best = ang
 	var best_score = -99.0
 	for i in range(-6, 7):
-		var cand = clampf(ang + rad * float(i) / 6.0, -1.45, 1.45)
+		var cand = wrapf(ang + rad * float(i) / 6.0, -PI, PI)
 		var mn = 0.6
 		for f in m.fielders:
 			if not is_instance_valid(f):
