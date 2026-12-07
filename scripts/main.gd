@@ -2089,6 +2089,12 @@ func deliver():
 		dd = ph.make_delivery("fast", "good", "off")
 	else:
 		dd = ph.roll_delivery(balls / 6, max(1, TOTAL_BALLS / 6), ex.diff_i)
+	# bowler memory: after a boundary, he will not repeat the same length
+	if flow.mode == "match" and last_ball_runs >= 4 and dd.length == last_len and rng.randf() < 0.7:
+		var re = ph.roll_delivery(balls / 6, max(1, TOTAL_BALLS / 6), ex.diff_i)
+		if re.length != last_len:
+			dd = re
+	last_len = dd.length
 	# bowler sets up the batter: change of pace on the last ball of an over
 	if flow.mode == "match" and balls % 6 == 5 and dd.type in ["fast", "seam", "swing_in", "swing_out"] and rng.randf() < 0.3 and not free_hit:
 		var sl = ph.make_delivery("slower")
@@ -2378,6 +2384,7 @@ func end_ball(r: int, wicket: bool, note: String):
 		wicket = false
 		note = "free hit, not out"
 		show_timing("FREE HIT: NOT OUT")
+	last_ball_runs = r
 	runs += r + extra
 	over_runs += r + extra
 	if legal and flow.mode == "match":
@@ -2455,6 +2462,8 @@ func end_ball(r: int, wicket: bool, note: String):
 # forward-simulate the shot from contact; returns the run count (0-3) when the ball
 # clearly stays in play and uncatchable, else -1 (boundary, catch risk, or lost)
 var dot_streak := 0
+var last_ball_runs := 0
+var last_len := ""
 func predict_shot_runs() -> int:
 	var p = ball_pos
 	var v = ball_vel
