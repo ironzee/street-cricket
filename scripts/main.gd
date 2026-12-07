@@ -3263,6 +3263,11 @@ func step_ball(d: float):
 				_celebrate(ap_who)
 				sfx("ooh", -7.0)
 				end_ball(0, true, "lbw")
+			elif stump_bound and abs(ball_pos.x) < 0.42 and ball_pos.y < 1.05 and flow.mode == "match" and dd.kmh < 112 and not cur_noball and rng.randf() < 0.08:
+				# soft touch: the bails stay on
+				show_callout("BAILS STAY ON!", COL.gold)
+				sfx("ooh", -9.0)
+				end_ball(0, false, "dot (bails stay on)")
 			elif stump_bound and abs(ball_pos.x) < 0.42 and ball_pos.y < 1.05:
 				freeze_t = 0.06
 				shake_t = 0.3
