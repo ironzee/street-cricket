@@ -3319,8 +3319,10 @@ func step_ball(d: float):
 			if ball_pos.y > 0.2:
 				ball_vel *= 1.0 - 0.04 * sd
 			elif ball_vel.y == 0.0 and bounced:
-				ball_vel.x *= 1.0 - 0.25 * sd
-				ball_vel.z *= 1.0 - 0.25 * sd
+				# outfield speed set by the pitch: green is quick, dusty is slow
+				var roll_fr = [0.25, 0.18, 0.36][clampi(ph.pitch_type, 0, 2)]
+				ball_vel.x *= 1.0 - roll_fr * sd
+				ball_vel.z *= 1.0 - roll_fr * sd
 		ball_pos += ball_vel * sd
 		max_flight_h = max(max_flight_h, ball_pos.y)
 		if s == steps - 1 and rec_path.size() < 900:
