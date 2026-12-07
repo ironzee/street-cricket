@@ -1643,6 +1643,9 @@ func begin_innings():
 	trace_ball("bat-innings-start")
 	cam_rig.reset()
 	meta.on_innings_start()
+	var cond_txt = ph.roll_conditions()
+	if not fast:
+		show_callout(cond_txt, COL.teal)
 	ex.reset_card()
 	ex.reset_summary()
 	cm.reset_innings()

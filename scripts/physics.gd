@@ -124,8 +124,31 @@ func make_delivery(type_key: String, length_key := "", line_key := "") -> Dictio
 	d.swing = t.swing * rng.randf_range(0.8, 1.2)
 	d.seam = t.seam * rng.randf_range(0.6, 1.2) * (1.0 if rng.randf() < 0.5 else -1.0) if t.seam != 0.0 else 0.0
 	d.turn = t.turn * rng.randf_range(0.8, 1.2)
+	# pitch: 0 flat, 1 green (seam and swing, bouncier), 2 dusty (turn, low and slow)
+	if pitch_type == 1:
+		d.seam *= 1.6
+		d.swing *= 1.2
+		d.h_c *= 1.08
+	elif pitch_type == 2:
+		d.turn *= 1.5
+		d.h_c *= 0.88
+	# wind pushes swing bowling sideways (wind -1 leg side .. +1 off side)
+	if abs(d.swing) > 0.01:
+		d.swing += wind * 0.15
 	d.moves = abs(d.swing) + abs(d.seam) * 0.4 + abs(d.turn) * 0.45
 	return d
+
+var pitch_type := 0
+var wind := 0.0
+const PITCH_NAMES = ["FLAT PITCH", "GREEN PITCH: SEAM AND SWING", "DUSTY PITCH: SPIN BITES"]
+func roll_conditions() -> String:
+	pitch_type = rng.randi_range(0, 2)
+	wind = rng.randf_range(-1.0, 1.0)
+	if abs(wind) < 0.35: wind = 0.0
+	var s = PITCH_NAMES[pitch_type]
+	if wind != 0.0:
+		s += "  |  WIND " + ("TO OFF" if wind > 0 else "TO LEG")
+	return s
 
 func roll_delivery(over_i: int, total_overs: int, diff_i: int) -> Dictionary:
 	var key = pick_weighted(phase_weights(over_i, total_overs, diff_i))
