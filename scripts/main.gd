@@ -3287,10 +3287,26 @@ func move_fielders(d: float):
 				f.position.y = abs(sin(anim_t * 16.0)) * 0.1
 				f.rotation.y = lerp_angle(f.rotation.y, atan2(to.x, to.y), 0.3)
 
+var pp_state := 0   # 0 none, 1 powerplay on, 2 announced end
+func is_powerplay() -> bool:
+	return flow.mode == "match" and TOTAL_BALLS >= 18 and balls < 6 and not flow.super_over
+
 func reset_fielders():
+	var pp = is_powerplay()
+	if pp and pp_state != 1:
+		pp_state = 1
+		show_callout("POWERPLAY: FIELDERS IN", COL.gold)
+	elif not pp and pp_state == 1:
+		pp_state = 2
+		show_callout("POWERPLAY OVER: FIELDERS OUT", COL.teal)
+	elif not pp and balls < 2 and pp_state == 2:
+		pp_state = 0
 	for i in range(fielders.size()):
 		if i < fielder_home.size():
-			fielders[i].position = fielder_home[i]
+			var hp: Vector3 = fielder_home[i]
+			if pp and Vector2(hp.x, hp.z).length() > 9.0:
+				hp = Vector3(hp.x * 0.6, hp.y, hp.z * 0.6)
+			fielders[i].position = hp
 			fielders[i].rotation = Vector3.ZERO
 			fielders[i].look_at(Vector3(0, 0, 6), Vector3.UP)
 			fielders[i].rotate_y(PI)
