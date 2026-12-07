@@ -613,6 +613,9 @@ func build_world():
 		fielders.append(f)
 	if keeper.has_meta("chars"):
 		Chars.set_role(keeper, "keeper")
+	# jersey numbers printed on the shirt backs (part of the player model, not floating text)
+	_jersey(batter, "7")
+	if nonstriker != null: _jersey(nonstriker, "18")
 	# slip cordon: two crouched slips beside the keeper (look only, they do not field)
 	for sp in [Vector3(-5.2, 0, Z_KEEPER - 2.2), Vector3(-6.6, 0, Z_KEEPER - 2.6)]:
 		var sl_f = build_kid(COL.blue, false)
@@ -621,6 +624,7 @@ func build_world():
 		sl_f.scale = Vector3(1.0, 0.82, 1.0)
 		sl_f.rotation_degrees.x = 20.0
 		add_child(sl_f)
+		_jersey(sl_f, "%d" % (3 + int(sp.x) * -1))
 	for f in fielders:
 		fielder_home.append(f.position)
 	ball = add_sphere(self, 0.16, Vector3(0, 1.5, -8), COL.ball)
@@ -1203,6 +1207,23 @@ func make_roof_texture() -> ImageTexture:
 			data[i + 3] = 255
 	var img = Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, data)
 	return ImageTexture.create_from_image(img)
+
+func _jersey(k: Node3D, num: String):
+	var host: Node3D = k.get_meta("model") if k.has_meta("model") else k
+	var lb = Label3D.new()
+	lb.text = num
+	lb.font_size = 96
+	lb.pixel_size = 0.004
+	lb.modulate = Color(1, 1, 1, 0.92)
+	lb.outline_size = 0
+	lb.no_depth_test = false
+	lb.double_sided = false
+	lb.position = Vector3(0, 1.0, 0.2)
+	host.add_child(lb)
+	var lb2 = lb.duplicate()
+	lb2.position = Vector3(0, 1.0, -0.2)
+	lb2.rotation_degrees.y = 180.0
+	host.add_child(lb2)
 
 func build_roof():
 	var mi = MeshInstance3D.new()
