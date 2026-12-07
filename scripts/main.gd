@@ -1646,6 +1646,8 @@ func begin_innings():
 	trace_ball("bat-innings-start")
 	cam_rig.reset()
 	meta.on_innings_start()
+	over_runs = 0
+	over_bouncers = 0
 	var cond_txt = ph.roll_conditions()
 	if not fast:
 		show_callout(cond_txt, COL.teal)
@@ -2085,6 +2087,16 @@ func deliver():
 		dd = ph.make_delivery("fast", "good", "off")
 	else:
 		dd = ph.roll_delivery(balls / 6, max(1, TOTAL_BALLS / 6), ex.diff_i)
+	# white-ball rule: at most 2 bouncers an over (a third is bowled as a normal fast ball)
+	if flow.mode == "match":
+		if balls / 6 != bounce_over:
+			bounce_over = balls / 6
+			over_bouncers = 0
+		if dd.length == "bouncer":
+			if over_bouncers >= 2:
+				dd = ph.make_delivery("fast")
+			else:
+				over_bouncers += 1
 	dd.kmh *= [0.9, 1.0, 1.08][ex.diff_i]
 	if cur_wide:
 		dd.x_t = x_t
@@ -2348,8 +2360,13 @@ func end_ball(r: int, wicket: bool, note: String):
 		note = "free hit, not out"
 		show_timing("FREE HIT: NOT OUT")
 	runs += r + extra
+	over_runs += r + extra
 	if legal:
 		balls += 1
+		if balls % 6 == 0 and flow.mode == "match" and not flow.super_over:
+			if over_runs == 0 and not wicket:
+				show_callout("MAIDEN OVER!", COL.gold)
+			over_runs = 0
 		advance_evening(balls, TOTAL_BALLS)
 	if cur_noball:
 		free_hit = true
@@ -3546,6 +3563,9 @@ func pad_move_mode() -> bool:
 
 var pred_h := 0.8
 var six_streak := 0
+var over_runs := 0
+var over_bouncers := 0
+var bounce_over := -1
 var smash_test = false
 var smash_direct = false
 
