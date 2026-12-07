@@ -3335,6 +3335,7 @@ func step_ball(d: float):
 				freeze_t = 0.06
 				shake_t = 0.2
 				show_callout("LBW!", COL.red)
+				sfx("defend_thud", -4.0, 0.8)   # ball thudding into the pad
 				# the appeal: keeper, bowler and the nearest fielders throw their arms up
 				var ap_who: Array = [keeper, bowler]
 				var fs = fielders.duplicate()
@@ -3346,6 +3347,7 @@ func step_ball(d: float):
 			elif stump_bound and abs(ball_pos.x) < 0.42 and ball_pos.y < 1.05 and flow.mode == "match" and dd.kmh < 112 and not cur_noball and rng.randf() < 0.08:
 				# soft touch: the bails stay on
 				show_callout("BAILS STAY ON!", COL.gold)
+				sfx("defend_thud", -8.0, 1.1)
 				sfx("ooh", -9.0)
 				end_ball(0, false, "dot (bails stay on)")
 			elif stump_bound and abs(ball_pos.x) < 0.42 and ball_pos.y < 1.05:
