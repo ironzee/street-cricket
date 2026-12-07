@@ -2478,6 +2478,11 @@ func end_ball(r: int, wicket: bool, note: String):
 # forward-simulate the shot from contact; returns the run count (0-3) when the ball
 # clearly stays in play and uncatchable, else -1 (boundary, catch risk, or lost)
 var wear_told := false
+var bounce_x := 0.0
+# LBW exception: a ball that pitched outside leg stump can not be given
+func pitched_outside_leg() -> bool:
+	var leg = 1.0 if (meta != null and meta.lefty) else -1.0
+	return bounce_x * leg > 0.42
 var dot_streak := 0
 var last_ball_runs := 0
 var last_len := ""
@@ -3215,6 +3220,7 @@ func step_ball(d: float):
 				ball_vel.x *= 0.86
 				ball_vel.z *= 0.86
 			if state == FLIGHT:
+				bounce_x = ball_pos.x
 				bounced = true
 				if aim_ring:
 					aim_ring.visible = false
@@ -3233,7 +3239,7 @@ func step_ball(d: float):
 				break
 		if state == FLIGHT and not resolved and ball_pos.z >= Z_STUMPS:
 			resolved = true
-			if stump_bound and abs(ball_pos.x) < 0.42 and ball_pos.y < 0.75 and bounced and not contacted and not free_hit and not cur_noball and flow.mode == "match" and (call_boost or rng.randf() < 0.35):
+			if stump_bound and abs(ball_pos.x) < 0.42 and ball_pos.y < 0.75 and bounced and not pitched_outside_leg() and not contacted and not free_hit and not cur_noball and flow.mode == "match" and (call_boost or rng.randf() < 0.35):
 				# LBW: pitched in line, struck on the pad in line with the stumps, no shot played
 				freeze_t = 0.06
 				shake_t = 0.2
