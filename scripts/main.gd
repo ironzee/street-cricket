@@ -3230,6 +3230,12 @@ func step_ball(d: float):
 				freeze_t = 0.06
 				shake_t = 0.2
 				show_callout("LBW!", COL.red)
+				# the appeal: keeper, bowler and the nearest fielders throw their arms up
+				var ap_who: Array = [keeper, bowler]
+				var fs = fielders.duplicate()
+				fs.sort_custom(func(x, y): return x.position.distance_to(ball_pos) < y.position.distance_to(ball_pos))
+				ap_who.append_array(fs.slice(0, 2))
+				_celebrate(ap_who)
 				sfx("ooh", -7.0)
 				end_ball(0, true, "lbw")
 			elif stump_bound and abs(ball_pos.x) < 0.42 and ball_pos.y < 1.05:
