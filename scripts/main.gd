@@ -2381,6 +2381,17 @@ func contact():
 		JavaScriptBridge.eval("navigator.vibrate && navigator.vibrate(%d)" % (45 if q == 1.0 else 18))
 	move_marker(err)
 	meta.play_bat(q, pw, loft, edge_flag, shot_kind == "defend")
+	# footwork: the batter steps into a full ball and rocks back to a short one (the player's own
+	# pad push wins; with no push the step follows the ball's length)
+	if batter != null and batter.has_meta("model") and not fast:
+		var fz = foot
+		if fz == 0:
+			fz = 1 if (ball_pos.y < 0.9 or dd.length in ["full", "yorker"]) else (-1 if (ball_pos.y > 1.2 or dd.length in ["short", "bouncer"]) else 0)
+		if fz != 0:
+			var mdl = batter.get_meta("model")
+			var tw_f = create_tween()
+			tw_f.tween_property(mdl, "position:z", 0.34 * fz, 0.09).as_relative()
+			tw_f.tween_property(mdl, "position:z", -0.34 * fz, 0.3).as_relative()
 	if edge_flag and not fast:
 		edge_sparks(ball_pos)
 	if edge_flag and batter != null:
