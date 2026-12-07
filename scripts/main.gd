@@ -2336,6 +2336,14 @@ func contact():
 	if aim_ring:
 		aim_ring.visible = false
 	ball_vel = res.vel
+	if res.type != "edge" and not fast:
+		# sweet spot: middle of the blade adds pace, toe or top of the bat takes it off
+		var hy = m_pos.y
+		var sweet = 1.0 - clamp(abs(hy - 0.75) / 0.9, 0.0, 1.0)
+		ball_vel *= 0.9 + 0.16 * sweet
+		# face angle: contact off the middle of the bat turns the ball a touch
+		var off_x = (m_pos.x - (batter.position.x if batter else ph.BAT_X)) if batter else 0.0
+		ball_vel = ball_vel.rotated(Vector3.UP, clamp(off_x, -0.3, 0.3) * 0.25)
 	if lefty:
 		ball_vel.x = -ball_vel.x
 	edge_flag = res.type == "edge"
