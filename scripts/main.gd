@@ -3188,6 +3188,15 @@ func step_ball(d: float):
 				sfx("stumps_rattle", -4.0)
 				sfx("ooh", -7.0)
 				end_ball(0, true, "bowled")
+			elif flow.mode == "match" and not contacted and not cur_noball and not free_hit and batter and batter.position.z < 6.8 and rng.randf() < 0.75:
+				freeze_t = 0.06
+				shake_t = 0.3
+				show_callout("STUMPED!", COL.red)
+				break_stumps(Z_STUMPS, Vector3(0, 0, 1))
+				sfx("stumps_rattle", -4.0)
+				sfx("ooh", -7.0)
+				end_ball(0, true, "stumped")
+				hold_ball_with(keeper)
 			elif flow.mode == "match" and not contacted and not cur_wide and (call_boost or rng.randf() < 0.12):
 				var leg = rng.randf() < 0.5
 				cur_bye = true
