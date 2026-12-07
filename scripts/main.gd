@@ -1647,6 +1647,8 @@ func begin_innings():
 	cam_rig.reset()
 	meta.on_innings_start()
 	over_runs = 0
+	part_runs = 0
+	part_balls = 0
 	over_bouncers = 0
 	var cond_txt = ph.roll_conditions()
 	if not fast:
@@ -2378,8 +2380,14 @@ func end_ball(r: int, wicket: bool, note: String):
 	cm.on_ball(r, wicket, "run out" if run_out else note, cur_wide and not contacted, cur_noball, free_hit)
 	if contacted:
 		ex.record_shot(r, wicket, ball_pos)
+	part_runs += r + extra
+	if legal: part_balls += 1
 	if wicket:
 		wickets += 1
+		if meta and flow.mode == "match" and not fast:
+			meta.show_toast("FALL OF WICKET %d: %d/%d  |  PARTNERSHIP %d (%d balls)" % [wickets, runs, wickets, part_runs, part_balls])
+		part_runs = 0
+		part_balls = 0
 	print("  -> %s (+%d, wk=%s) score %d/%d %s" % [note, r, str(wicket), runs, wickets, over_text(balls)])
 	update_score_hud()
 	flow.on_ball_end(r, wicket)
@@ -3572,6 +3580,8 @@ func pad_move_mode() -> bool:
 
 var pred_h := 0.8
 var six_streak := 0
+var part_runs := 0
+var part_balls := 0
 var over_runs := 0
 var over_bouncers := 0
 var bounce_over := -1
