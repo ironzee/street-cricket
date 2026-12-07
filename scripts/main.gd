@@ -579,6 +579,14 @@ func build_world():
 	umpire = build_kid(Color(0.95, 0.95, 0.92), false)
 	umpire.position = Vector3(2.6, 0, -9.6)
 	add_child(umpire)
+	# umpire kit: white wide-brim hat
+	var m_scale = 1.0
+	if umpire.has_meta("model"):
+		m_scale = umpire.get_meta("model").scale.y
+	var hat_y = 1.86 * m_scale
+	var brim = add_cyl(umpire, 0.17 * m_scale, 0.018 * m_scale, Vector3(0, hat_y, 0), Color(0.97, 0.97, 0.94))
+	var crown = add_cyl(umpire, 0.105 * m_scale, 0.09 * m_scale, Vector3(0, hat_y + 0.05 * m_scale, 0), Color(0.97, 0.97, 0.94))
+	var band = add_cyl(umpire, 0.108 * m_scale, 0.02 * m_scale, Vector3(0, hat_y + 0.02 * m_scale, 0), Color(0.12, 0.17, 0.30))
 	bowler = build_kid(COL.rust, false)
 	bowler.position = Vector3(0, 0, -13.5)
 	add_child(bowler)
