@@ -754,6 +754,7 @@ var lefty_btn: Btn
 var banner: Brush
 var banner_tw: Tween
 var tut_title
+var tod_pill
 var tut_group: Control
 var tut_step: Pill
 var tut_stats: Label
@@ -1316,7 +1317,7 @@ func build_title():
 	tb.pressed.connect(func(): m.meta.tour.open())
 	var rb = mk_btn(st, "RECORDS", "purple", "", Vector2(14, 366), Vector2(150, 34), 13)
 	rb.pressed.connect(func(): m.meta.tour.open_records())
-	var v = lab(st, "v1.1 build integration-109", 13, Color(1, 1, 1, 0.6))
+	var v = lab(st, "v1.1 build integration-110", 13, Color(1, 1, 1, 0.6))
 	v.position = Vector2(14, 446)
 	s.gui_input.connect(func(e):
 		if ((e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed)) and U.tap_ok("title_tap", 400):
@@ -1363,14 +1364,14 @@ func build_lobby():
 	# venue card
 	mk_pill(st, "MIDNIGHT LIGHTS", Vector2(364, 100), Vector2(124, 24), CREAM, 11, TEAL_D, CREAM_D).head = true
 	var v = Venue.new()
-	mk(st, v, Vector2(364, 128), Vector2(124, 120))
+	mk(st, v, Vector2(364, 128), Vector2(124, 104))
 	if not m.flow.overs_forced:
 		m.flow.overs_i = 2
-	over_pill = mk_pill(st, "%d OVERS" % m.flow.OVERS_CHOICES[m.flow.overs_i], Vector2(372, 256), Vector2(108, 28), CREAM, 16, Color(0.35, 0.22, 0.05), Color(0.82, 0.62, 0.30))
-	wk_pill = mk_pill(st, "%d WICKETS" % m.flow.wkts, Vector2(372, 290), Vector2(108, 26), CREAM, 13, Color(0.35, 0.22, 0.05), Color(0.82, 0.62, 0.30))
+	over_pill = mk_pill(st, "%d OVERS" % m.flow.OVERS_CHOICES[m.flow.overs_i], Vector2(372, 238), Vector2(108, 28), CREAM, 16, Color(0.35, 0.22, 0.05), Color(0.82, 0.62, 0.30))
+	wk_pill = mk_pill(st, "%d WICKETS" % m.flow.wkts, Vector2(372, 270), Vector2(108, 26), CREAM, 13, Color(0.35, 0.22, 0.05), Color(0.82, 0.62, 0.30))
 	var wc = Control.new()
 	wc.mouse_filter = Control.MOUSE_FILTER_STOP
-	mk(st, wc, Vector2(364, 286), Vector2(124, 34))
+	mk(st, wc, Vector2(364, 268), Vector2(124, 28))
 	wc.gui_input.connect(func(e):
 		if ((e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed)) and U.tap_ok("wk_pill", 300):
 			m.flow.wkts = m.flow.wkts % m.flow.MAX_WICKETS + 1
@@ -1379,13 +1380,23 @@ func build_lobby():
 			wk_pill.queue_redraw())
 	var oc = Control.new()
 	oc.mouse_filter = Control.MOUSE_FILTER_STOP
-	mk(st, oc, Vector2(364, 100), Vector2(124, 184))
+	mk(st, oc, Vector2(364, 100), Vector2(124, 166))
 	oc.gui_input.connect(func(e):
 		if ((e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed)) and U.tap_ok("over_pill", 300):
 			m.flow.overs_i = (m.flow.overs_i + 1) % m.flow.OVERS_CHOICES.size()
 			m.sfx("tap", -12.0)
 			over_pill.text = "%d OVER%s" % [m.flow.OVERS_CHOICES[m.flow.overs_i], "" if m.flow.OVERS_CHOICES[m.flow.overs_i] == 1 else "S"]
 			over_pill.queue_redraw())
+	# time of day, picked before the match and held for the whole match
+	tod_pill = mk_pill(st, "TIME: SUNSET", Vector2(372, 302), Vector2(108, 26), CREAM, 13, Color(0.35, 0.22, 0.05), Color(0.82, 0.62, 0.30))
+	var tc = Control.new()
+	tc.mouse_filter = Control.MOUSE_FILTER_STOP
+	mk(st, tc, Vector2(364, 298), Vector2(124, 30))
+	tc.gui_input.connect(func(e):
+		if ((e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed)) and U.tap_ok("tod_pill", 300):
+			m.meta._cycle_tod()
+			tod_pill.text = "TIME: " + m.meta.tod_mode.to_upper()
+			tod_pill.queue_redraw())
 	# street rules toggle (rules in flow.gd: street_rules)
 	rules_pill = mk_pill(st, "STREET RULES: " + ("ON" if m.flow.street_rules else "OFF"), Vector2(327, 404), Vector2(200, 34), Color(0.98, 0.78, 0.30) if m.flow.street_rules else CREAM, 15, Color(0.35, 0.22, 0.05), Color(0.82, 0.62, 0.30))
 	var rc = Control.new()
@@ -1772,6 +1783,11 @@ func _process(delta):
 		result_brush.queue_redraw()
 	m.result_lines.text = m.result_lines.text.replace("Monsoon Strikers", opp_name().capitalize())
 	m.pause_score.text = m.pause_score.text.replace("Monsoon Strikers", opp_name().capitalize())
+	if tod_pill != null and m.meta != null:
+		var tt = "TIME: " + m.meta.tod_mode.to_upper()
+		if tod_pill.text != tt:
+			tod_pill.text = tt
+			tod_pill.queue_redraw()
 	# practice tutorial overlay driven by the real flow logic
 	var prac = (fl.mode == "practice" and show_hud) or preview == "tutorial"
 	if prac:

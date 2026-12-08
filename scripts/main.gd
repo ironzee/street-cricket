@@ -391,6 +391,7 @@ func _ready():
 		flow.open_setup()
 		meta.tour.open()
 	if ui_test == "setup": flow.open_setup()
+	elif ui_test == "lobby": ui.goto("lobby")
 	elif ui_test == "toss": flow.open_toss()
 	elif ui_test == "info":
 		flow.force_defaults(false)

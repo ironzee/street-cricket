@@ -146,7 +146,8 @@ func load_all():
 		week_done = cfg.get_value("ach", "week_done", [])
 		print("[meta] loaded stats %s unlocked=%d" % [str(stats), unlocked.size()])
 		m.ex.set_difficulty(cfg.get_value("settings", "level", "NORMAL")) if m.ex else null
-		tod_mode = cfg.get_value("settings", "tod", "auto")
+		tod_mode = cfg.get_value("settings", "tod", "sunset")
+		if tod_mode == "auto": tod_mode = "sunset"
 		daily_on = cfg.get_value("settings", "daily", false)
 		weather_mode = cfg.get_value("settings", "weather", "auto")
 		call_deferred("_apply_modes")
@@ -209,7 +210,7 @@ func play_bat(q: float, power := 1.0, air := false, edge := false, defend := fal
 	if q >= 1.0:
 		get_tree().create_timer(0.25).timeout.connect(func(): m.sfx("swell", -14.0))
 
-var tod_mode := "auto"      # auto, day, sunset, night
+var tod_mode := "sunset"    # day, sunset, night (chosen by the player; no per-over cycling)
 var weather_mode := "auto"  # auto (team-based), clear, rain
 var session_tod := "sunset"
 var tod_btn: Button = null
@@ -362,7 +363,7 @@ func _cycle_level():
 	refresh_panel()
 
 func _cycle_tod():
-	var order = ["auto", "day", "sunset", "night"]
+	var order = ["day", "sunset", "night"]
 	tod_mode = order[(order.find(tod_mode) + 1) % order.size()]
 	m.sfx("tap", -12.0)
 	_apply_tod()
