@@ -148,6 +148,7 @@ var loft = false
 
 var anim_t = 0.0
 var runup_t = 0.0
+var bstyle: Dictionary = {"run": "runup_fast", "bowl": "bowl_fast", "dur": 1.15, "z0": -13.5, "rs": 1.0}
 var arm_t = 0.0
 var between_t = 0.0
 var chase_t = 0.0
@@ -2033,6 +2034,7 @@ func next_ball():
 		aim_ring.visible = false
 	swing_age = 99.0
 	bowler.position = Vector3(0, 0, -13.5)
+	Chars.play(bowler, "idle")
 	arm_pivot.rotation = Vector3.ZERO
 	if flow.innings_done():
 		innings_end()
@@ -2044,6 +2046,10 @@ func next_ball():
 	state = BOWL_RUNUP
 	runup_t = 0.0
 	prep_delivery()
+	# bowler animation: run-up and delivery clip chosen by the coming delivery type
+	bstyle = Chars.Teen.bowl_style(String(pending_dd.get("type", "fast")))
+	bowler.position = Vector3(0, 0, bstyle.z0)
+	Chars.play(bowler, bstyle.run, bstyle.rs)
 
 func innings_end():
 	flow.hide_hud()
@@ -3224,17 +3230,23 @@ func _process(delta):
 	match state:
 		BOWL_RUNUP:
 			runup_t += d
-			var st = clamp(runup_t / 1.15, 0.0, 1.0)
-			bowler.position.z = lerp(-13.5, -8.8, st)
-			bowler.position.y = abs(sin(runup_t * 14.0)) * 0.12
-			if runup_t >= 1.15:
+			var st = clamp(runup_t / bstyle.dur, 0.0, 1.0)
+			# ease in (accelerate) then hold pace into the crease
+			bowler.position.z = lerp(float(bstyle.z0), -8.8, st * (2.0 - st) * 0.5 + st * 0.5)
+			if runup_t >= bstyle.dur:
 				state = BOWL_ARM
 				arm_t = 0.0
+				Chars.play(bowler, bstyle.bowl, 1.0)
 		BOWL_ARM:
 			arm_t += d
-			arm_pivot.rotation_degrees.x = lerp(0.0, 260.0, clamp(arm_t / 0.45, 0.0, 1.0))
+			if arm_pivot.visible:
+				arm_pivot.rotation_degrees.x = lerp(0.0, 260.0, clamp(arm_t / 0.45, 0.0, 1.0))
 			if arm_t >= 0.32 and not ball_live:
 				deliver()
+				# follow-through: bowler carries on a couple of strides, off the line of the ball
+				var twf = create_tween()
+				twf.tween_property(bowler, "position:x", -1.5, 0.6).set_trans(Tween.TRANS_SINE)
+				twf.parallel().tween_property(bowler, "position:z", -7.4, 0.6).set_trans(Tween.TRANS_SINE)
 			if arm_t >= 0.9 and state == BOWL_ARM:
 				state = FLIGHT
 		FLIGHT:
