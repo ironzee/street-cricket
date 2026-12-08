@@ -3687,6 +3687,18 @@ var pp_state := 0   # 0 none, 1 powerplay on, 2 announced end
 func is_powerplay() -> bool:
 	return flow.mode == "match" and TOTAL_BALLS >= 18 and balls < 6 and not flow.super_over
 
+# no fielder may stand within about 34 ft (10.4 m) of the batter. The pitch is 16.6 game units for
+# 20.12 m, so 34 ft is about 8.5 units. Keeper and the scenery slips are exempt.
+const FIELD_KEEPOUT = 8.5
+func keepout_xz(w: Vector2) -> Vector2:
+	var c = Vector2(0.55, 7.0)
+	var d = w - c
+	if d.length() >= FIELD_KEEPOUT:
+		return w
+	if d.length() < 0.01:
+		d = Vector2(0, -1)
+	return c + d.normalized() * FIELD_KEEPOUT
+
 func reset_fielders():
 	var pp = is_powerplay()
 	if pp and pp_state != 1:
@@ -3702,6 +3714,8 @@ func reset_fielders():
 			var hp: Vector3 = fielder_home[i]
 			if pp and Vector2(hp.x, hp.z).length() > 9.0:
 				hp = Vector3(hp.x * 0.6, hp.y, hp.z * 0.6)
+			var hxz = keepout_xz(Vector2(hp.x, hp.z))
+			hp = Vector3(hxz.x, hp.y, hxz.y)
 			fielders[i].position = hp
 			fielders[i].rotation = Vector3.ZERO
 			fielders[i].look_at(Vector3(0, 0, 6), Vector3.UP)

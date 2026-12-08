@@ -547,6 +547,9 @@ func set_field_spot(i: int, w: Vector2):
 		return
 	w.x = clamp(w.x, -18.0, 18.0)
 	w.y = clamp(w.y, -18.0, 8.0)
+	w = m.keepout_xz(w)
+	w.x = clamp(w.x, -18.0, 18.0)
+	w.y = clamp(w.y, -18.0, 8.0)
 	field_home[i] = Vector3(w.x, 0.0, w.y)
 	if i < m.fielders.size():
 		m.fielders[i].position = field_home[i]
