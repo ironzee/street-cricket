@@ -237,7 +237,8 @@ var sw_yaw = 0.0
 var shot_name = ""
 var fielder_home := []
 var catch_rolls := {}
-const FIELDER_SPEED = 5.5
+const FIELDER_SPEED = 4.8
+const FIELDER_ACCEL = 9.0
 var bot_mode = ""
 var planned_err = 0.0
 var will_swing = true
@@ -641,6 +642,7 @@ func build_world():
 		sl_f.rotation_degrees.y = 180
 		sl_f.scale = Vector3(1.0, 0.82, 1.0)
 		sl_f.rotation_degrees.x = 20.0
+		sl_f.visible = false   # 6 a side: bowler, keeper and 4 fielders
 		add_child(sl_f)
 		_jersey(sl_f, "%d" % (3 + int(sp.x) * -1))
 	for f in fielders:
@@ -3643,7 +3645,7 @@ func step_ball(d: float):
 						sfx("ooh", -6.0)
 						end_ball(0, true, "caught")
 						return
-				if bounced and d2 < 1.0 and ball_vel.length() < 16.0:
+				if bounced and d2 < 1.4 and ball_vel.length() < 20.0:
 					var dist = Vector2(ball_pos.x, ball_pos.z - Z_CONTACT).length()
 					var rr = decided_runs if decided_runs >= 0 else clamp(int(dist / 6.0), 0, 3)
 					hold_ball_with(f)
@@ -3742,10 +3744,28 @@ func move_fielders(d: float):
 	order.sort_custom(func(a, b): return a[0] < b[0])
 	for i in range(order.size()):
 		var f: Node3D = order[i][1]
+		var fxz = Vector2(f.position.x, f.position.z)
 		if i < 2:
-			var to = target_xz - Vector2(f.position.x, f.position.z)
+			var tgt = target_xz
+			if bounced:
+				# run to where he can actually cut the ball off, not just to where it is now
+				tgt = Vector2(ball_pos.x + ball_vel.x * 0.9, ball_pos.z + ball_vel.z * 0.9)
+				var fs0 = FIELDER_SPEED * (1.0 if i == 0 else 0.8)
+				for k in range(1, 16):
+					var tt = 0.2 * k
+					var bp = Vector2(ball_pos.x + ball_vel.x * tt * (1.0 - 0.1 * tt), ball_pos.z + ball_vel.z * tt * (1.0 - 0.1 * tt))
+					if fxz.distance_to(bp) <= fs0 * tt * 0.85:
+						tgt = bp
+						break
+			var to = tgt - fxz
+			var top = FIELDER_SPEED * (1.0 if i == 0 else 0.8)
+			var cur = float(f.get_meta("rspd", 0.0))
 			if to.length() > 0.15:
-				var stepv = to.normalized() * min(to.length(), FIELDER_SPEED * d * (1.0 if i == 0 else 0.8))
+				# human start: ramp up to top speed, slow down into the pickup
+				var want = min(top, max(1.2, to.length() * 3.0))
+				cur = move_toward(cur, want, FIELDER_ACCEL * d)
+				f.set_meta("rspd", cur)
+				var stepv = to.normalized() * min(to.length(), cur * d)
 				f.position.x += stepv.x
 				f.position.z += stepv.y
 				f.position.y = 0.0   # the run clip already bobs the hips; a second bob on the root made it jitter
@@ -3753,8 +3773,12 @@ func move_fielders(d: float):
 				if not f.has_meta("chasing"):
 					f.set_meta("chasing", true)
 					Chars.play(f, "run", 1.0, 0.0)
+				var ap2: AnimationPlayer = f.get_meta("anim") if f.has_meta("anim") else null
+				if ap2 != null and ap2.current_animation == "run":
+					ap2.speed_scale = clamp(cur / 4.2, 0.55, 1.25)
 			elif f.has_meta("chasing"):
 				f.remove_meta("chasing")
+				f.set_meta("rspd", 0.0)
 				Chars.play(f, "keeper_ready", 0.6)
 
 var pp_state := 0   # 0 none, 1 powerplay on, 2 announced end
@@ -3791,6 +3815,7 @@ func reset_fielders():
 			var hxz = keepout_xz(Vector2(hp.x, hp.z))
 			hp = Vector3(hxz.x, hp.y, hxz.y)
 			fielders[i].position = hp
+			fielders[i].set_meta("rspd", 0.0)
 			if fielders[i].has_meta("chasing"):
 				fielders[i].remove_meta("chasing")
 				Chars.play(fielders[i], "keeper_ready", 0.6, randf())

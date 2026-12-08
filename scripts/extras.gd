@@ -205,7 +205,7 @@ func scorecard_text() -> String:
 
 # ---------- fielding positions + smarter field (adapts to where the user hits) ----------
 const EXTRA_SPOTS = [Vector3(-16, 0, -6), Vector3(16, 0, -7), Vector3(-9.5, 0, 3.5), Vector3(10, 0, 3.0)]
-const FIELD_N = [0, 2, 4]               # extra fielders by difficulty
+const FIELD_N = [0, 0, 0]               # extra fielders by difficulty
 var base_f: Array = []
 var extra_f: Array = []
 var hit_hist: Array = []                # recent hit angles (radians, 0 = straight, + = right)
@@ -227,7 +227,13 @@ func build_extra_fielders():
 func apply_field():
 	# called at the start of every innings: choose how many fielders by level
 	var n = FIELD_N[diff_i]
-	var active = base_f.duplicate()
+	# 6 a side: bowler, keeper and 4 fielders, so only 4 of the 6 standing spots are used
+	var active = []
+	for bi in range(base_f.size()):
+		var keepf = bi in [0, 1, 4, 5]
+		base_f[bi].visible = keepf
+		if keepf:
+			active.append(base_f[bi])
 	for i in range(extra_f.size()):
 		var on = i < n
 		extra_f[i].visible = on
