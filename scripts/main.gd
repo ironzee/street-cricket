@@ -302,6 +302,7 @@ func _ready():
 		elif a == "--replay-test": replay_test = true
 		elif a == "--lag-test": lag_test = true
 		elif a == "--aud-test": aud_test = true
+		elif a == "--proj-test": proj_test = true
 		elif a == "--lady-test": lady_test = true
 		elif a.begins_with("--aud-cam="):
 			var q = a.get_slice("=", 1).split(",")
@@ -3123,6 +3124,10 @@ var aud_cam_pos = Vector3(-8.0, 3.2, 8.5)
 var aud_cam_at = Vector3(-12.0, 1.0, 2.2)
 
 func _process_main(delta):
+	if proj_test and Time.get_ticks_msec() > 4500 and not proj_done:
+		proj_done = true
+		for c in [Vector3(-26, 6.2, -16), Vector3(23.5, 4.8, -18), Vector3(-12.5, 0.8, 2.2), Vector3(-19, 0.8, -4), Vector3(19, 0.8, -4), Vector3(-19, 0.8, 4), Vector3(19, 0.8, 4), Vector3(-19, 0.8, -10), Vector3(19, 0.8, -10), Vector3(-18.5, 3.2, -18), Vector3(13.5, 0.8, -17), Vector3(-8, 0.8, -19)]:
+			print("[proj] ", c, " -> ", cam.unproject_position(c), " behind=", cam.is_position_behind(c))
 	if lady_test and not lady_done and Time.get_ticks_msec() > 3500:
 		lady_done = true
 		window_smash(Vector3(0, 5.0, -16.0))
@@ -4425,6 +4430,8 @@ func build_neighbors():
 const LADY_LINE = "Oye! My window!"   # one constant so the window lady's line is easy to swap
 var audience: Array = []
 var aud_test = false
+var proj_test = false
+var proj_done = false
 var lady_test = false
 var lady_done = false
 
@@ -4436,6 +4443,10 @@ func build_audience():
 		[Vector3(13.5, 0.46, -ROOF_HALF + 2.8), 0.35 + PI, Color(0.30, 0.45, 0.90)],
 		[Vector3(-26.8, 6.0, -16.0), PI, Color(0.20, 0.70, 0.40)],
 		[Vector3(-25.0, 6.0, -16.3), PI, Color(0.55, 0.25, 0.60)],
+		[Vector3(-19.3, 1.0, -10.0), 0.0, Color(0.92, 0.92, 0.90)],
+		[Vector3(-19.3, 1.0, -6.8), 0.0, Color(0.95, 0.60, 0.20)],
+		[Vector3(19.3, 1.0, -10.0), 0.0, Color(0.30, 0.45, 0.90)],
+		[Vector3(19.3, 1.0, -6.8), 0.0, Color(0.85, 0.40, 0.30)],
 	]
 	for sd in seats:
 		var k = build_kid(sd[2], false)
@@ -4444,6 +4455,8 @@ func build_audience():
 		add_child(k)
 		k.look_at(Vector3(0, k.position.y, 2.0))
 		k.rotate_y(PI)
+		if k.position.y > 5.0:
+			k.scale = Vector3.ONE * 2.1   # far up on the tank: bigger so it reads from the batting camera
 		Chars.play(k, "sit", 0.9, randf() * 2.0)
 		audience.append(k)
 
