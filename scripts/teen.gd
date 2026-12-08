@@ -283,6 +283,14 @@ static func build_anims() -> AnimationLibrary:
 		[0.55, {"spine": V(0.7), "shR": V(-3.6, 0, -0.1), "shL": V(0.4, 0, 0.4), "elR": V(-0.2), "hipL": V(-0.3), "hipR": V(0.2), "knL": V(0.4), "knR": V(0.5), "y": -0.14}],
 	]
 	lib.add_animation("throw", _clip(thk, 0.55, false))
+	# pickup: scoop the ball on the move, rise into the throw's first pose (ends where "throw" starts)
+	var pk = [
+		[0.0, {"spine": V(0.3), "shL": V(0.4), "shR": V(-0.4), "elL": V(-1.0), "elR": V(-1.0), "hipL": V(-0.6), "hipR": V(0.4), "knL": V(0.7), "knR": V(0.4), "y": -0.1}],
+		[0.16, {"spine": V(1.0), "head": V(-0.5), "shL": V(-0.8), "shR": V(-0.8), "elL": V(-0.2), "elR": V(-0.2), "hipL": V(-1.0), "hipR": V(0.2), "knL": V(1.3), "knR": V(0.9), "y": -0.35}],
+		[0.36, {"spine": V(0.4), "head": V(-0.1), "shL": V(-0.9), "shR": V(-0.9), "elL": V(-1.0), "elR": V(-1.0), "hipL": V(-0.6), "hipR": V(0.3), "knL": V(0.6), "knR": V(0.4), "y": -0.15}],
+		[0.5, {"spine": V(0.2), "shR": V(-0.4, 0, -0.2), "shL": V(-0.6, 0, 0.2), "elR": V(-0.6), "hipL": V(-0.4), "hipR": V(0.2), "knL": V(0.5), "knR": V(0.3), "y": -0.1}],
+	]
+	lib.add_animation("pickup", _clip(pk, 0.5, false))
 	# catch: dive forward, arms reaching, body horizontal-ish
 	var ck = [
 		[0.0, {"spine": V(0.2), "shL": V(-1.3, 0, 0.1), "shR": V(-1.3, 0, -0.1), "elL": V(-0.4), "elR": V(-0.4), "hipL": V(-0.4), "hipR": V(0.3), "knL": V(0.7), "knR": V(0.5), "y": -0.2}],

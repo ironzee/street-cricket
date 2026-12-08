@@ -1784,13 +1784,13 @@ func catch_cinematic(f: Node3D):
 	var target = Vector3(ball_pos.x - fwd.x * 1.3, 0, ball_pos.z - fwd.z * 1.3)
 	if low_or_wide:
 		var tw0 = create_tween()
-		tw0.tween_property(f, "position", target, 0.14)
+		tw0.tween_property(f, "position", target, 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 		Chars.play(f, "dive", 1.0)
 	else:
 		# a normal take: the fielder shuffles under it and cups his hands, no dive
 		target = Vector3(ball_pos.x - fwd.x * 0.35, 0, ball_pos.z - fwd.z * 0.35)
 		var tw1 = create_tween()
-		tw1.tween_property(f, "position", target, 0.14)
+		tw1.tween_property(f, "position", target, 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 		Chars.play(f, "catch", 1.0)
 	var hand = Vector3(f.position.x + fwd.x * 2.4, 0.7, f.position.z + fwd.z * 2.4)
 	catch_hand = hand
@@ -2788,9 +2788,16 @@ func throw_visual(f: Node3D):
 	if dist < 3.0:
 		return
 	print("[throw] dist=%.1f" % dist)
-	f.rotation.y = atan2(to.x - from.x, to.z - from.z)
-	Chars.play(f, "throw", 1.0)
+	f.remove_meta("chasing")
+	var face = atan2(to.x - from.x, to.z - from.z)
+	var tw_turn = create_tween()
+	tw_turn.tween_property(f, "rotation:y", f.rotation.y + angle_difference(f.rotation.y, face), 0.2)
+	Chars.play(f, "pickup", 1.0)
 	var hb = held_hb
+	await get_tree().create_timer(0.45).timeout
+	if not is_instance_valid(f):
+		return
+	Chars.play(f, "throw", 1.0)
 	await get_tree().create_timer(0.28).timeout
 	if hb:
 		hb.visible = false
@@ -3680,8 +3687,14 @@ func move_fielders(d: float):
 				var stepv = to.normalized() * min(to.length(), FIELDER_SPEED * d * (1.0 if i == 0 else 0.8))
 				f.position.x += stepv.x
 				f.position.z += stepv.y
-				f.position.y = abs(sin(anim_t * 16.0)) * 0.1
-				f.rotation.y = lerp_angle(f.rotation.y, atan2(to.x, to.y), 0.3)
+				f.position.y = 0.0   # the run clip already bobs the hips; a second bob on the root made it jitter
+				f.rotation.y = lerp_angle(f.rotation.y, atan2(to.x, to.y), clamp(d * 12.0, 0.0, 1.0))
+				if not f.has_meta("chasing"):
+					f.set_meta("chasing", true)
+					Chars.play(f, "run", 1.0, 0.0)
+			elif f.has_meta("chasing"):
+				f.remove_meta("chasing")
+				Chars.play(f, "keeper_ready", 0.6)
 
 var pp_state := 0   # 0 none, 1 powerplay on, 2 announced end
 func is_powerplay() -> bool:
@@ -3717,6 +3730,9 @@ func reset_fielders():
 			var hxz = keepout_xz(Vector2(hp.x, hp.z))
 			hp = Vector3(hxz.x, hp.y, hxz.y)
 			fielders[i].position = hp
+			if fielders[i].has_meta("chasing"):
+				fielders[i].remove_meta("chasing")
+				Chars.play(fielders[i], "keeper_ready", 0.6, randf())
 			fielders[i].rotation = Vector3.ZERO
 			fielders[i].look_at(Vector3(0, 0, 6), Vector3.UP)
 			fielders[i].rotate_y(PI)
