@@ -149,6 +149,7 @@ func load_all():
 		tod_mode = cfg.get_value("settings", "tod", "sunset")
 		if tod_mode == "auto": tod_mode = "sunset"
 		daily_on = cfg.get_value("settings", "daily", false)
+		replay_on = cfg.get_value("settings", "replay", true)
 		weather_mode = cfg.get_value("settings", "weather", "auto")
 		call_deferred("_apply_modes")
 
@@ -158,6 +159,7 @@ func save_all():
 	cfg.set_value("settings", "level", m.ex.DIFFS[m.ex.diff_i] if m.ex else "NORMAL")
 	cfg.set_value("settings", "tod", tod_mode)
 	cfg.set_value("settings", "daily", daily_on)
+	cfg.set_value("settings", "replay", replay_on)
 	cfg.set_value("settings", "weather", weather_mode)
 	for k in stats.keys():
 		cfg.set_value("stats", k, stats[k])
@@ -214,6 +216,8 @@ var tod_mode := "sunset"    # day, sunset, night (chosen by the player; no per-o
 var weather_mode := "auto"  # auto (team-based), clear, rain
 var session_tod := "sunset"
 var tod_btn: Button = null
+var replay_on := true
+var replay_btn: Button = null
 var daily_btn: Button = null
 var voice_btn: Button = null
 var lefty_btn: Button = null
@@ -307,16 +311,20 @@ func _build_panel():
 	lbl_stats.position = Vector2(20, row + 44)
 	lbl_stats.size = Vector2(400, 130)
 	lbl_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_btn(box, "SOUND TEST", 14, Vector2(12, 424), Vector2(135, 40), func():
+	_btn(box, "SOUND TEST", 12, Vector2(12, 424), Vector2(100, 40), func():
 		if OS.has_feature("web"):
 			JavaScriptBridge.eval("window.rxiBeep && window.rxiBeep()", true)
 		m.sfx("bat_crack", 0.0)
 		m.sfx("cheer", -6.0), Color(0.16, 0.42, 0.50))
-	lefty_btn = _btn(box, "", 14, Vector2(153, 424), Vector2(135, 40), func():
+	replay_btn = _btn(box, "", 12, Vector2(220, 424), Vector2(100, 40), func():
+		replay_on = not replay_on
+		save_all()
+		refresh_panel(), Color(0.20, 0.42, 0.50))
+	lefty_btn = _btn(box, "", 12, Vector2(116, 424), Vector2(100, 40), func():
 		lefty = not lefty
 		save_all()
 		refresh_panel(), Color(0.31, 0.16, 0.42))
-	_btn(box, "CLOSE", 18, Vector2(294, 424), Vector2(134, 40), toggle_panel, Color(0.95, 0.48, 0.09))
+	_btn(box, "CLOSE", 16, Vector2(324, 424), Vector2(104, 40), toggle_panel, Color(0.95, 0.48, 0.09))
 
 func toggle_panel():
 	m.sfx("tap", -12.0)
@@ -427,6 +435,8 @@ func refresh_panel():
 		wx_btn.text = "WEATHER: " + weather_mode.to_upper()
 	if daily_btn:
 		daily_btn.text = "DAILY CHALLENGE: " + ("ON" if daily_on else "OFF")
+	if replay_btn:
+		replay_btn.text = "REPLAY: " + ("ON" if replay_on else "OFF")
 	if lefty_btn:
 		lefty_btn.text = "BATTER: " + ("LEFT" if lefty else "RIGHT")
 	if voice_btn and m.cm:

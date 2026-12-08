@@ -1317,7 +1317,7 @@ func build_title():
 	tb.pressed.connect(func(): m.meta.tour.open())
 	var rb = mk_btn(st, "RECORDS", "purple", "", Vector2(14, 366), Vector2(150, 34), 13)
 	rb.pressed.connect(func(): m.meta.tour.open_records())
-	var v = lab(st, "v1.1 build integration-111", 13, Color(1, 1, 1, 0.6))
+	var v = lab(st, "v1.1 build integration-112", 13, Color(1, 1, 1, 0.6))
 	v.position = Vector2(14, 446)
 	s.gui_input.connect(func(e):
 		if ((e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed)) and U.tap_ok("title_tap", 400):
@@ -1670,26 +1670,36 @@ func build_result_pause():
 	st2.offset_bottom = 240
 	ps.add_child(st2)
 	var pn2 = Panel2.new()
-	mk(st2, pn2, Vector2(277, 90), Vector2(300, 378))
+	mk(st2, pn2, Vector2(277, 90), Vector2(300, 372))
 	mk_brush(st2, "PAUSED", Vector2(292, 60), Vector2(270, 66), 36, TEAL_D)
 	m.pause_score = lab(st2, "", 17, Color(0.14, 0.2, 0.22), false)
 	m.pause_score.position = Vector2(287, 150)
 	m.pause_score.size = Vector2(280, 40)
 	m.pause_score.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var pr = mk_btn(st2, "RESUME", "orange", "", Vector2(307, 210), Vector2(240, 54), 22)
+	var pr = mk_btn(st2, "RESUME", "orange", "", Vector2(307, 196), Vector2(240, 46), 21)
 	pr.pressed.connect(func(): m._on_pause())
-	var prs = mk_btn(st2, "MENU", "teal", "", Vector2(307, 280), Vector2(240, 54), 22)
+	var prr = mk_btn(st2, "RESTART GAME", "teal", "", Vector2(307, 248), Vector2(240, 46), 20)
+	prr.pressed.connect(func():
+		m.pause_panel.visible = false
+		m.state = m.prev_state
+		m.sfx("tap", -10.0)
+		m.restart_game())
+	var pq = mk_btn(st2, "QUIT GAME", "teal", "", Vector2(307, 300), Vector2(240, 46), 20)
+	pq.pressed.connect(func():
+		m.sfx("tap", -10.0)
+		m.quit_to_title())
+	var prs = mk_btn(st2, "MENU", "teal_d", "", Vector2(307, 352), Vector2(116, 46), 17)
 	prs.pressed.connect(func():
 		m.pause_panel.visible = false
 		m.state = m.prev_state
 		m.sfx("tap", -10.0)
 		m.flow.hide_hud()
 		m.flow.open_setup())
-	lefty_btn = mk_btn(st2, "LEFTY: OFF", "teal_d", "", Vector2(307, 350), Vector2(240, 54), 20)
+	lefty_btn = mk_btn(st2, "LEFTY: OFF", "teal_d", "", Vector2(431, 352), Vector2(116, 46), 15)
 	lefty_btn.pressed.connect(func(): set_lefty(not lefty))
 	if lefty:
 		lefty_btn.text = "LEFTY: ON"
-	quality_btn = mk_btn(st2, "QUALITY: HIGH", "teal_d", "", Vector2(307, 414), Vector2(240, 54), 20)
+	quality_btn = mk_btn(st2, "QUALITY: HIGH", "teal_d", "", Vector2(307, 404), Vector2(240, 46), 18)
 	quality_btn.pressed.connect(func(): cycle_quality())
 	sync_quality_btn()
 	var pg = RoundBtn.new()

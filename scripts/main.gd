@@ -48,6 +48,12 @@ var ex: Node = null
 var asst: Node = null
 var meta: Node = null
 var cam_rig: Node = null
+var rp = null
+var replay_test = false
+var lag_test = false
+var restart_test = false
+var lag_last = 0
+var replay_shot_dir = ""
 var cur_wide = false
 var cur_noball = false
 var umpire: Node3D
@@ -292,6 +298,10 @@ func _ready():
 		elif a == "--fast": fast = true
 		elif a == "--bowl-first": bowl_first_test = true
 		elif a == "--practice": practice_test = true
+		elif a == "--replay-test": replay_test = true
+		elif a == "--lag-test": lag_test = true
+		elif a == "--restart-test": restart_test = true
+		elif a.begins_with("--replay-shots="): replay_shot_dir = a.get_slice("=", 1)
 		elif a.begins_with("--sub="): sub_arg = a.get_slice("=", 1)
 		elif a == "--super-test": super_test = true
 		elif a.begins_with("--level="): level_arg = a.get_slice("=", 1)
@@ -367,6 +377,8 @@ func _ready():
 	cam_rig = load("res://scripts/camera_rig.gd").new()
 	add_child(cam_rig)
 	cam_rig.setup(self)
+	rp = load("res://scripts/replay.gd").new()
+	rp.setup(self)
 	asst = load("res://scripts/assist.gd").new()
 	add_child(asst)
 	asst.setup(self)
@@ -1752,6 +1764,20 @@ func _on_pause():
 		pause_panel.visible = true
 		sfx("tap", -10.0)
 
+func restart_game():
+	Engine.time_scale = 1.0
+	ex.hide_summary()
+	result_panel.visible = false
+	flow.hide_hud()
+	if flow.mode == "practice":
+		flow.begin_practice()
+	else:
+		flow.launch_match()
+
+func quit_to_title():
+	Engine.time_scale = 1.0
+	get_tree().reload_current_scene()
+
 func over_text(b: int) -> String:
 	return "%d.%d ov" % [b / 6, b % 6]
 
@@ -2185,6 +2211,8 @@ func tick_shot_arrow():
 		shot_arrow.scale = Vector3(1, 1, 0.55 + 0.45 * (1.0 if loft else 0.6))
 
 func deliver():
+	if rp != null:
+		rp.mark_release()
 	if held_hb:
 		held_hb.visible = false
 		held_hb = null
@@ -2389,6 +2417,8 @@ func contact():
 		return
 	asst.on_contact(res)
 	contacted = true
+	if rp != null:
+		rp.mark_contact()
 	if aim_ring:
 		aim_ring.visible = false
 	ball_vel = res.vel
@@ -2529,7 +2559,10 @@ func end_ball(r: int, wicket: bool, note: String):
 		six_streak = 0
 	ball_live = false
 	trail_on = false
-	if (r == 6 or wicket) and contacted and flow.mode == "match" and not fast:
+	var cam_replay = flow.mode == "match" and not fast and meta != null and meta.replay_on and (r == 4 or r == 6 or wicket) and (contacted or wicket) and (not auto_play or replay_test)
+	if cam_replay:
+		rp.request("wicket" if wicket else "boundary", note)
+	elif (r == 6 or wicket) and contacted and flow.mode == "match" and not fast:
 		start_replay()
 	rec_path.clear()
 	var extra = 0
@@ -3072,6 +3105,16 @@ func apply_quality(q: int):
 	print("[perf] quality set to %d" % quality)
 
 func _process(delta):
+	if lag_test:
+		var ut = Time.get_ticks_usec()
+		if lag_last > 0 and (ut - lag_last) > 40000:
+			print("[lag] state=%d gap=%dms balls=%d" % [state, (ut - lag_last) / 1000, balls])
+		lag_last = ut
+	if rp != null:
+		if rp.tick(delta):
+			return
+		if flow.mode == "match" and (state == BOWL_RUNUP or state == BOWL_ARM or state == FLIGHT or state == HITBALL or state == BETWEEN or state == CHASE):
+			rp.record(delta)
 	tick_replay(delta)
 	rot_poll += delta
 	if rot_poll > 0.3:
@@ -3173,6 +3216,11 @@ func _process(delta):
 	if pause_at > 0.0 and not pause_done and elapsed >= pause_at:
 		pause_done = true
 		_on_pause()
+		if restart_test:
+			await get_tree().create_timer(0.5).timeout
+			_on_pause()
+			restart_game()
+			print("[restart] ok balls=%d runs=%d" % [balls, runs])
 	if shot_dir != "" and shot_i < shot_times.size() and elapsed >= shot_times[shot_i]:
 		var p = "%s/shot%d.png" % [shot_dir, shot_i + 1]
 		shot_i += 1
@@ -3831,6 +3879,12 @@ func pigeon_flutter():
 func update_aim_hud():
 	for i in range(hud_aim.size()):
 		hud_aim[i].add_theme_color_override("font_color", COL.gold if i == aim_idx else Color(1, 1, 1, 0.35))
+
+func _input(event):
+	if rp != null and rp.playing:
+		if (event is InputEventMouseButton and event.pressed) or (event is InputEventScreenTouch and event.pressed) or (event is InputEventKey and event.pressed):
+			rp.finish()
+			get_viewport().set_input_as_handled()
 
 func _unhandled_input(event):
 	if state == TITLE:

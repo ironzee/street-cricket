@@ -99,7 +99,7 @@ static func make(cap := false, hair_kind := "") -> Node3D:
 		play(root, "idle", 1.0, randf() * 2.0)
 	return root
 
-const BLEND = {"run": 0.2, "idle": 0.25, "keeper_ready": 0.25, "dive": 0.1, "catch": 0.1, "throw": 0.12, "pickup": 0.12, "dejected": 0.2}
+const BLEND = {"swing": 0.03, "bowl_fast": 0.08, "bowl_bounce": 0.08, "bowl_spin": 0.08, "bowl_slow": 0.08, "run": 0.2, "idle": 0.25, "keeper_ready": 0.25, "dive": 0.1, "catch": 0.1, "throw": 0.12, "pickup": 0.12, "dejected": 0.2}
 
 static func play(k: Node3D, clip: String, speed := 1.0, start := 0.0):
 	if not k or not k.has_meta("anim"):
