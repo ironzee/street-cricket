@@ -11,6 +11,9 @@ const JOINT = {
 	"hipL": Vector3(-0.095, 0.90, 0), "knL": Vector3(-0.10, 0.50, 0.01),
 	"hipR": Vector3(0.095, 0.90, 0), "knR": Vector3(0.10, 0.50, 0.01),
 }
+const SIT_HIP = -1.45
+const SIT_KNEE = 1.5
+const SIT_Y = -0.46
 const SHADER = """
 shader_type spatial;
 uniform vec4 pal[10];
@@ -332,6 +335,17 @@ static func build_anims() -> AnimationLibrary:
 		var jump = absf(sin(i / 4.0 * PI * 2.0)) * 0.1
 		cb.append([i * 0.2, {"spine": V(-0.12), "head": V(-0.25), "shR": V(-3.0, 0, -0.3), "shL": V(-2.5, 0, 0.45), "elR": V(-0.3), "elL": V(-1.5), "hipL": V(-0.1), "hipR": V(-0.1), "knL": V(0.3), "knR": V(0.3), "y": -0.05 + jump}])
 	lib.add_animation("celebrate", _clip(cb, 0.8, true))
+	# sit: seated on a chair or tank lid, relaxed, hips dropped to seat height
+	var sk2 = []
+	for i in range(5):
+		var s2 = sin(i / 4.0 * TAU)
+		sk2.append([i * 0.6, {"spine": V(0.06 + 0.02 * s2, 0.05 * s2), "head": V(-0.05, -0.08 * s2), "shL": V(0.3, 0, 0.1), "shR": V(0.3, 0, -0.1), "elL": V(-0.9), "elR": V(-0.9), "hipL": V(SIT_HIP, 0, -0.08), "hipR": V(SIT_HIP, 0, 0.08), "knL": V(SIT_KNEE), "knR": V(SIT_KNEE), "y": SIT_Y}])
+	lib.add_animation("sit", _clip(sk2, 2.4, true))
+	var sc2 = []
+	for i in range(5):
+		var j2 = absf(sin(i / 4.0 * PI * 2.0)) * 0.06
+		sc2.append([i * 0.2, {"spine": V(-0.05), "head": V(-0.2), "shR": V(-2.9, 0, -0.3), "shL": V(-2.5, 0, 0.4), "elR": V(-0.3), "elL": V(-0.4), "hipL": V(SIT_HIP, 0, -0.08), "hipR": V(SIT_HIP, 0, 0.08), "knL": V(SIT_KNEE), "knR": V(SIT_KNEE), "y": SIT_Y + j2}])
+	lib.add_animation("sit_cheer", _clip(sc2, 0.8, true))
 	# six_pose: both arms straight up, back arched, big bounce - the money shot
 	var sp = []
 	for i in range(5):

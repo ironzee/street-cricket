@@ -301,6 +301,12 @@ func _ready():
 		elif a == "--practice": practice_test = true
 		elif a == "--replay-test": replay_test = true
 		elif a == "--lag-test": lag_test = true
+		elif a == "--aud-test": aud_test = true
+		elif a == "--lady-test": lady_test = true
+		elif a.begins_with("--aud-cam="):
+			var q = a.get_slice("=", 1).split(",")
+			aud_cam_pos = Vector3(q[0].to_float(), q[1].to_float(), q[2].to_float())
+			aud_cam_at = Vector3(q[3].to_float(), q[4].to_float(), q[5].to_float())
 		elif a == "--restart-test": restart_test = true
 		elif a.begins_with("--replay-shots="): replay_shot_dir = a.get_slice("=", 1)
 		elif a.begins_with("--sub="): sub_arg = a.get_slice("=", 1)
@@ -3107,6 +3113,19 @@ func apply_quality(q: int):
 	print("[perf] quality set to %d" % quality)
 
 func _process(delta):
+	_process_main(delta)
+	if aud_test:
+		cam.position = aud_cam_pos
+		cam.look_at(aud_cam_at)
+		cam.fov = 60.0
+
+var aud_cam_pos = Vector3(-8.0, 3.2, 8.5)
+var aud_cam_at = Vector3(-12.0, 1.0, 2.2)
+
+func _process_main(delta):
+	if lady_test and not lady_done and Time.get_ticks_msec() > 3500:
+		lady_done = true
+		window_smash(Vector3(0, 5.0, -16.0))
 	if lag_test:
 		var ut = Time.get_ticks_usec()
 		if lag_last > 0 and (ut - lag_last) > 40000:
@@ -4059,6 +4078,7 @@ func window_smash(p: Vector3):
 	for wx in [-1.7, 1.7]:
 		add_box(wall, Vector3(2.2, 2.6, 0.12), Vector3(wx, 0.6, -0.02), Color(0.10, 0.12, 0.2))
 	var pane = add_box(wall, Vector3(2.0, 2.4, 0.06), Vector3(-1.7, 0.6, -0.1), Color(0.55, 0.85, 1.0), true)
+	add_box(wall, Vector3(2.3, 1.15, 0.12), Vector3(-1.7, -0.2, -0.55), Color(0.50, 0.34, 0.27))   # sill: hides the lady's legs
 	wall.scale = Vector3(0.1, 0.1, 0.1)
 	create_tween().tween_property(wall, "scale", Vector3.ONE, 0.2)
 	var hit_at = 0.28 if not fast else 0.01
@@ -4078,13 +4098,47 @@ func window_smash(p: Vector3):
 			sh.position = t0 + v * t + Vector3(0, -9.0 * t * t * 0.5, 0)
 			sh.rotation.x += 0.2, 0.0, 1.6, 1.6)
 		tw.tween_callback(sh.queue_free)
+	var lady = null
 	if not fast:
+		lady = window_lady(origin, out)
+		if lady_test:
+			return
 		Engine.time_scale = 0.3
 		await get_tree().create_timer(0.9, true, false, true).timeout
 		Engine.time_scale = 1.0
 	await get_tree().create_timer(1.5).timeout
+	if lady != null and is_instance_valid(lady):
+		await get_tree().create_timer(1.0).timeout
+		if is_instance_valid(lady):
+			lady.queue_free()
 	if is_instance_valid(wall):
 		wall.queue_free()
+
+# a lady leans out of the broken window and shouts at the batter (speech bubble on the wall, voiced in the browser)
+func window_lady(origin: Vector3, out: Vector3) -> Node3D:
+	var k = build_kid(Color(0.85, 0.25, 0.45), false)
+	k.position = origin + out * 0.35 + Vector3(0, -1.15, 0)
+	add_child(k)
+	k.look_at(origin + out * 5.0 + Vector3(0, -1.15, 0))
+	k.rotate_y(PI)
+	k.scale = Vector3.ONE * 1.35
+	Chars.play(k, "celebrate", 1.3, randf())
+	var lb = Label3D.new()
+	lb.text = LADY_LINE
+	lb.font_size = 64
+	lb.pixel_size = 0.012
+	lb.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lb.no_depth_test = true
+	lb.outline_size = 16
+	lb.outline_modulate = Color(0.1, 0.1, 0.15)
+	lb.modulate = Color(1.0, 0.95, 0.5)
+	lb.position = origin + out * 0.6 + Vector3(0, 1.4, 0)
+	add_child(lb)
+	sfx("ooh", -8.0, 0.8)
+	if OS.has_feature("web") and cm != null and cm.mode == 2:
+		JavaScriptBridge.eval("try{var u=new SpeechSynthesisUtterance(%s);u.pitch=1.5;u.rate=0.9;u.volume=1.0;speechSynthesis.speak(u);}catch(e){}" % JSON.stringify(LADY_LINE), true)
+	get_tree().create_timer(2.6).timeout.connect(func(): if is_instance_valid(lb): lb.queue_free())
+	return k
 var throw_test = false
 var throw_done = false
 func preview_shot_name() -> String:
@@ -4213,6 +4267,7 @@ func build_scene_looks():
 	build_score_wall()
 	merge_flush()
 	build_neighbors()
+	build_audience()
 	build_cat()
 	build_night_props()
 	set_team_kits(bat_team, field_team)
@@ -4367,7 +4422,39 @@ func build_neighbors():
 		Chars.play(k, "idle", 0.9, randf())
 		neighbor_kids.append(k)
 
+const LADY_LINE = "Oye! My window!"   # one constant so the window lady's line is easy to swap
+var audience: Array = []
+var aud_test = false
+var lady_test = false
+var lady_done = false
+
+func build_audience():
+	# seated crowd: two on the plastic chairs, one on the charpai, two on the big water tank lid
+	var seats = [
+		[Vector3(-12.5, 0.42, 2.2), PI * 0.75, Color(0.95, 0.75, 0.25)],
+		[Vector3(-11.0, 0.42, 2.2), PI * 1.25, Color(0.85, 0.40, 0.30)],
+		[Vector3(13.5, 0.46, -ROOF_HALF + 2.8), 0.35 + PI, Color(0.30, 0.45, 0.90)],
+		[Vector3(-26.8, 6.0, -16.0), PI, Color(0.20, 0.70, 0.40)],
+		[Vector3(-25.0, 6.0, -16.3), PI, Color(0.55, 0.25, 0.60)],
+	]
+	for sd in seats:
+		var k = build_kid(sd[2], false)
+		k.position = sd[0]
+		k.rotation.y = sd[1]
+		add_child(k)
+		k.look_at(Vector3(0, k.position.y, 2.0))
+		k.rotate_y(PI)
+		Chars.play(k, "sit", 0.9, randf() * 2.0)
+		audience.append(k)
+
 func _cheer_neighbors():
+	for k in audience:
+		if k == null or not is_instance_valid(k):
+			continue
+		Chars.play(k, "sit_cheer", 1.0, randf())
+		var tw2 = create_tween()
+		tw2.tween_interval(2.2 + randf())
+		tw2.tween_callback(Chars.play.bind(k, "sit", 0.9, randf()))
 	for k in neighbor_kids:
 		if k == null or not is_instance_valid(k):
 			continue

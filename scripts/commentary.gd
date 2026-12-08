@@ -3,7 +3,7 @@ extends Node
 # chant text and a chant sound synthesised in code, so no new asset files).
 # Lives on its own CanvasLayer. main.gd only creates it and calls on_ball() / on_ai_ball().
 # Modes: 0 = off, 1 = subtitles + chants, 2 = subtitles + chants + spoken voice (web only,
-# uses the browser's built-in speech, free). The CC button cycles the modes.
+# uses the browser's built-in speech, free; Indian-English voice when the device has one). The CC button cycles the modes.
 
 var m
 var layer: CanvasLayer
@@ -25,26 +25,26 @@ var lines_log: Array = []
 const CFG = "user://commentary.cfg"
 
 const L = {
-	"dot": ["Dot ball. Tight line, nothing to hit.", "Defended back to the bowler.", "Beaten! Straight past the outside edge.", "No run. The bowler is pleased with that.", "Solid forward defence. Nothing doing.", "Good length, good pace, no room to swing.", "Leaves it alone. The keeper gathers.", "Dot ball, and the pressure builds."],
-	"one": ["Pushed into the gap for one.", "Quick single, and they scamper through.", "Nudged away, one more on the board.", "Worked off the pads for a single.", "Sharp running between the wickets.", "Just a single, but it keeps things ticking."],
-	"two": ["Placed well, they come back for two.", "Two runs! Good running, they turn hard.", "Into the gap, easy two.", "Hustled through for a couple."],
-	"three": ["Three! They run it hard, the fielder gives chase.", "All the way across the roof, they get three.", "Superb running, that is three."],
-	"four": ["FOUR! Cracked through the gap, no stopping that.", "Four! Races to the boundary wall.", "What a shot. Four runs, pure timing.", "Four more! It sizzles along the rooftop.", "Drilled down the ground, that is a boundary."],
-	"six": ["SIX! Gone over the rooftop, that is in the street!", "Six! Huge hit, the neighbours will want that back.", "Into the sunset! Massive six!", "Absolutely launched. Six runs!", "Clean strike, and it sails away. Six!"],
-	"bowled": ["BOWLED! The stumps are shattered!", "Cleaned up! Middle stump out of the ground.", "Through the gate, and that is bowled!", "Timber! He never saw it."],
-	"caught": ["CAUGHT! Straight into the hands.", "Gone! Up in the air and taken safely.", "Out caught, and the fielders are mobbing him.", "That is a catch! The shot was too ambitious."],
-	"runout": ["RUN OUT! Short of the crease, and that is a big wicket.", "Direct hit! He is miles out.", "Mix-up in the middle, and it costs a wicket."],
-	"wide": ["Wide ball. One extra, and they have to bowl it again.", "Too far down the leg side, that is a wide.", "Wide! The bowler lost his line."],
-	"noball": ["No ball! And a free hit is coming.", "Overstepped! No ball, free hit next."],
-	"freehit": ["Free hit. Time to swing hard.", "It is a free hit, so no bowled or caught."],
-	"lost": ["Lost ball, and the fielders go hunting.", "Nothing off that one, it vanished on the roof."],
-	"fielded": ["Straight to the fielder, a quick single at best.", "Fielded well, nothing doing."],
-	"ai_dot": ["Dot ball from your bowler, nicely done.", "Beaten the batter all ends up.", "Good ball, nothing off it."],
-	"ai_one": ["They sneak a single.", "Pushed away for one."],
-	"ai_two": ["Two taken, good running by the Strikers."],
-	"ai_four": ["Four! The Strikers find the boundary.", "That races away, four runs."],
-	"ai_six": ["Six! The Strikers launch one over the roof.", "Out of the ground, that is six!"],
-	"ai_wicket": ["WICKET! The Strikers lose one!", "Gone! Great bowling, that is a wicket."],
+	"dot": ["Dot ball. Nothing doing, bhai. Even the pigeons are bored.", "Defended back to the bowler. Very, very correct, like a school textbook.", "Beaten! Arre, so close, he missed it by a chai biscuit.", "No run. The bowler is smiling like he found free Wi-Fi.", "Solid forward defence. Nobody is getting past this wall today.", "Good length, good pace, and absolutely no room. Tight, tight bowling.", "Leaves it alone. The keeper says thank you very much.", "Dot ball, and now the pressure is cooking like pressure cooker, three whistles coming."],
+	"one": ["Pushed into the gap for one. Cheap and best, as they say.", "Quick single! They run like the ice cream truck has arrived.", "Nudged away, one more on the board, step by step.", "Worked off the pads for a single. Smart cricket, very smart.", "Sharp running between the wickets. Great understanding, like two brothers sharing one remote.", "Just a single, but singles pay the rent, my friend."],
+	"two": ["Placed well, and they come back for two. Wah, wah!", "Two runs! Good running, they turn like an auto-rickshaw at a corner.", "Into the gap, easy two. No tension at all.", "Hustled through for a couple. Fitness level, very high."],
+	"three": ["Three! They run it hard, and the fielder is chasing like he forgot his slippers.", "All the way across the roof, three runs. Somebody get these boys some water.", "Superb running, that is three. Legs are on fire, but the scoreboard is happy."],
+	"four": ["FOUR! Cracked through the gap, what a shot, what a shot!", "Four! Races to the boundary wall like it is late for work.", "Arre wah! Pure timing, four runs. Kya baat hai!", "Four more! It sizzles along the rooftop like hot jalebi.", "Drilled down the ground, that is a boundary. Beautiful, simply beautiful."],
+	"six": ["SIX! Gone over the rooftop, and that is in the street! Oh my goodness gracious!", "Six! Huge hit! The neighbour auntie is going to want a word.", "Into the sunset! Massive six! Helicopter, rocket, whatever you like to call it!", "Absolutely launched! Six runs! Somebody call the ball a taxi.", "Clean strike, and it sails away. Six! Now that is what we call tamasha!"],
+	"bowled": ["BOWLED! The stumps are flying like confetti at a wedding!", "Cleaned up! Middle stump has gone for a walk.", "Through the gate, and that is bowled! He is looking for the ball in his pocket.", "Timber! He never saw it. Maybe he was thinking about biryani."],
+	"caught": ["CAUGHT! Straight into the hands. Safe as a bank locker.", "Gone! Up in the air and taken. Gravity wins again, my friend.", "Out caught, and the fielders are mobbing him like it is a Diwali sale.", "That is a catch! The shot was too ambitious, he wanted the moon and got the fielder."],
+	"runout": ["RUN OUT! Short of the crease. Very short. Like the queue at the ATM.", "Direct hit! He is miles out, and walking back with a very long face.", "Mix-up in the middle, and it costs a wicket. Who called, who called?"],
+	"wide": ["Wide ball. One extra. The bowler's line has gone for a morning walk.", "Too far down the leg side, that is a wide. Even the keeper is saying, what is this?", "Wide! The bowler lost his line, maybe it was left in the auto."],
+	"noball": ["No ball! Overstepped, and a free hit is coming. Oh, he is in trouble now.", "Overstepped! No ball, free hit next. Careful, bowler sahab."],
+	"freehit": ["Free hit. Now swing hard, there is no tension, no tension at all.", "It is a free hit, so no bowled or caught. Time to go bananas."],
+	"lost": ["Lost ball, and the fielders go hunting. Maybe the neighbours have kept it as a souvenir.", "Nothing off that one, it vanished on the roof. Mysterious, very mysterious."],
+	"fielded": ["Straight to the fielder, a quick single at best. Nice and tidy.", "Fielded well, nothing doing. Good, good effort, boys."],
+	"ai_dot": ["Dot ball from your bowler. Very nicely done, sir!", "Beaten the batter all ends up. He is scratching his head like it is exam time.", "Good ball, nothing off it. Tight, tight."],
+	"ai_one": ["They sneak a single. Small steps, but they are watching.", "Pushed away for one. Easy, easy."],
+	"ai_two": ["Two taken, good running by the Strikers. Wah!"],
+	"ai_four": ["Four! The Strikers find the boundary. Arre baba, what a shot.", "That races away, four runs. Sigh, nothing to be done."],
+	"ai_six": ["Six! The Strikers launch one over the roof. Oh my goodness, somebody get the ladder!", "Out of the ground, that is six! The pigeons are very upset."],
+	"ai_wicket": ["WICKET! The Strikers lose one! Bye bye, bye bye, go home and have chai!", "Gone! Great bowling, that is a wicket. Take a bow, my friend."],
 }
 
 const CHANT_TEXT = {
@@ -232,7 +232,7 @@ func show_line(line: String, chant: String, cat: String):
 	if chant != "":
 		_play_chant(cat)
 	if mode == 2 and OS.has_feature("web"):
-		var js = "try{var u=new SpeechSynthesisUtterance(%s);u.rate=1.05;u.volume=0.9;speechSynthesis.cancel();speechSynthesis.speak(u);}catch(e){}" % JSON.stringify(line)
+		var js = "try{var u=new SpeechSynthesisUtterance(%s);u.lang='en-IN';u.rate=1.0;u.volume=0.95;var vs=speechSynthesis.getVoices();var v=vs.filter(function(x){return /en[-_]IN/i.test(x.lang);})[0]||vs.filter(function(x){return /rishi|veena|neel|heera/i.test(x.name);})[0];if(v){u.voice=v;}speechSynthesis.cancel();speechSynthesis.speak(u);}catch(e){}" % JSON.stringify(line)
 		JavaScriptBridge.eval(js, true)
 
 # ---------------------------------------------------------------- chant audio

@@ -5,7 +5,7 @@ const GLB = "res://character/rooftop-char.glb"
 const SKINS = [Color(0.78, 0.55, 0.38), Color(0.62, 0.42, 0.28), Color(0.88, 0.68, 0.50), Color(0.50, 0.33, 0.22), Color(0.72, 0.50, 0.34), Color(0.93, 0.74, 0.58)]
 const HAIRS = [Color(0.10, 0.07, 0.06), Color(0.25, 0.14, 0.08), Color(0.05, 0.04, 0.04), Color(0.35, 0.22, 0.10)]
 const HAIR_NODES = ["hair_mop", "hair_braid", "hair_headband", "hair_wavy", "hair_cap"]
-const LOOPING = ["idle", "run", "keeper_ready"]
+const LOOPING = ["idle", "run", "keeper_ready", "sit", "sit_cheer"]
 const SCALE = 2.0
 static var scene: PackedScene
 static var counter := 0
