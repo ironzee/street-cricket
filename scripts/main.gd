@@ -4456,6 +4456,9 @@ func build_audience():
 		k.look_at(Vector3(0, k.position.y, 2.0))
 		k.rotate_y(PI)
 		if k.position.y > 5.0:
+			# bright shirts so the tank kids pop against the rust tank and the warm sky
+			var bright = Color(0.95, 0.97, 1.0) if audience.size() % 2 == 1 else Color(0.10, 0.85, 0.95)
+			Chars.apply_kit(k, {"shirt": bright, "stripe": Color(1, 0.85, 0.2), "pants": Color(0.12, 0.14, 0.30), "badge": Color(1, 0.85, 0.2)})
 			k.scale = Vector3.ONE * 2.1   # far up on the tank: bigger so it reads from the batting camera
 		Chars.play(k, "sit", 0.9, randf() * 2.0)
 		audience.append(k)
